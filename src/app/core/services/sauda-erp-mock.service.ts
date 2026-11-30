@@ -1,7 +1,12 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject } from 'rxjs';
 
-export type SaudaType = 'Brokerage' | 'Purchase' | 'Sales' | 'Forward' | 'Direct Sale';
+export type SaudaType =
+  | 'Brokerage'
+  | 'Purchase'
+  | 'Sales'
+  | 'Forward'
+  | 'Direct Sale';
 export type SaudaStatus =
   | 'Open'
   | 'Partial'
@@ -36,8 +41,14 @@ export interface RevisionEntry {
   changes: RevisionDiff[];
 }
 
-export type PackagingUom = 'Bag' | 'Crate' | 'Box' | 'Carton' | 'Sack' | 'Loose';
-export type WeightUom = 'KG' | 'Quintal' | 'MT';
+export type PackagingUom =
+  | 'Bag'
+  | 'Crate'
+  | 'Box'
+  | 'Carton'
+  | 'Sack'
+  | 'Loose';
+export type WeightUom = 'KG' | 'Quintal' | 'MT' | 'QTL';
 
 export interface CommodityLineItem {
   commodity: string;
@@ -52,7 +63,11 @@ export interface CommodityLineItem {
   lineTotal?: number;
 }
 
-export type AmendmentStatus = 'None' | 'Pending Approval' | 'Approved' | 'Rejected';
+export type AmendmentStatus =
+  | 'None'
+  | 'Pending Approval'
+  | 'Approved'
+  | 'Rejected';
 
 export interface SaudaAmendmentRecord {
   id: string;
@@ -104,6 +119,8 @@ export interface SaudaRecord {
   buyerCreditPeriodDays: number | null;
   buyerCreditStartDate: string;
   buyerDueDate: string;
+  conditions?: string[];
+  isUnsold?: boolean;
   remarks: string;
   status: SaudaStatus;
   currentVersion: number;
@@ -123,13 +140,26 @@ export interface SaudaRecord {
   invoiceNo?: string;
 }
 
+export type TruckEntryType =
+  | 'Purchase'
+  | 'Sales'
+  | 'Brokerage'
+  | 'Unsold Sauda'
+  | 'Direct Entry';
+
 export interface TruckEntryRecord {
   id: string;
   entryNo: string;
+  entryType?: TruckEntryType;
   saudaId: string;
   saudaNo: string;
   saudaType: SaudaType;
+  clientFirm?: string;
+  sellerName?: string;
+  buyerName?: string;
   partyName?: string;
+  invoiceNo?: string;
+  dueDate?: string;
   warehouse?: string;
   warehouseId?: string;
   godownName?: string;
@@ -272,7 +302,9 @@ export interface StockAdjustmentRecord {
   reason: string;
   adjustmentDate: string; // YYYY-MM-DD
   submittedAt: string; // YYYY-MM-DD HH:mm
-  makerRole: 'Operations Executive (Maker)' | 'Business Owner / Admin (Checker)';
+  makerRole:
+    | 'Operations Executive (Maker)'
+    | 'Business Owner / Admin (Checker)';
   makerName: string;
   status: 'Pending Approval' | 'Approved' | 'Rejected';
   checkerRole?: string;
@@ -417,7 +449,12 @@ export interface UserRecord {
   updatedAt: string;
 }
 
-export type PaymentMode = 'RTGS / NEFT' | 'Cheque' | 'UPI' | 'Cash' | 'Adjustment';
+export type PaymentMode =
+  | 'RTGS / NEFT'
+  | 'Cheque'
+  | 'UPI'
+  | 'Cash'
+  | 'Adjustment';
 
 export interface LedgerSettlementRecord {
   id: string;
@@ -556,7 +593,7 @@ export class SaudaErpMockService {
           commodity: 'Bajra',
           packagingUom: 'Bag',
           packagingQty: 100,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 5,
           rate: 30,
           lineTotal: 150000,
@@ -574,6 +611,10 @@ export class SaudaErpMockService {
       buyerCreditPeriodDays: null,
       buyerCreditStartDate: '',
       buyerDueDate: '',
+      conditions: [
+        'Goods must match agreed quality, moisture, and cleanliness standards at delivery.',
+        'Dharam kanta weighment slip at delivery point will be final and binding.',
+      ],
       remarks: 'Cleaned Shree Anna millet lots, standard 50kg bags',
       status: 'Completed',
       currentVersion: 2,
@@ -589,7 +630,11 @@ export class SaudaErpMockService {
           action: 'Created',
           reason: 'Initial Sauda contract booked in mandi session',
           changes: [
-            { field: 'Commodities', oldValue: '-', newValue: 'Bajra (30 Quintal)' },
+            {
+              field: 'Commodities',
+              oldValue: '-',
+              newValue: 'Bajra (30 Quintal)',
+            },
             { field: 'Total Amount', oldValue: '-', newValue: '₹1,20,000' },
           ],
         },
@@ -657,6 +702,10 @@ export class SaudaErpMockService {
       buyerCreditPeriodDays: 7,
       buyerCreditStartDate: '2026-11-05',
       buyerDueDate: '2026-11-12',
+      conditions: [
+        'Goods must match agreed quality, moisture, and cleanliness standards at delivery.',
+        'Dharam kanta weighment slip at delivery point will be final and binding.',
+      ],
       remarks: 'Lokwan Sharbati Wheat, machine-cleaned 50kg bags',
       status: 'Completed',
       currentVersion: 1,
@@ -672,7 +721,11 @@ export class SaudaErpMockService {
           action: 'Created',
           reason: 'Direct wholesale grain sale contract confirmed',
           changes: [
-            { field: 'Commodities', oldValue: '-', newValue: 'Wheat (50 Quintal)' },
+            {
+              field: 'Commodities',
+              oldValue: '-',
+              newValue: 'Wheat (50 Quintal)',
+            },
             { field: 'Total Amount', oldValue: '-', newValue: '₹1,25,000' },
           ],
         },
@@ -734,7 +787,11 @@ export class SaudaErpMockService {
           action: 'Created',
           reason: 'Direct Sale agreement finalized',
           changes: [
-            { field: 'Commodities', oldValue: '-', newValue: 'Bajra (100 Quintal)' },
+            {
+              field: 'Commodities',
+              oldValue: '-',
+              newValue: 'Bajra (100 Quintal)',
+            },
             { field: 'Total Amount', oldValue: '-', newValue: '₹2,50,000' },
           ],
         },
@@ -770,7 +827,7 @@ export class SaudaErpMockService {
       buyerCreditPeriodDays: null,
       buyerCreditStartDate: '',
       buyerDueDate: '',
-      remarks: 'Yellow Field Maize purchase lot (5 MT booked)',
+      remarks: 'Yellow Field Maize purchase lot (5 QTL booked)',
       status: 'Partial',
       currentVersion: 1,
       amendmentStatus: 'None',
@@ -780,7 +837,8 @@ export class SaudaErpMockService {
         saudaNo: 'SAU-2026-0004',
         maker: 'Operations Executive (Ramesh Kumar)',
         submittedAt: '2026-11-08 14:15',
-        reason: 'Seller requested extension of credit period to 45 days and delivery date revision',
+        reason:
+          'Seller requested extension of credit period to 45 days and delivery date revision',
         status: 'Pending Approval',
         proposedPayload: {
           saudaType: 'Purchase',
@@ -807,12 +865,25 @@ export class SaudaErpMockService {
           buyerCreditPeriodDays: null,
           buyerCreditStartDate: '',
           buyerDueDate: '',
-          remarks: 'Seller requested extension of credit period to 45 days and delivery date revision',
+          remarks:
+            'Seller requested extension of credit period to 45 days and delivery date revision',
         },
         changes: [
-          { field: 'Expected Delivery Date', oldValue: '2026-11-20', newValue: '2026-11-25' },
-          { field: 'Seller Credit Period', oldValue: '30 Days', newValue: '45 Days' },
-          { field: 'Seller Due Date', oldValue: '2026-12-07', newValue: '2026-12-22' },
+          {
+            field: 'Expected Delivery Date',
+            oldValue: '2026-11-20',
+            newValue: '2026-11-25',
+          },
+          {
+            field: 'Seller Credit Period',
+            oldValue: '30 Days',
+            newValue: '45 Days',
+          },
+          {
+            field: 'Seller Due Date',
+            oldValue: '2026-12-07',
+            newValue: '2026-12-22',
+          },
         ],
       },
       createdBy: 'Sauda Admin',
@@ -826,7 +897,11 @@ export class SaudaErpMockService {
           action: 'Created',
           reason: 'New Yellow Maize purchase order received',
           changes: [
-            { field: 'Commodities', oldValue: '-', newValue: 'Maize (50 Quintal)' },
+            {
+              field: 'Commodities',
+              oldValue: '-',
+              newValue: 'Maize (50 Quintal)',
+            },
             { field: 'Total Amount', oldValue: '-', newValue: '₹95,000' },
           ],
         },
@@ -882,7 +957,11 @@ export class SaudaErpMockService {
           action: 'Created',
           reason: 'Initial Ragi Sauda entry',
           changes: [
-            { field: 'Commodities', oldValue: '-', newValue: 'Ragi (60 Quintal)' },
+            {
+              field: 'Commodities',
+              oldValue: '-',
+              newValue: 'Ragi (60 Quintal)',
+            },
             { field: 'Total Amount', oldValue: '-', newValue: '₹2,10,000' },
           ],
         },
@@ -891,7 +970,8 @@ export class SaudaErpMockService {
           changedAt: '2026-11-03 13:25',
           changedBy: 'Sauda Admin',
           action: 'Voided',
-          reason: 'Party cancelled lot due to quality mismatch prior to loading',
+          reason:
+            'Party cancelled lot due to quality mismatch prior to loading',
           changes: [{ field: 'Status', oldValue: 'Open', newValue: 'Voided' }],
         },
       ],
@@ -942,7 +1022,11 @@ export class SaudaErpMockService {
           action: 'Created',
           reason: 'Direct purchase booked',
           changes: [
-            { field: 'Commodities', oldValue: '-', newValue: 'Bajra (40 Quintal)' },
+            {
+              field: 'Commodities',
+              oldValue: '-',
+              newValue: 'Bajra (40 Quintal)',
+            },
             { field: 'Total Amount', oldValue: '-', newValue: '₹1,20,000' },
           ],
         },
@@ -994,7 +1078,11 @@ export class SaudaErpMockService {
           action: 'Created',
           reason: 'Direct purchase booked',
           changes: [
-            { field: 'Commodities', oldValue: '-', newValue: 'Jowar (40 Quintal)' },
+            {
+              field: 'Commodities',
+              oldValue: '-',
+              newValue: 'Jowar (40 Quintal)',
+            },
             { field: 'Total Amount', oldValue: '-', newValue: '₹1,20,000' },
           ],
         },
@@ -1015,7 +1103,7 @@ export class SaudaErpMockService {
           commodity: 'Ground Nut',
           packagingUom: 'Bag',
           packagingQty: 400,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 20,
           rate: 75,
           lineTotal: 1500000,
@@ -1070,7 +1158,7 @@ export class SaudaErpMockService {
           commodity: 'Wheat',
           packagingUom: 'Bag',
           packagingQty: 100,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 5,
           rate: 26,
           lineTotal: 130000,
@@ -1085,7 +1173,8 @@ export class SaudaErpMockService {
       buyerCreditPeriodDays: 10,
       buyerCreditStartDate: '2026-11-10',
       buyerDueDate: '2026-11-20',
-      remarks: 'Sales wholesale contract (5 MT total, multiple outward trucks scheduled)',
+      remarks:
+        'Sales wholesale contract (5 QTL total, multiple outward trucks scheduled)',
       status: 'Partial',
       currentVersion: 1,
       amendmentStatus: 'None',
@@ -1100,8 +1189,114 @@ export class SaudaErpMockService {
           action: 'Created',
           reason: 'Sales deal booked with Marwar Agro Retailers',
           changes: [
-            { field: 'Commodities', oldValue: '-', newValue: 'Wheat (5 MT)' },
+            { field: 'Commodities', oldValue: '-', newValue: 'Wheat (5 QTL)' },
             { field: 'Total Amount', oldValue: '-', newValue: '₹1,30,000' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'SAU-2026-0010',
+      saudaNo: 'SAU-2026-0010',
+      saudaDate: '2026-11-12',
+      saudaType: 'Purchase',
+      isUnsold: true,
+      clientFirm: 'Desert Fresh Traders',
+      sellerName: 'Sharma Grain Traders',
+      buyerName: '',
+      partyName: 'Sharma Grain Traders',
+      commodityItems: [
+        {
+          commodity: 'Chana',
+          packagingUom: 'Bag',
+          packagingQty: 60,
+          weightUom: 'Quintal',
+          actualWeight: 30,
+          rate: 5200,
+          lineTotal: 156000,
+        },
+      ],
+      commodity: 'Chana',
+      quantityMt: 3,
+      totalAmountInr: 156000,
+      sellerCreditPeriodDays: 15,
+      sellerCreditStartDate: '2026-11-12',
+      sellerDueDate: '2026-11-27',
+      buyerCreditPeriodDays: null,
+      buyerCreditStartDate: '',
+      buyerDueDate: '',
+      remarks: 'Unsold Chana inward contract pending buyer allocation',
+      status: 'Open',
+      currentVersion: 1,
+      amendmentStatus: 'None',
+      createdBy: 'Sauda Admin',
+      createdAt: '2026-11-12 09:45',
+      updatedAt: '2026-11-12 09:45',
+      revisions: [
+        {
+          version: 1,
+          changedAt: '2026-11-12 09:45',
+          changedBy: 'Sauda Admin',
+          action: 'Created',
+          reason: 'Unsold Purchase Sauda booked for warehouse stock',
+          changes: [
+            { field: 'Sauda Type', oldValue: '-', newValue: 'Purchase' },
+            { field: 'Unsold Sauda', oldValue: '-', newValue: 'Yes' },
+            { field: 'Commodities', oldValue: '-', newValue: 'Chana (30 Quintal)' },
+            { field: 'Total Amount', oldValue: '-', newValue: '₹1,56,000' },
+          ],
+        },
+      ],
+    },
+    {
+      id: 'SAU-2026-0011',
+      saudaNo: 'SAU-2026-0011',
+      saudaDate: '2026-11-14',
+      saudaType: 'Sales',
+      isUnsold: true,
+      clientFirm: 'Desert Fresh Traders',
+      sellerName: 'Desert Fresh Traders',
+      buyerName: 'City Wholesale Market',
+      partyName: 'City Wholesale Market',
+      commodityItems: [
+        {
+          commodity: 'Mustard',
+          packagingUom: 'Bag',
+          packagingQty: 50,
+          weightUom: 'Quintal',
+          actualWeight: 25,
+          rate: 5800,
+          lineTotal: 145000,
+        },
+      ],
+      commodity: 'Mustard',
+      quantityMt: 2.5,
+      totalAmountInr: 145000,
+      sellerCreditPeriodDays: null,
+      sellerCreditStartDate: '',
+      sellerDueDate: '',
+      buyerCreditPeriodDays: 10,
+      buyerCreditStartDate: '2026-11-14',
+      buyerDueDate: '2026-11-24',
+      remarks: 'Unsold Sales contract pending final lot allocation',
+      status: 'Open',
+      currentVersion: 1,
+      amendmentStatus: 'None',
+      createdBy: 'Sauda Admin',
+      createdAt: '2026-11-14 14:20',
+      updatedAt: '2026-11-14 14:20',
+      revisions: [
+        {
+          version: 1,
+          changedAt: '2026-11-14 14:20',
+          changedBy: 'Sauda Admin',
+          action: 'Created',
+          reason: 'Unsold Sales Sauda booked for outward dispatch',
+          changes: [
+            { field: 'Sauda Type', oldValue: '-', newValue: 'Sales' },
+            { field: 'Unsold Sauda', oldValue: '-', newValue: 'Yes' },
+            { field: 'Commodities', oldValue: '-', newValue: 'Mustard (25 Quintal)' },
+            { field: 'Total Amount', oldValue: '-', newValue: '₹1,45,000' },
           ],
         },
       ],
@@ -1128,7 +1323,7 @@ export class SaudaErpMockService {
           commodity: 'Bajra',
           packagingUom: 'Bag',
           packagingQty: 20,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 1.0,
         },
       ],
@@ -1139,7 +1334,7 @@ export class SaudaErpMockService {
       dispatchDate: '2026-11-04',
       expectedArrivalDate: '2026-11-04',
       status: 'Delivered',
-      remarks: '1st inward truck lot (1 MT received)',
+      remarks: '1st inward truck lot (1 QTL received)',
       currentVersion: 1,
       createdBy: 'Sauda Admin',
       createdAt: '2026-11-04 14:00',
@@ -1153,7 +1348,7 @@ export class SaudaErpMockService {
           reason: 'Initial truck entry linked to SAU-2026-0001',
           changes: [
             { field: 'Truck Number', oldValue: '-', newValue: 'RJ07-GA-1234' },
-            { field: 'Loaded Weight', oldValue: '-', newValue: '1.00 MT' },
+            { field: 'Loaded Weight', oldValue: '-', newValue: '1.00 QTL' },
           ],
         },
       ],
@@ -1176,7 +1371,7 @@ export class SaudaErpMockService {
           commodity: 'Bajra',
           packagingUom: 'Bag',
           packagingQty: 60,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 3.0,
         },
       ],
@@ -1187,7 +1382,7 @@ export class SaudaErpMockService {
       dispatchDate: '2026-11-06',
       expectedArrivalDate: '2026-11-06',
       status: 'Delivered',
-      remarks: '2nd inward truck lot (3 MT received)',
+      remarks: '2nd inward truck lot (3 QTL received)',
       currentVersion: 1,
       createdBy: 'Sauda Admin',
       createdAt: '2026-11-06 11:30',
@@ -1201,7 +1396,7 @@ export class SaudaErpMockService {
           reason: 'Second truck entry linked to SAU-2026-0001',
           changes: [
             { field: 'Truck Number', oldValue: '-', newValue: 'RJ19-EA-5566' },
-            { field: 'Loaded Weight', oldValue: '-', newValue: '3.00 MT' },
+            { field: 'Loaded Weight', oldValue: '-', newValue: '3.00 QTL' },
           ],
         },
       ],
@@ -1224,7 +1419,7 @@ export class SaudaErpMockService {
           commodity: 'Bajra',
           packagingUom: 'Bag',
           packagingQty: 20,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 1.0,
         },
       ],
@@ -1236,7 +1431,8 @@ export class SaudaErpMockService {
       expectedArrivalDate: '2026-11-08',
       status: 'Delivered',
       isFinalSubmit: true,
-      remarks: '3rd and final inward truck (1 MT received, deal completed 5/5 MT)',
+      remarks:
+        '3rd and final inward truck (1 QTL received, deal completed 5/5 QTL)',
       currentVersion: 1,
       createdBy: 'Sauda Admin',
       createdAt: '2026-11-08 16:00',
@@ -1250,7 +1446,7 @@ export class SaudaErpMockService {
           reason: 'Final truck entry for SAU-2026-0001 (Completed)',
           changes: [
             { field: 'Truck Number', oldValue: '-', newValue: 'RJ14-XY-9900' },
-            { field: 'Loaded Weight', oldValue: '-', newValue: '1.00 MT' },
+            { field: 'Loaded Weight', oldValue: '-', newValue: '1.00 QTL' },
           ],
         },
       ],
@@ -1275,7 +1471,7 @@ export class SaudaErpMockService {
           commodity: 'Maize',
           packagingUom: 'Bag',
           packagingQty: 30,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 1.5,
         },
       ],
@@ -1286,7 +1482,7 @@ export class SaudaErpMockService {
       dispatchDate: '2026-11-09',
       expectedArrivalDate: '2026-11-09',
       status: 'Delivered',
-      remarks: '1st inward maize truck (1.5 MT received)',
+      remarks: '1st inward maize truck (1.5 QTL received)',
       currentVersion: 1,
       createdBy: 'Sauda Admin',
       createdAt: '2026-11-09 10:30',
@@ -1300,7 +1496,7 @@ export class SaudaErpMockService {
           reason: '1st truck entry for SAU-2026-0004',
           changes: [
             { field: 'Truck Number', oldValue: '-', newValue: 'RJ07-PB-2211' },
-            { field: 'Loaded Weight', oldValue: '-', newValue: '1.50 MT' },
+            { field: 'Loaded Weight', oldValue: '-', newValue: '1.50 QTL' },
           ],
         },
       ],
@@ -1323,7 +1519,7 @@ export class SaudaErpMockService {
           commodity: 'Maize',
           packagingUom: 'Bag',
           packagingQty: 30,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 1.5,
         },
       ],
@@ -1334,7 +1530,7 @@ export class SaudaErpMockService {
       dispatchDate: '2026-11-11',
       expectedArrivalDate: '2026-11-11',
       status: 'Delivered',
-      remarks: '2nd inward maize truck (1.5 MT received, 2 MT still pending)',
+      remarks: '2nd inward maize truck (1.5 QTL received, 2 QTL still pending)',
       currentVersion: 1,
       createdBy: 'Sauda Admin',
       createdAt: '2026-11-11 15:45',
@@ -1348,7 +1544,7 @@ export class SaudaErpMockService {
           reason: '2nd truck entry for SAU-2026-0004',
           changes: [
             { field: 'Truck Number', oldValue: '-', newValue: 'RJ07-PB-3344' },
-            { field: 'Loaded Weight', oldValue: '-', newValue: '1.50 MT' },
+            { field: 'Loaded Weight', oldValue: '-', newValue: '1.50 QTL' },
           ],
         },
       ],
@@ -1358,10 +1554,14 @@ export class SaudaErpMockService {
     {
       id: 'TRK-2026-0006',
       entryNo: 'TRK-2026-0006',
+      entryType: 'Sales',
       saudaId: 'SAU-2026-0002',
       saudaNo: 'SAU-2026-0002',
       saudaType: 'Sales',
+      buyerName: 'City Wholesale Market',
       partyName: 'City Wholesale Market',
+      invoiceNo: 'BILL-2026-101',
+      dueDate: '2026-11-20',
       warehouse: 'Desert Mandi Yard A',
       warehouseId: 'WH-001',
       godownName: 'Godown 1 (North Block)',
@@ -1373,8 +1573,9 @@ export class SaudaErpMockService {
           commodity: 'Wheat',
           packagingUom: 'Bag',
           packagingQty: 20,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 1.0,
+          rate: 2500,
         },
       ],
       commodities: 'Wheat',
@@ -1384,7 +1585,7 @@ export class SaudaErpMockService {
       dispatchDate: '2026-11-05',
       expectedArrivalDate: '2026-11-05',
       status: 'Delivered',
-      remarks: '1st outward wheat dispatch (1 MT)',
+      remarks: '1st outward wheat dispatch (1 QTL)',
       currentVersion: 1,
       createdBy: 'Sauda Admin',
       createdAt: '2026-11-05 16:30',
@@ -1398,7 +1599,7 @@ export class SaudaErpMockService {
           reason: '1st dispatch for SAU-2026-0002',
           changes: [
             { field: 'Truck Number', oldValue: '-', newValue: 'RJ14-AB-1111' },
-            { field: 'Loaded Weight', oldValue: '-', newValue: '1.00 MT' },
+            { field: 'Loaded Weight', oldValue: '-', newValue: '1.00 QTL' },
           ],
         },
       ],
@@ -1406,10 +1607,14 @@ export class SaudaErpMockService {
     {
       id: 'TRK-2026-0007',
       entryNo: 'TRK-2026-0007',
+      entryType: 'Sales',
       saudaId: 'SAU-2026-0002',
       saudaNo: 'SAU-2026-0002',
       saudaType: 'Sales',
+      buyerName: 'City Wholesale Market',
       partyName: 'City Wholesale Market',
+      invoiceNo: 'BILL-2026-102',
+      dueDate: '2026-11-25',
       warehouse: 'Desert Mandi Yard A',
       warehouseId: 'WH-001',
       godownName: 'Godown 1 (North Block)',
@@ -1421,8 +1626,9 @@ export class SaudaErpMockService {
           commodity: 'Wheat',
           packagingUom: 'Bag',
           packagingQty: 60,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 3.0,
+          rate: 2550,
         },
       ],
       commodities: 'Wheat',
@@ -1432,7 +1638,7 @@ export class SaudaErpMockService {
       dispatchDate: '2026-11-07',
       expectedArrivalDate: '2026-11-07',
       status: 'Delivered',
-      remarks: '2nd outward wheat dispatch (3 MT)',
+      remarks: '2nd outward wheat dispatch (3 QTL)',
       currentVersion: 1,
       createdBy: 'Sauda Admin',
       createdAt: '2026-11-07 14:15',
@@ -1446,7 +1652,7 @@ export class SaudaErpMockService {
           reason: '2nd dispatch for SAU-2026-0002',
           changes: [
             { field: 'Truck Number', oldValue: '-', newValue: 'RJ14-AB-2222' },
-            { field: 'Loaded Weight', oldValue: '-', newValue: '3.00 MT' },
+            { field: 'Loaded Weight', oldValue: '-', newValue: '3.00 QTL' },
           ],
         },
       ],
@@ -1469,7 +1675,7 @@ export class SaudaErpMockService {
           commodity: 'Wheat',
           packagingUom: 'Bag',
           packagingQty: 20,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 1.0,
         },
       ],
@@ -1481,7 +1687,8 @@ export class SaudaErpMockService {
       expectedArrivalDate: '2026-11-09',
       status: 'Delivered',
       isFinalSubmit: true,
-      remarks: '3rd and final outward wheat dispatch (1 MT, deal completed 5/5 MT)',
+      remarks:
+        '3rd and final outward wheat dispatch (1 QTL, deal completed 5/5 QTL)',
       currentVersion: 1,
       createdBy: 'Sauda Admin',
       createdAt: '2026-11-09 17:00',
@@ -1495,7 +1702,7 @@ export class SaudaErpMockService {
           reason: 'Final dispatch for SAU-2026-0002 (Completed)',
           changes: [
             { field: 'Truck Number', oldValue: '-', newValue: 'RJ14-AB-3333' },
-            { field: 'Loaded Weight', oldValue: '-', newValue: '1.00 MT' },
+            { field: 'Loaded Weight', oldValue: '-', newValue: '1.00 QTL' },
           ],
         },
       ],
@@ -1520,7 +1727,7 @@ export class SaudaErpMockService {
           commodity: 'Wheat',
           packagingUom: 'Bag',
           packagingQty: 30,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 1.5,
         },
       ],
@@ -1531,7 +1738,7 @@ export class SaudaErpMockService {
       dispatchDate: '2026-11-10',
       expectedArrivalDate: '2026-11-10',
       status: 'Delivered',
-      remarks: '1st outward wheat dispatch to Marwar Agro Retailers (1.5 MT)',
+      remarks: '1st outward wheat dispatch to Marwar Agro Retailers (1.5 QTL)',
       currentVersion: 1,
       createdBy: 'Sauda Admin',
       createdAt: '2026-11-10 11:00',
@@ -1545,7 +1752,7 @@ export class SaudaErpMockService {
           reason: '1st dispatch for SAU-2026-0009',
           changes: [
             { field: 'Truck Number', oldValue: '-', newValue: 'RJ20-GB-4455' },
-            { field: 'Loaded Weight', oldValue: '-', newValue: '1.50 MT' },
+            { field: 'Loaded Weight', oldValue: '-', newValue: '1.50 QTL' },
           ],
         },
       ],
@@ -1568,7 +1775,7 @@ export class SaudaErpMockService {
           commodity: 'Wheat',
           packagingUom: 'Bag',
           packagingQty: 30,
-          weightUom: 'MT',
+          weightUom: 'QTL',
           actualWeight: 1.5,
         },
       ],
@@ -1579,7 +1786,7 @@ export class SaudaErpMockService {
       dispatchDate: '2026-11-12',
       expectedArrivalDate: '2026-11-12',
       status: 'Delivered',
-      remarks: '2nd outward wheat dispatch (1.5 MT, 2 MT still pending)',
+      remarks: '2nd outward wheat dispatch (1.5 QTL, 2 QTL still pending)',
       currentVersion: 1,
       createdBy: 'Sauda Admin',
       createdAt: '2026-11-12 16:30',
@@ -1593,7 +1800,7 @@ export class SaudaErpMockService {
           reason: '2nd dispatch for SAU-2026-0009',
           changes: [
             { field: 'Truck Number', oldValue: '-', newValue: 'RJ20-GB-6677' },
-            { field: 'Loaded Weight', oldValue: '-', newValue: '1.50 MT' },
+            { field: 'Loaded Weight', oldValue: '-', newValue: '1.50 QTL' },
           ],
         },
       ],
@@ -1847,7 +2054,8 @@ export class SaudaErpMockService {
           referenceNo: 'TRK-2026-0001',
           unitsChange: 40,
           weightMtChange: 0.8,
-          remarks: 'Inward receipt against SAU-2026-0001 (Sharma Grain Traders)',
+          remarks:
+            'Inward receipt against SAU-2026-0001 (Sharma Grain Traders)',
           doneBy: 'Sauda Admin',
         },
         {
@@ -2096,7 +2304,8 @@ export class SaudaErpMockService {
       quantity: 20,
       totalWeightMt: 0.4,
       averageWeightKg: 20,
-      reason: 'Physical mandi count found extra 20 bags from harvest shipment unrecorded in truck tally',
+      reason:
+        'Physical mandi count found extra 20 bags from harvest shipment unrecorded in truck tally',
       adjustmentDate: '2026-11-12',
       submittedAt: '2026-11-12 11:30',
       makerRole: 'Operations Executive (Maker)',
@@ -2118,7 +2327,8 @@ export class SaudaErpMockService {
       quantity: 10,
       totalWeightMt: 0.5,
       averageWeightKg: 50,
-      reason: 'Damaged sacks written off due to roof seepage during unseasonal rain',
+      reason:
+        'Damaged sacks written off due to roof seepage during unseasonal rain',
       adjustmentDate: '2026-11-09',
       submittedAt: '2026-11-09 10:15',
       makerRole: 'Operations Executive (Maker)',
@@ -2152,7 +2362,8 @@ export class SaudaErpMockService {
       checkerRole: 'Business Owner / Admin (Checker)',
       checkerName: 'Rajesh Sharma',
       reviewedAt: '2026-11-08 09:30',
-      rejectionReason: 'Discrepancy rejected. Unverified by gate weighbridge operator. Dispatched truck LR matches billed count.',
+      rejectionReason:
+        'Discrepancy rejected. Unverified by gate weighbridge operator. Dispatched truck LR matches billed count.',
     },
   ];
 
@@ -2572,7 +2783,8 @@ export class SaudaErpMockService {
       originalCalculatedAmount: 150000,
       finalAmount: 148500,
       adjustmentAmount: -1500,
-      adjustmentReason: 'Agreed moisture & cleaning deduction (-₹1,500) per mandi quality test',
+      adjustmentReason:
+        'Agreed moisture & cleaning deduction (-₹1,500) per mandi quality test',
       status: 'Issued',
       issuedBy: 'Amit Patel (Operations Executive)',
       issuedAt: '2026-11-12 11:30',
@@ -2653,7 +2865,8 @@ export class SaudaErpMockService {
       other: 0,
       totalAdjustments: 5150,
       netPendingAmountAfter: 143350,
-      narration: 'Weighbridge, mudat discount & godown rent deductions settled against Bajra Sauda.',
+      narration:
+        'Weighbridge, mudat discount & godown rent deductions settled against Bajra Sauda.',
       recordedBy: 'Sauda Admin',
       createdAt: '2026-11-16 11:20',
     },
@@ -2707,7 +2920,7 @@ export class SaudaErpMockService {
       paymentAmount: 12500,
       accountName: 'Cash in Hand (Mandi Petty Cash)',
       partyName: 'Mandi Labour Union',
-      narration: 'Hamali and unloader labour charges paid for 5 MT unloading',
+      narration: 'Hamali and unloader labour charges paid for 5 QTL unloading',
       balanceAfter: 512500,
       recordedBy: 'Sauda Admin',
       createdAt: '2026-11-14 18:00',
@@ -2715,18 +2928,84 @@ export class SaudaErpMockService {
   ];
 
   private readonly initialPackagingUoms: PackagingUomRecord[] = [
-    { id: 'PUOM-001', name: 'Bag', bagQuantity: 50, unit: 'Kg', isActive: true, createdAt: '2026-11-01 09:00', updatedAt: '2026-11-01 09:00' },
-    { id: 'PUOM-002', name: 'Crate', bagQuantity: 20, unit: 'Kg', isActive: true, createdAt: '2026-11-01 09:05', updatedAt: '2026-11-01 09:05' },
-    { id: 'PUOM-003', name: 'Box', bagQuantity: 25, unit: 'Kg', isActive: true, createdAt: '2026-11-01 09:10', updatedAt: '2026-11-01 09:10' },
-    { id: 'PUOM-004', name: 'Carton', bagQuantity: 30, unit: 'Kg', isActive: true, createdAt: '2026-11-01 09:15', updatedAt: '2026-11-01 09:15' },
-    { id: 'PUOM-005', name: 'Sack', bagQuantity: 100, unit: 'Kg', isActive: true, createdAt: '2026-11-01 09:20', updatedAt: '2026-11-01 09:20' },
-    { id: 'PUOM-006', name: 'Loose', bagQuantity: 1, unit: 'Kg', isActive: true, createdAt: '2026-11-01 09:25', updatedAt: '2026-11-01 09:25' },
+    {
+      id: 'PUOM-001',
+      name: 'Bag',
+      bagQuantity: 50,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '2026-11-01 09:00',
+      updatedAt: '2026-11-01 09:00',
+    },
+    {
+      id: 'PUOM-002',
+      name: 'Crate',
+      bagQuantity: 20,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '2026-11-01 09:05',
+      updatedAt: '2026-11-01 09:05',
+    },
+    {
+      id: 'PUOM-003',
+      name: 'Box',
+      bagQuantity: 25,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '2026-11-01 09:10',
+      updatedAt: '2026-11-01 09:10',
+    },
+    {
+      id: 'PUOM-004',
+      name: 'Carton',
+      bagQuantity: 30,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '2026-11-01 09:15',
+      updatedAt: '2026-11-01 09:15',
+    },
+    {
+      id: 'PUOM-005',
+      name: 'Sack',
+      bagQuantity: 100,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '2026-11-01 09:20',
+      updatedAt: '2026-11-01 09:20',
+    },
+    {
+      id: 'PUOM-006',
+      name: 'Loose',
+      bagQuantity: 1,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '2026-11-01 09:25',
+      updatedAt: '2026-11-01 09:25',
+    },
   ];
 
   private readonly initialWeightUoms: WeightUomRecord[] = [
-    { id: 'WUOM-001', name: 'KG', isActive: true, createdAt: '2026-11-01 09:00', updatedAt: '2026-11-01 09:00' },
-    { id: 'WUOM-002', name: 'Quintal', isActive: true, createdAt: '2026-11-01 09:05', updatedAt: '2026-11-01 09:05' },
-    { id: 'WUOM-003', name: 'MT', isActive: true, createdAt: '2026-11-01 09:10', updatedAt: '2026-11-01 09:10' },
+    {
+      id: 'WUOM-001',
+      name: 'KG',
+      isActive: true,
+      createdAt: '2026-11-01 09:00',
+      updatedAt: '2026-11-01 09:00',
+    },
+    {
+      id: 'WUOM-002',
+      name: 'Quintal',
+      isActive: true,
+      createdAt: '2026-11-01 09:05',
+      updatedAt: '2026-11-01 09:05',
+    },
+    {
+      id: 'WUOM-003',
+      name: 'QTL',
+      isActive: true,
+      createdAt: '2026-11-01 09:10',
+      updatedAt: '2026-11-01 09:10',
+    },
   ];
 
   private readonly initialWarehouses: WarehouseRecord[] = [
@@ -2739,7 +3018,7 @@ export class SaudaErpMockService {
       city: 'Jodhpur',
       contactPerson: 'Kailash Choudhary',
       contactPhone: '9829012345',
-      remarks: 'Primary grains and pulses depot with 500 MT covered capacity',
+      remarks: 'Primary grains and pulses depot with 500 QTL covered capacity',
       isActive: true,
       createdAt: '2026-11-01 10:00',
       createdBy: 'Business Owner / Admin',
@@ -2755,7 +3034,8 @@ export class SaudaErpMockService {
       city: 'Jaipur',
       contactPerson: 'Mukesh Sharma',
       contactPhone: '9829023456',
-      remarks: 'Cold storage facility with climate-controlled sheds for seeds & mustard',
+      remarks:
+        'Cold storage facility with climate-controlled sheds for seeds & mustard',
       isActive: true,
       createdAt: '2026-11-01 10:15',
       createdBy: 'Business Owner / Admin',
@@ -2803,7 +3083,8 @@ export class SaudaErpMockService {
       city: 'Udaipur',
       contactPerson: 'Bhawani Singh',
       contactPhone: '9829056789',
-      remarks: 'Decommissioned storage yard undergoing renovation; currently empty',
+      remarks:
+        'Decommissioned storage yard undergoing renovation; currently empty',
       isActive: false,
       createdAt: '2026-10-15 11:00',
       createdBy: 'Business Owner / Admin',
@@ -2812,7 +3093,9 @@ export class SaudaErpMockService {
     },
   ];
 
-  private saudasSubject = new BehaviorSubject<SaudaRecord[]>(this.initialSaudas);
+  private saudasSubject = new BehaviorSubject<SaudaRecord[]>(
+    this.initialSaudas,
+  );
   private trucksSubject = new BehaviorSubject<TruckEntryRecord[]>(
     this.initialTrucks,
   );
@@ -2838,9 +3121,9 @@ export class SaudaErpMockService {
   private invProductsSubject = new BehaviorSubject<InvProductRecord[]>(
     this.initialInvProducts,
   );
-  private ledgerSettlementsSubject = new BehaviorSubject<LedgerSettlementRecord[]>(
-    this.initialLedgerSettlements,
-  );
+  private ledgerSettlementsSubject = new BehaviorSubject<
+    LedgerSettlementRecord[]
+  >(this.initialLedgerSettlements);
   private packagingUomsSubject = new BehaviorSubject<PackagingUomRecord[]>(
     this.initialPackagingUoms,
   );
@@ -2854,7 +3137,8 @@ export class SaudaErpMockService {
       email: 'rajesh.sharma@jpbrokers.com',
       mobile: '9829012345',
       userType: 'Business Owner / Admin',
-      primaryFirm: 'Desert Fresh Traders, Rajasthan Agro, Shree Ganesh Agro Mills, Kisan Krishi Mandi Samiti',
+      primaryFirm:
+        'Desert Fresh Traders, Rajasthan Agro, Shree Ganesh Agro Mills, Kisan Krishi Mandi Samiti',
       accountStatus: 'Active',
       passwordSetupStatus: 'Completed',
       createdBy: 'System Setup',
@@ -2868,7 +3152,8 @@ export class SaudaErpMockService {
       email: 'vikram.singh@jpbrokers.com',
       mobile: '9829023456',
       userType: 'Business Owner / Admin',
-      primaryFirm: 'Desert Fresh Traders, Rajasthan Agro, Shree Ganesh Agro Mills, Kisan Krishi Mandi Samiti',
+      primaryFirm:
+        'Desert Fresh Traders, Rajasthan Agro, Shree Ganesh Agro Mills, Kisan Krishi Mandi Samiti',
       accountStatus: 'Active',
       passwordSetupStatus: 'Completed',
       createdBy: 'Rajesh Sharma',
@@ -2935,7 +3220,12 @@ export class SaudaErpMockService {
           id: 'CH-01',
           name: 'Chamber A',
           capacityMt: 180,
-          stackNumbers: ['Stack No. 101', 'Stack No. 102', 'Stack No. 103', 'Stack No. 104'],
+          stackNumbers: [
+            'Stack No. 101',
+            'Stack No. 102',
+            'Stack No. 103',
+            'Stack No. 104',
+          ],
         },
         {
           id: 'CH-02',
@@ -2993,7 +3283,12 @@ export class SaudaErpMockService {
           id: 'CH-01',
           name: 'Chamber 1',
           capacityMt: 200,
-          stackNumbers: ['Stack No. 301', 'Stack No. 302', 'Stack No. 303', 'Stack No. 304'],
+          stackNumbers: [
+            'Stack No. 301',
+            'Stack No. 302',
+            'Stack No. 303',
+            'Stack No. 304',
+          ],
         },
         {
           id: 'CH-02',
@@ -3052,9 +3347,9 @@ export class SaudaErpMockService {
     this.initialGodowns,
   );
   private usersSubject = new BehaviorSubject<UserRecord[]>(this.initialUsers);
-  private stockAdjustmentsSubject = new BehaviorSubject<StockAdjustmentRecord[]>(
-    this.initialStockAdjustments,
-  );
+  private stockAdjustmentsSubject = new BehaviorSubject<
+    StockAdjustmentRecord[]
+  >(this.initialStockAdjustments);
   private stockMovementsSubject = new BehaviorSubject<StockMovementRecord[]>(
     this.initialStockMovements,
   );
@@ -3222,7 +3517,10 @@ export class SaudaErpMockService {
     const seen = new Set<string>();
     for (const item of payload.commodityItems) {
       if (!item.commodity) {
-        return { ok: false, message: 'Please select a commodity for every row.' };
+        return {
+          ok: false,
+          message: 'Please select a commodity for every row.',
+        };
       }
       if (seen.has(item.commodity)) {
         return {
@@ -3234,12 +3532,15 @@ export class SaudaErpMockService {
       if (Number(item.actualWeight) <= 0) {
         return {
           ok: false,
-          message: 'Quantity in MT must be greater than zero.',
+          message: 'Quantity in QTL must be greater than zero.',
         };
       }
     }
 
-    if (payload.saudaType !== 'Purchase' && Number(payload.totalAmountInr) < 0) {
+    if (
+      payload.saudaType !== 'Purchase' &&
+      Number(payload.totalAmountInr) < 0
+    ) {
       return {
         ok: false,
         message: 'Total Sauda Amount cannot be negative.',
@@ -3344,9 +3645,25 @@ export class SaudaErpMockService {
           action: 'Created',
           reason: 'New Sauda contract created',
           changes: [
-            { field: 'Client Firm', oldValue: '-', newValue: payload.clientFirm },
+            {
+              field: 'Client Firm',
+              oldValue: '-',
+              newValue: payload.clientFirm,
+            },
             { field: 'Party', oldValue: '-', newValue: partyName },
             { field: 'Commodities', oldValue: '-', newValue: commodity },
+            ...(payload.isUnsold
+              ? [{ field: 'Unsold Sauda', oldValue: '-', newValue: 'Yes' }]
+              : []),
+            ...(payload.conditions && payload.conditions.length > 0
+              ? [
+                  {
+                    field: 'Conditions',
+                    oldValue: '-',
+                    newValue: payload.conditions.join(' | '),
+                  },
+                ]
+              : []),
             {
               field: 'Total Amount',
               oldValue: '-',
@@ -3358,7 +3675,11 @@ export class SaudaErpMockService {
     };
 
     this.saudasSubject.next([newSauda, ...this.saudasSubject.value]);
-    return { ok: true, message: `Sauda ${code} created successfully.`, recordId: code };
+    return {
+      ok: true,
+      message: `Sauda ${code} created successfully.`,
+      recordId: code,
+    };
   }
 
   updateSauda(
@@ -3400,7 +3721,10 @@ export class SaudaErpMockService {
     const seen = new Set<string>();
     for (const item of payload.commodityItems) {
       if (!item.commodity) {
-        return { ok: false, message: 'Please select a commodity for every row.' };
+        return {
+          ok: false,
+          message: 'Please select a commodity for every row.',
+        };
       }
       if (seen.has(item.commodity)) {
         return {
@@ -3412,7 +3736,7 @@ export class SaudaErpMockService {
       if (Number(item.actualWeight) <= 0) {
         return {
           ok: false,
-          message: 'Quantity in MT must be greater than zero.',
+          message: 'Quantity in QTL must be greater than zero.',
         };
       }
     }
@@ -3429,7 +3753,7 @@ export class SaudaErpMockService {
     if (quantityMt < dispatched) {
       return {
         ok: false,
-        message: `Total weight (${quantityMt} MT) cannot be reduced below already dispatched truck quantity (${dispatched} MT).`,
+        message: `Total weight (${quantityMt} QTL) cannot be reduced below already dispatched truck quantity (${dispatched} QTL).`,
       };
     }
 
@@ -3442,14 +3766,19 @@ export class SaudaErpMockService {
 
     const changes: RevisionDiff[] = [];
     this.pushDiff(changes, 'Sauda Type', existing.saudaType, payload.saudaType);
-    this.pushDiff(changes, 'Client Firm', existing.clientFirm, payload.clientFirm);
+    this.pushDiff(
+      changes,
+      'Client Firm',
+      existing.clientFirm,
+      payload.clientFirm,
+    );
     this.pushDiff(changes, 'Party', existing.partyName, partyName);
     this.pushDiff(changes, 'Commodities', existing.commodity, commodity);
     this.pushDiff(
       changes,
-      'Total Weight (MT)',
-      `${existing.quantityMt} MT`,
-      `${quantityMt} MT`,
+      'Total Weight (QTL)',
+      `${existing.quantityMt} QTL`,
+      `${quantityMt} QTL`,
     );
     this.pushDiff(
       changes,
@@ -3468,6 +3797,18 @@ export class SaudaErpMockService {
       'Buyer Due Date',
       existing.buyerDueDate,
       payload.buyerDueDate,
+    );
+    this.pushDiff(
+      changes,
+      'Unsold Sauda',
+      existing.isUnsold ? 'Yes' : 'No',
+      payload.isUnsold ? 'Yes' : 'No',
+    );
+    this.pushDiff(
+      changes,
+      'Conditions',
+      (existing.conditions || []).join(' | ') || '—',
+      (payload.conditions || []).join(' | ') || '—',
     );
     this.pushDiff(changes, 'Remarks', existing.remarks, payload.remarks);
 
@@ -3524,7 +3865,10 @@ export class SaudaErpMockService {
       return { ok: false, message: 'Sauda record not found.' };
     }
     if (existing.status === 'Voided') {
-      return { ok: false, message: 'Voided Sauda contracts cannot be amended.' };
+      return {
+        ok: false,
+        message: 'Voided Sauda contracts cannot be amended.',
+      };
     }
     if (existing.amendmentStatus === 'Pending Approval') {
       return {
@@ -3535,7 +3879,8 @@ export class SaudaErpMockService {
     if (!reason || reason.trim().length < 5) {
       return {
         ok: false,
-        message: 'Reason for amendment (minimum 5 characters) is mandatory (BR-SA-27).',
+        message:
+          'Reason for amendment (minimum 5 characters) is mandatory (BR-SA-27).',
       };
     }
     if (!payload.commodityItems || payload.commodityItems.length === 0) {
@@ -3545,7 +3890,10 @@ export class SaudaErpMockService {
     const seen = new Set<string>();
     for (const item of payload.commodityItems) {
       if (!item.commodity) {
-        return { ok: false, message: 'Please select a commodity for every row.' };
+        return {
+          ok: false,
+          message: 'Please select a commodity for every row.',
+        };
       }
       if (seen.has(item.commodity)) {
         return {
@@ -3557,7 +3905,7 @@ export class SaudaErpMockService {
       if (Number(item.actualWeight) <= 0) {
         return {
           ok: false,
-          message: 'Quantity in MT must be greater than zero.',
+          message: 'Quantity in QTL must be greater than zero.',
         };
       }
     }
@@ -3574,11 +3922,13 @@ export class SaudaErpMockService {
     if (quantityMt < dispatched) {
       return {
         ok: false,
-        message: `Total weight (${quantityMt} MT) cannot be reduced below already dispatched truck quantity (${dispatched} MT).`,
+        message: `Total weight (${quantityMt} QTL) cannot be reduced below already dispatched truck quantity (${dispatched} QTL).`,
       };
     }
 
-    const commodity = payload.commodityItems.map((i: any) => i.commodity).join(', ');
+    const commodity = payload.commodityItems
+      .map((i: any) => i.commodity)
+      .join(', ');
     const partyName = this.derivePartyName(
       payload.saudaType,
       payload.sellerName,
@@ -3587,14 +3937,19 @@ export class SaudaErpMockService {
 
     const changes: RevisionDiff[] = [];
     this.pushDiff(changes, 'Sauda Type', existing.saudaType, payload.saudaType);
-    this.pushDiff(changes, 'Client Firm', existing.clientFirm, payload.clientFirm);
+    this.pushDiff(
+      changes,
+      'Client Firm',
+      existing.clientFirm,
+      payload.clientFirm,
+    );
     this.pushDiff(changes, 'Party', existing.partyName, partyName);
     this.pushDiff(changes, 'Commodities', existing.commodity, commodity);
     this.pushDiff(
       changes,
-      'Total Weight (MT)',
-      `${existing.quantityMt} MT`,
-      `${quantityMt} MT`,
+      'Total Weight (QTL)',
+      `${existing.quantityMt} QTL`,
+      `${quantityMt} QTL`,
     );
     this.pushDiff(
       changes,
@@ -3614,23 +3969,36 @@ export class SaudaErpMockService {
       this.pushDiff(
         changes,
         'Buyer Direct Sale',
-        existing.buyerBrokerageAmount ? `₹${existing.buyerBrokerageAmount}` : '₹0',
-        payload.buyerBrokerageAmount ? `₹${payload.buyerBrokerageAmount}` : '₹0',
+        existing.buyerBrokerageAmount
+          ? `₹${existing.buyerBrokerageAmount}`
+          : '₹0',
+        payload.buyerBrokerageAmount
+          ? `₹${payload.buyerBrokerageAmount}`
+          : '₹0',
       );
     }
     if (existing.sellerBrokerageAmount !== payload.sellerBrokerageAmount) {
       this.pushDiff(
         changes,
         'Seller Direct Sale',
-        existing.sellerBrokerageAmount ? `₹${existing.sellerBrokerageAmount}` : '₹0',
-        payload.sellerBrokerageAmount ? `₹${payload.sellerBrokerageAmount}` : '₹0',
+        existing.sellerBrokerageAmount
+          ? `₹${existing.sellerBrokerageAmount}`
+          : '₹0',
+        payload.sellerBrokerageAmount
+          ? `₹${payload.sellerBrokerageAmount}`
+          : '₹0',
       );
     }
     this.pushDiff(
       changes,
       'Seller Credit Period',
-      existing.sellerCreditPeriodDays !== null ? `${existing.sellerCreditPeriodDays} Days` : '—',
-      payload.sellerCreditPeriodDays !== null && payload.sellerCreditPeriodDays !== '' ? `${payload.sellerCreditPeriodDays} Days` : '—',
+      existing.sellerCreditPeriodDays !== null
+        ? `${existing.sellerCreditPeriodDays} Days`
+        : '—',
+      payload.sellerCreditPeriodDays !== null &&
+        payload.sellerCreditPeriodDays !== ''
+        ? `${payload.sellerCreditPeriodDays} Days`
+        : '—',
     );
     this.pushDiff(
       changes,
@@ -3641,8 +4009,13 @@ export class SaudaErpMockService {
     this.pushDiff(
       changes,
       'Buyer Credit Period',
-      existing.buyerCreditPeriodDays !== null ? `${existing.buyerCreditPeriodDays} Days` : '—',
-      payload.buyerCreditPeriodDays !== null && payload.buyerCreditPeriodDays !== '' ? `${payload.buyerCreditPeriodDays} Days` : '—',
+      existing.buyerCreditPeriodDays !== null
+        ? `${existing.buyerCreditPeriodDays} Days`
+        : '—',
+      payload.buyerCreditPeriodDays !== null &&
+        payload.buyerCreditPeriodDays !== ''
+        ? `${payload.buyerCreditPeriodDays} Days`
+        : '—',
     );
     this.pushDiff(
       changes,
@@ -3650,7 +4023,24 @@ export class SaudaErpMockService {
       existing.buyerDueDate || '—',
       payload.buyerDueDate || '—',
     );
-    this.pushDiff(changes, 'Remarks', existing.remarks || '—', payload.remarks || '—');
+    this.pushDiff(
+      changes,
+      'Unsold Sauda',
+      existing.isUnsold ? 'Yes' : 'No',
+      payload.isUnsold ? 'Yes' : 'No',
+    );
+    this.pushDiff(
+      changes,
+      'Conditions',
+      (existing.conditions || []).join(' | ') || '—',
+      (payload.conditions || []).join(' | ') || '—',
+    );
+    this.pushDiff(
+      changes,
+      'Remarks',
+      existing.remarks || '—',
+      payload.remarks || '—',
+    );
 
     if (changes.length === 0) {
       return {
@@ -3705,14 +4095,18 @@ export class SaudaErpMockService {
       return { ok: false, message: 'Sauda record not found.' };
     }
     if (!existing.pendingAmendment) {
-      return { ok: false, message: 'No pending amendment found on this Sauda.' };
+      return {
+        ok: false,
+        message: 'No pending amendment found on this Sauda.',
+      };
     }
 
     const pending = existing.pendingAmendment;
     if (pending.maker.trim().toLowerCase() === checker.trim().toLowerCase()) {
       return {
         ok: false,
-        message: 'Maker and Checker cannot be the same user (Segregation of Duties - BR-SA-28).',
+        message:
+          'Maker and Checker cannot be the same user (Segregation of Duties - BR-SA-28).',
       };
     }
 
@@ -3762,7 +4156,10 @@ export class SaudaErpMockService {
       return { ok: false, message: 'Sauda record not found.' };
     }
     if (!existing.pendingAmendment) {
-      return { ok: false, message: 'No pending amendment found on this Sauda.' };
+      return {
+        ok: false,
+        message: 'No pending amendment found on this Sauda.',
+      };
     }
     if (!rejectionReason || rejectionReason.trim().length < 5) {
       return {
@@ -3835,7 +4232,10 @@ export class SaudaErpMockService {
         : s,
     );
     this.saudasSubject.next(updated);
-    return { ok: true, message: `Forward Sauda ${sauda.saudaNo} executed successfully and converted to normal deal.` };
+    return {
+      ok: true,
+      message: `Forward Sauda ${sauda.saudaNo} executed successfully and converted to normal deal.`,
+    };
   }
 
   voidSauda(id: string, reason: string): ActionResult {
@@ -3900,6 +4300,229 @@ export class SaudaErpMockService {
 
   // ── Truck Operations ──
 
+  private validateAndNormalizeTruckPayload(
+    payload: Omit<
+      TruckEntryRecord,
+      | 'id'
+      | 'entryNo'
+      | 'saudaNo'
+      | 'saudaType'
+      | 'commodities'
+      | 'loadedQtyMt'
+      | 'currentVersion'
+      | 'createdBy'
+      | 'createdAt'
+      | 'updatedAt'
+      | 'revisions'
+      | 'removalInfo'
+    >,
+    existingTruck?: TruckEntryRecord,
+  ):
+    | {
+        ok: true;
+        entryType: TruckEntryType;
+        sauda?: SaudaRecord;
+        saudaNo: string;
+        saudaType: SaudaType;
+        partyName: string;
+        loadedQtyMt: number;
+      }
+    | { ok: false; message: string } {
+    const entryType: TruckEntryType =
+      payload.entryType || (payload.saudaId ? 'Purchase' : 'Direct Entry');
+
+    let sauda: SaudaRecord | undefined;
+    if (entryType === 'Purchase' || entryType === 'Sales') {
+      sauda = this.saudasSubject.value.find((s) => s.id === payload.saudaId);
+      if (!sauda) {
+        return {
+          ok: false,
+          message: 'Selected Sauda contract does not exist.',
+        };
+      }
+      if (sauda.status === 'Voided') {
+        return {
+          ok: false,
+          message: 'Cannot assign a truck to a Voided Sauda contract.',
+        };
+      }
+      if (
+        sauda.saudaType === 'Brokerage' ||
+        sauda.saudaType === 'Direct Sale'
+      ) {
+        return {
+          ok: false,
+          message:
+            'Direct Sale Saudas are not eligible for truck fulfilment (BR-TF-12, EX-02).',
+        };
+      }
+    } else if (entryType === 'Brokerage') {
+      const seller = (payload.sellerName || '').trim();
+      const buyer = (payload.buyerName || '').trim();
+      if (!seller || !buyer) {
+        return {
+          ok: false,
+          message:
+            'Both Seller Party and Buyer Party are required for Brokerage Entry.',
+        };
+      }
+      if (seller.toLowerCase() === buyer.toLowerCase()) {
+        return {
+          ok: false,
+          message: 'Seller Party and Buyer Party cannot be the same.',
+        };
+      }
+      if (payload.saudaId) {
+        sauda = this.saudasSubject.value.find((s) => s.id === payload.saudaId);
+      }
+    }
+
+    const warehouseRequired = entryType !== 'Brokerage';
+    const warehouseName = (payload.warehouse || '').trim();
+    if (warehouseRequired && !warehouseName) {
+      return {
+        ok: false,
+        message:
+          'Warehouse selection is mandatory for this truck entry (BR-TF-04, BR-TF-05, EX-04).',
+      };
+    }
+    if (warehouseName) {
+      const wh = this.warehousesSubject.value.find(
+        (w) =>
+          w.name.trim().toLowerCase() === warehouseName.toLowerCase() ||
+          w.id.trim().toLowerCase() === warehouseName.toLowerCase(),
+      );
+      if (!wh || !wh.isActive) {
+        return {
+          ok: false,
+          message: `Selected warehouse "${warehouseName}" is inactive or invalid (EX-05).`,
+        };
+      }
+    }
+
+    if (!payload.commodityItems || payload.commodityItems.length === 0) {
+      return { ok: false, message: 'At least one commodity row is required.' };
+    }
+
+    const seen = new Set<string>();
+    const allowedCommodities = sauda
+      ? new Set(sauda.commodityItems.map((c) => c.commodity))
+      : new Set<string>();
+    for (const item of payload.commodityItems) {
+      if (!item.commodity) {
+        return {
+          ok: false,
+          message: 'Please select a commodity for every row.',
+        };
+      }
+      if (
+        (entryType === 'Purchase' || entryType === 'Sales') &&
+        allowedCommodities.size > 0 &&
+        !allowedCommodities.has(item.commodity)
+      ) {
+        return {
+          ok: false,
+          message: `Commodity "${item.commodity}" is not part of linked Sauda ${sauda?.saudaNo}.`,
+        };
+      }
+      if (seen.has(item.commodity)) {
+        return {
+          ok: false,
+          message: `Duplicate commodity "${item.commodity}". Each commodity can appear once per truck entry.`,
+        };
+      }
+      seen.add(item.commodity);
+      if (Number(item.actualWeight) <= 0) {
+        return {
+          ok: false,
+          message: 'Quantity must be greater than zero.',
+        };
+      }
+    }
+
+    const loadedQtyMt = this.computeTotalWeightMt(payload.commodityItems);
+    if (sauda && (entryType === 'Purchase' || entryType === 'Sales')) {
+      const remaining = this.getRemainingQtyMt(sauda.id, existingTruck?.id);
+      if (!payload.isFinalSubmit && loadedQtyMt > remaining) {
+        return {
+          ok: false,
+          message: `Total truck weight (${Number((loadedQtyMt * 10).toFixed(3))} QTL) exceeds remaining Sauda balance (${Number((remaining * 10).toFixed(3))} QTL).`,
+        };
+      }
+      if (sauda.saudaType === 'Sales') {
+        for (const item of payload.commodityItems) {
+          const itemMt = this.convertItemToMt(item);
+          let availableStock = this.getWarehouseCommodityStock(
+            sauda.clientFirm,
+            warehouseName,
+            item.commodity,
+          );
+          if (
+            existingTruck &&
+            this.isDispatchedTruckStatus(existingTruck.status) &&
+            (existingTruck.warehouse || '').trim().toLowerCase() ===
+              warehouseName.toLowerCase()
+          ) {
+            const prevItem = existingTruck.commodityItems.find(
+              (ci) =>
+                ci.commodity.trim().toLowerCase() ===
+                item.commodity.trim().toLowerCase(),
+            );
+            if (prevItem) {
+              availableStock += this.convertItemToMt(prevItem);
+            }
+          }
+          if (itemMt > availableStock) {
+            return {
+              ok: false,
+              message: `Insufficient stock in ${warehouseName} for ${item.commodity}. Available: ${(availableStock * 10).toFixed(2)} QTL, Requested: ${(itemMt * 10).toFixed(2)} QTL (BR-TF-10, EX-06).`,
+            };
+          }
+        }
+      }
+    }
+
+    if (
+      payload.expectedArrivalDate &&
+      payload.expectedArrivalDate < payload.dispatchDate
+    ) {
+      return {
+        ok: false,
+        message:
+          'Expected arrival date cannot be earlier than truck entry date.',
+      };
+    }
+
+    const resolvedSaudaType: SaudaType = sauda
+      ? sauda.saudaType
+      : entryType === 'Brokerage'
+        ? 'Brokerage'
+        : 'Purchase';
+    const resolvedSaudaNo = sauda
+      ? sauda.saudaNo
+      : entryType === 'Brokerage'
+        ? 'Brokerage Entry'
+        : entryType === 'Unsold Sauda'
+          ? 'Unsold Sauda'
+          : 'Direct Entry';
+    const resolvedParty =
+      entryType === 'Brokerage'
+        ? `${(payload.sellerName || '').trim()} / ${(payload.buyerName || '').trim()}`
+        : payload.partyName ||
+          sauda?.partyName ||
+          (payload.sellerName || '').trim();
+
+    return {
+      ok: true,
+      entryType: sauda ? (sauda.saudaType as TruckEntryType) : entryType,
+      sauda,
+      saudaNo: resolvedSaudaNo,
+      saudaType: resolvedSaudaType,
+      partyName: resolvedParty,
+      loadedQtyMt,
+    };
+  }
+
   createTruck(
     payload: Omit<
       TruckEntryRecord,
@@ -3917,116 +4540,31 @@ export class SaudaErpMockService {
       | 'removalInfo'
     >,
   ): ActionResult {
-    const sauda = this.saudasSubject.value.find((s) => s.id === payload.saudaId);
-    if (!sauda) {
-      return { ok: false, message: 'Selected Sauda contract does not exist.' };
-    }
-    if (sauda.status === 'Voided') {
-      return {
-        ok: false,
-        message: 'Cannot assign a truck to a Voided Sauda contract.',
-      };
-    }
-    if (sauda.saudaType === 'Brokerage' || sauda.saudaType === 'Direct Sale') {
-      return {
-        ok: false,
-        message: 'Direct Sale Saudas are not eligible for truck fulfilment (BR-TF-12, EX-02).',
-      };
-    }
-    if (!payload.warehouse || !payload.warehouse.trim()) {
-      return {
-        ok: false,
-        message: 'Warehouse selection is mandatory for every truck entry (BR-TF-04, BR-TF-05, EX-04).',
-      };
-    }
-    const warehouseName = payload.warehouse.trim();
-    const wh = this.warehousesSubject.value.find(
-      (w) =>
-        w.name.trim().toLowerCase() === warehouseName.toLowerCase() ||
-        w.id.trim().toLowerCase() === warehouseName.toLowerCase(),
-    );
-    if (!wh || !wh.isActive) {
-      return {
-        ok: false,
-        message: `Selected warehouse "${warehouseName}" is inactive or invalid (EX-05).`,
-      };
-    }
-    if (!payload.commodityItems || payload.commodityItems.length === 0) {
-      return { ok: false, message: 'At least one commodity row is required.' };
+    const check = this.validateAndNormalizeTruckPayload(payload);
+    if (!check.ok) {
+      return { ok: false, message: check.message };
     }
 
-    const seen = new Set<string>();
-    const allowedCommodities = new Set(
-      sauda.commodityItems.map((c) => c.commodity),
-    );
-    for (const item of payload.commodityItems) {
-      if (!item.commodity) {
-        return { ok: false, message: 'Please select a commodity for every row.' };
-      }
-      if (allowedCommodities.size > 0 && !allowedCommodities.has(item.commodity)) {
-        return {
-          ok: false,
-          message: `Commodity "${item.commodity}" is not part of linked Sauda ${sauda.saudaNo}.`,
-        };
-      }
-      if (seen.has(item.commodity)) {
-        return {
-          ok: false,
-          message: `Duplicate commodity "${item.commodity}". Each commodity can appear once per truck entry.`,
-        };
-      }
-      seen.add(item.commodity);
-      if (Number(item.actualWeight) <= 0) {
-        return {
-          ok: false,
-          message: 'Quantity in MT must be greater than zero.',
-        };
-      }
-    }
-
-    const loadedQtyMt = this.computeTotalWeightMt(payload.commodityItems);
-    const remaining = this.getRemainingQtyMt(payload.saudaId);
-    if (!payload.isFinalSubmit && loadedQtyMt > remaining) {
-      return {
-        ok: false,
-        message: `Total truck weight (${loadedQtyMt} MT) exceeds remaining Sauda balance (${remaining} MT).`,
-      };
-    }
-    if (sauda.saudaType === 'Sales') {
-      for (const item of payload.commodityItems) {
-        const itemMt = this.convertItemToMt(item);
-        const availableStock = this.getWarehouseCommodityStock(
-          sauda.clientFirm,
-          payload.warehouse,
-          item.commodity,
-        );
-        if (itemMt > availableStock) {
-          return {
-            ok: false,
-            message: `Insufficient stock in ${payload.warehouse} for ${item.commodity}. Available: ${availableStock.toFixed(2)} MT, Requested: ${itemMt.toFixed(2)} MT (BR-TF-10, EX-06).`,
-          };
-        }
-      }
-    }
-    if (payload.expectedArrivalDate && payload.expectedArrivalDate < payload.dispatchDate) {
-      return {
-        ok: false,
-        message: 'Expected arrival date cannot be earlier than truck entry date.',
-      };
-    }
+    const { entryType, sauda, saudaNo, saudaType, partyName, loadedQtyMt } =
+      check;
 
     const nextNum = this.trucksSubject.value.length + 1;
     const entryNo = `TRK-2026-${String(nextNum).padStart(4, '0')}`;
     const now = this.formatTimestamp();
-    const commodities = payload.commodityItems.map((c) => c.commodity).join(', ');
+    const commodities = payload.commodityItems
+      .map((c) => c.commodity)
+      .join(', ');
+    const loadedQtyQtl = Number((loadedQtyMt * 10).toFixed(3));
 
     const newTruck: TruckEntryRecord = {
       ...payload,
       id: entryNo,
       entryNo,
-      saudaNo: sauda.saudaNo,
-      saudaType: sauda.saudaType,
-      partyName: payload.partyName || sauda.partyName,
+      entryType,
+      saudaId: sauda?.id || '',
+      saudaNo,
+      saudaType,
+      partyName,
       commodities,
       loadedQtyMt,
       vehicleNo: payload.vehicleNo.trim().toUpperCase(),
@@ -4040,34 +4578,68 @@ export class SaudaErpMockService {
           changedAt: now,
           changedBy: 'Sauda Admin',
           action: 'Created',
-          reason: payload.isFinalSubmit
-            ? `Final truck entry created against ${sauda.saudaNo} (Sauda Completed)`
-            : `Truck entry created against ${sauda.saudaNo}`,
+          reason:
+            sauda && payload.isFinalSubmit
+              ? `Final truck entry created against ${sauda.saudaNo} (Sauda Completed)`
+              : sauda
+                ? `Truck entry created against ${sauda.saudaNo}`
+                : `${entryType} truck entry created`,
           changes: [
+            {
+              field: 'Entry Type',
+              oldValue: '-',
+              newValue: entryType,
+            },
             {
               field: 'Truck Number',
               oldValue: '-',
               newValue: payload.vehicleNo.trim().toUpperCase(),
             },
+            ...(payload.invoiceNo
+              ? [
+                  {
+                    field: 'Invoice / Bill No.',
+                    oldValue: '-',
+                    newValue: payload.invoiceNo,
+                  },
+                ]
+              : []),
+            ...(payload.dueDate
+              ? [
+                  {
+                    field: 'Due Date',
+                    oldValue: '-',
+                    newValue: payload.dueDate,
+                  },
+                ]
+              : []),
             ...(payload.warehouse
-              ? [{ field: 'Warehouse', oldValue: '-', newValue: payload.warehouse }]
+              ? [
+                  {
+                    field: 'Warehouse',
+                    oldValue: '-',
+                    newValue: payload.warehouse,
+                  },
+                ]
               : []),
             { field: 'Commodities', oldValue: '-', newValue: commodities },
             {
-              field: 'Loaded Weight (MT)',
+              field: 'Loaded Weight',
               oldValue: '-',
-              newValue: `${loadedQtyMt} MT`,
+              newValue: `${loadedQtyQtl} QTL`,
             },
           ],
         },
       ],
     };
 
-    if (payload.isFinalSubmit) {
+    if (sauda && payload.isFinalSubmit) {
       const priorLoaded = this.trucksSubject.value
         .filter((t) => t.saudaId === sauda.id && t.status !== 'Removed')
         .reduce((sum, t) => sum + Number(t.loadedQtyMt || 0), 0);
-      const totalActualLoadedMt = Number((priorLoaded + loadedQtyMt).toFixed(3));
+      const totalActualLoadedMt = Number(
+        (priorLoaded + loadedQtyMt).toFixed(3),
+      );
       const prevQty = sauda.quantityMt || 1;
       const unitRate = sauda.totalAmountInr / prevQty;
       const newTotalAmount = Math.round(totalActualLoadedMt * unitRate);
@@ -4075,7 +4647,10 @@ export class SaudaErpMockService {
       const updatedSauda: SaudaRecord = {
         ...sauda,
         quantityMt: totalActualLoadedMt,
-        heldQuantityMt: sauda.saudaType === 'Purchase' ? totalActualLoadedMt : sauda.heldQuantityMt,
+        heldQuantityMt:
+          sauda.saudaType === 'Purchase'
+            ? totalActualLoadedMt
+            : sauda.heldQuantityMt,
         totalAmountInr: newTotalAmount,
         status: 'Completed',
         updatedAt: now,
@@ -4086,11 +4661,23 @@ export class SaudaErpMockService {
             changedAt: now,
             changedBy: 'Sauda Admin',
             action: 'Updated',
-            reason: `Sauda finalized via Final Truck Entry. Quantity adjusted from ${sauda.quantityMt} MT to actual fulfilled ${totalActualLoadedMt} MT and marked Completed.`,
+            reason: `Sauda finalized via Final Truck Entry. Quantity adjusted from ${sauda.quantityMt} QTL to actual fulfilled ${totalActualLoadedMt} QTL and marked Completed.`,
             changes: [
-              { field: 'Quantity', oldValue: `${sauda.quantityMt} MT`, newValue: `${totalActualLoadedMt} MT` },
-              { field: 'Total Amount', oldValue: `₹${sauda.totalAmountInr.toLocaleString('en-IN')}`, newValue: `₹${newTotalAmount.toLocaleString('en-IN')}` },
-              { field: 'Status', oldValue: sauda.status, newValue: 'Completed' },
+              {
+                field: 'Quantity',
+                oldValue: `${sauda.quantityMt} QTL`,
+                newValue: `${totalActualLoadedMt} QTL`,
+              },
+              {
+                field: 'Total Amount',
+                oldValue: `₹${sauda.totalAmountInr.toLocaleString('en-IN')}`,
+                newValue: `₹${newTotalAmount.toLocaleString('en-IN')}`,
+              },
+              {
+                field: 'Status',
+                oldValue: sauda.status,
+                newValue: 'Completed',
+              },
             ],
           },
         ],
@@ -4098,7 +4685,9 @@ export class SaudaErpMockService {
       };
 
       this.saudasSubject.next(
-        this.saudasSubject.value.map((s) => (s.id === sauda.id ? updatedSauda : s)),
+        this.saudasSubject.value.map((s) =>
+          s.id === sauda.id ? updatedSauda : s,
+        ),
       );
     }
 
@@ -4108,9 +4697,10 @@ export class SaudaErpMockService {
 
     return {
       ok: true,
-      message: payload.isFinalSubmit
-        ? `Truck entry ${entryNo} saved. Sauda ${sauda.saudaNo} marked Completed with final quantity.`
-        : `Truck entry ${entryNo} created successfully.`,
+      message:
+        sauda && payload.isFinalSubmit
+          ? `Truck entry ${entryNo} saved. Sauda ${sauda.saudaNo} marked Completed with final quantity.`
+          : `Truck entry ${entryNo} created successfully.`,
       recordId: entryNo,
     };
   }
@@ -4151,128 +4741,67 @@ export class SaudaErpMockService {
       };
     }
 
-    const sauda = this.saudasSubject.value.find((s) => s.id === payload.saudaId);
-    if (!sauda || sauda.status === 'Voided') {
-      return {
-        ok: false,
-        message: 'Linked Sauda must be active and non-voided.',
-      };
-    }
-    if (sauda.saudaType === 'Brokerage' || sauda.saudaType === 'Direct Sale') {
-      return {
-        ok: false,
-        message: 'Direct Sale Saudas are not eligible for truck fulfilment (BR-TF-12, EX-02).',
-      };
-    }
-    if (!payload.warehouse || !payload.warehouse.trim()) {
-      return {
-        ok: false,
-        message: 'Warehouse selection is mandatory for every truck entry (BR-TF-04, BR-TF-05, EX-04).',
-      };
-    }
-    const warehouseName = payload.warehouse.trim();
-    const wh = this.warehousesSubject.value.find(
-      (w) =>
-        w.name.trim().toLowerCase() === warehouseName.toLowerCase() ||
-        w.id.trim().toLowerCase() === warehouseName.toLowerCase(),
-    );
-    if (!wh || !wh.isActive) {
-      return {
-        ok: false,
-        message: `Selected warehouse "${warehouseName}" is inactive or invalid (EX-05).`,
-      };
-    }
-    if (!payload.commodityItems || payload.commodityItems.length === 0) {
-      return { ok: false, message: 'At least one commodity row is required.' };
+    const check = this.validateAndNormalizeTruckPayload(payload, existing);
+    if (!check.ok) {
+      return { ok: false, message: check.message };
     }
 
-    const seen = new Set<string>();
-    const allowedCommodities = new Set(
-      sauda.commodityItems.map((c) => c.commodity),
-    );
-    for (const item of payload.commodityItems) {
-      if (!item.commodity) {
-        return { ok: false, message: 'Please select a commodity for every row.' };
-      }
-      if (allowedCommodities.size > 0 && !allowedCommodities.has(item.commodity)) {
-        return {
-          ok: false,
-          message: `Commodity "${item.commodity}" is not part of linked Sauda ${sauda.saudaNo}.`,
-        };
-      }
-      if (seen.has(item.commodity)) {
-        return {
-          ok: false,
-          message: `Duplicate commodity "${item.commodity}".`,
-        };
-      }
-      seen.add(item.commodity);
-      if (Number(item.actualWeight) <= 0) {
-        return {
-          ok: false,
-          message: 'Quantity in MT must be greater than zero.',
-        };
-      }
-    }
-
-    const loadedQtyMt = this.computeTotalWeightMt(payload.commodityItems);
-    const remaining = this.getRemainingQtyMt(payload.saudaId, id);
-    if (!payload.isFinalSubmit && loadedQtyMt > remaining) {
-      return {
-        ok: false,
-        message: `Total truck weight (${loadedQtyMt} MT) exceeds available Sauda balance (${remaining} MT).`,
-      };
-    }
-    if (sauda.saudaType === 'Sales') {
-      for (const item of payload.commodityItems) {
-        const itemMt = this.convertItemToMt(item);
-        let availableStock = this.getWarehouseCommodityStock(
-          sauda.clientFirm,
-          payload.warehouse,
-          item.commodity,
-        );
-        if (
-          this.isDispatchedTruckStatus(existing.status) &&
-          (existing.warehouse || '').trim().toLowerCase() ===
-            payload.warehouse.trim().toLowerCase()
-        ) {
-          const prevItem = existing.commodityItems.find(
-            (ci) =>
-              ci.commodity.trim().toLowerCase() ===
-              item.commodity.trim().toLowerCase(),
-          );
-          if (prevItem) {
-            availableStock += this.convertItemToMt(prevItem);
-          }
-        }
-        if (itemMt > availableStock) {
-          return {
-            ok: false,
-            message: `Insufficient stock in ${payload.warehouse} for ${item.commodity}. Available: ${availableStock.toFixed(2)} MT, Requested: ${itemMt.toFixed(2)} MT (BR-TF-10, EX-06).`,
-          };
-        }
-      }
-    }
-    if (payload.expectedArrivalDate && payload.expectedArrivalDate < payload.dispatchDate) {
-      return {
-        ok: false,
-        message: 'Expected arrival date cannot be earlier than truck entry date.',
-      };
-    }
-
+    const { entryType, sauda, saudaNo, saudaType, partyName, loadedQtyMt } =
+      check;
     const normalizedVehicle = payload.vehicleNo.trim().toUpperCase();
-    const commodities = payload.commodityItems.map((c) => c.commodity).join(', ');
+    const commodities = payload.commodityItems
+      .map((c) => c.commodity)
+      .join(', ');
     const changes: RevisionDiff[] = [];
-    this.pushDiff(changes, 'Linked Sauda', existing.saudaNo, sauda.saudaNo);
-    this.pushDiff(changes, 'Warehouse', existing.warehouse || '—', payload.warehouse || '—');
-    this.pushDiff(changes, 'Truck Number', existing.vehicleNo, normalizedVehicle);
-    this.pushDiff(changes, 'Truck Entry Date', existing.dispatchDate, payload.dispatchDate);
+    this.pushDiff(
+      changes,
+      'Entry Type',
+      existing.entryType || existing.saudaType,
+      entryType,
+    );
+    this.pushDiff(changes, 'Linked Sauda', existing.saudaNo, saudaNo);
+    this.pushDiff(
+      changes,
+      'Party',
+      existing.partyName || '—',
+      partyName || '—',
+    );
+    this.pushDiff(
+      changes,
+      'Invoice / Bill No.',
+      existing.invoiceNo || '—',
+      payload.invoiceNo || '—',
+    );
+    this.pushDiff(
+      changes,
+      'Due Date',
+      existing.dueDate || '—',
+      payload.dueDate || '—',
+    );
+    this.pushDiff(
+      changes,
+      'Warehouse',
+      existing.warehouse || '—',
+      payload.warehouse || '—',
+    );
+    this.pushDiff(
+      changes,
+      'Truck Number',
+      existing.vehicleNo,
+      normalizedVehicle,
+    );
+    this.pushDiff(
+      changes,
+      'Truck Entry Date',
+      existing.dispatchDate,
+      payload.dispatchDate,
+    );
     this.pushDiff(changes, 'Commodities', existing.commodities, commodities);
     this.pushDiff(
       changes,
-      'Loaded Weight (MT)',
-      `${existing.loadedQtyMt} MT`,
-      `${loadedQtyMt} MT`,
+      'Loaded Weight',
+      `${Number((existing.loadedQtyMt * 10).toFixed(3))} QTL`,
+      `${Number((loadedQtyMt * 10).toFixed(3))} QTL`,
     );
     this.pushDiff(changes, 'Status', existing.status, payload.status);
     this.pushDiff(changes, 'Remarks', existing.remarks, payload.remarks);
@@ -4289,8 +4818,11 @@ export class SaudaErpMockService {
     const updatedTruck: TruckEntryRecord = {
       ...existing,
       ...payload,
-      saudaNo: sauda.saudaNo,
-      saudaType: sauda.saudaType,
+      entryType,
+      saudaId: sauda?.id || '',
+      saudaNo,
+      saudaType,
+      partyName,
       commodities,
       loadedQtyMt,
       vehicleNo: normalizedVehicle,
@@ -4309,11 +4841,16 @@ export class SaudaErpMockService {
       ],
     };
 
-    if (payload.isFinalSubmit) {
+    if (sauda && payload.isFinalSubmit) {
       const priorLoaded = this.trucksSubject.value
-        .filter((t) => t.saudaId === sauda.id && t.id !== id && t.status !== 'Removed')
+        .filter(
+          (t) =>
+            t.saudaId === sauda.id && t.id !== id && t.status !== 'Removed',
+        )
         .reduce((sum, t) => sum + Number(t.loadedQtyMt || 0), 0);
-      const totalActualLoadedMt = Number((priorLoaded + loadedQtyMt).toFixed(3));
+      const totalActualLoadedMt = Number(
+        (priorLoaded + loadedQtyMt).toFixed(3),
+      );
       const prevQty = sauda.quantityMt || 1;
       const unitRate = sauda.totalAmountInr / prevQty;
       const newTotalAmount = Math.round(totalActualLoadedMt * unitRate);
@@ -4321,7 +4858,10 @@ export class SaudaErpMockService {
       const updatedSauda: SaudaRecord = {
         ...sauda,
         quantityMt: totalActualLoadedMt,
-        heldQuantityMt: sauda.saudaType === 'Purchase' ? totalActualLoadedMt : sauda.heldQuantityMt,
+        heldQuantityMt:
+          sauda.saudaType === 'Purchase'
+            ? totalActualLoadedMt
+            : sauda.heldQuantityMt,
         totalAmountInr: newTotalAmount,
         status: 'Completed',
         updatedAt: now,
@@ -4332,11 +4872,23 @@ export class SaudaErpMockService {
             changedAt: now,
             changedBy: 'Sauda Admin',
             action: 'Updated',
-            reason: `Sauda finalized via Final Truck Entry edit. Quantity adjusted from ${sauda.quantityMt} MT to actual fulfilled ${totalActualLoadedMt} MT and marked Completed.`,
+            reason: `Sauda finalized via Final Truck Entry edit. Quantity adjusted from ${sauda.quantityMt} QTL to actual fulfilled ${totalActualLoadedMt} QTL and marked Completed.`,
             changes: [
-              { field: 'Quantity', oldValue: `${sauda.quantityMt} MT`, newValue: `${totalActualLoadedMt} MT` },
-              { field: 'Total Amount', oldValue: `₹${sauda.totalAmountInr.toLocaleString('en-IN')}`, newValue: `₹${newTotalAmount.toLocaleString('en-IN')}` },
-              { field: 'Status', oldValue: sauda.status, newValue: 'Completed' },
+              {
+                field: 'Quantity',
+                oldValue: `${sauda.quantityMt} QTL`,
+                newValue: `${totalActualLoadedMt} QTL`,
+              },
+              {
+                field: 'Total Amount',
+                oldValue: `₹${sauda.totalAmountInr.toLocaleString('en-IN')}`,
+                newValue: `₹${newTotalAmount.toLocaleString('en-IN')}`,
+              },
+              {
+                field: 'Status',
+                oldValue: sauda.status,
+                newValue: 'Completed',
+              },
             ],
           },
         ],
@@ -4344,7 +4896,9 @@ export class SaudaErpMockService {
       };
 
       this.saudasSubject.next(
-        this.saudasSubject.value.map((s) => (s.id === sauda.id ? updatedSauda : s)),
+        this.saudasSubject.value.map((s) =>
+          s.id === sauda.id ? updatedSauda : s,
+        ),
       );
     }
 
@@ -4429,7 +4983,8 @@ export class SaudaErpMockService {
 
   createFirm(payload: FirmPayload | string): ActionResult {
     const rawName = typeof payload === 'string' ? payload : payload.name;
-    const email = typeof payload === 'string' ? '' : (payload.email || '').trim();
+    const email =
+      typeof payload === 'string' ? '' : (payload.email || '').trim();
     const whatsapp =
       typeof payload === 'string' ? '' : (payload.whatsappNumber || '').trim();
 
@@ -4474,7 +5029,9 @@ export class SaudaErpMockService {
 
     const rawName = typeof payload === 'string' ? payload : payload.name;
     const email =
-      typeof payload === 'string' ? existing.email : (payload.email || '').trim();
+      typeof payload === 'string'
+        ? existing.email
+        : (payload.email || '').trim();
     const whatsapp =
       typeof payload === 'string'
         ? existing.whatsappNumber
@@ -4542,7 +5099,10 @@ export class SaudaErpMockService {
   ): ActionResult {
     const trimmed = (name || '').trim();
     if (trimmed.length < 2) {
-      return { ok: false, message: 'Seller name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Seller name must be at least 2 characters.',
+      };
     }
     if (
       this.sellersSubject.value.some(
@@ -4581,7 +5141,10 @@ export class SaudaErpMockService {
     if (!existing) return { ok: false, message: 'Seller not found.' };
     const trimmed = (name || '').trim();
     if (trimmed.length < 2) {
-      return { ok: false, message: 'Seller name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Seller name must be at least 2 characters.',
+      };
     }
     if (
       this.sellersSubject.value.some(
@@ -4613,7 +5176,10 @@ export class SaudaErpMockService {
       this.saudasSubject.next(
         this.saudasSubject.value.map((sau) => {
           if (sau.sellerName === oldName) {
-            const nextParty = sau.saudaType === 'Purchase' ? trimmed : sau.partyName.replace(oldName, trimmed);
+            const nextParty =
+              sau.saudaType === 'Purchase'
+                ? trimmed
+                : sau.partyName.replace(oldName, trimmed);
             return { ...sau, sellerName: trimmed, partyName: nextParty };
           }
           return sau;
@@ -4629,7 +5195,10 @@ export class SaudaErpMockService {
       this.saudasSubject.next(
         this.saudasSubject.value.map((sau) => {
           if (sau.sellerName === oldName) {
-            const nextParty = sau.saudaType === 'Purchase' ? trimmed : sau.partyName.replace(oldName, trimmed);
+            const nextParty =
+              sau.saudaType === 'Purchase'
+                ? trimmed
+                : sau.partyName.replace(oldName, trimmed);
             return { ...sau, sellerName: trimmed, partyName: nextParty };
           }
           return sau;
@@ -4670,7 +5239,10 @@ export class SaudaErpMockService {
   ): ActionResult {
     const trimmed = (name || '').trim();
     if (trimmed.length < 2) {
-      return { ok: false, message: 'Buyer name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Buyer name must be at least 2 characters.',
+      };
     }
     if (
       this.buyersSubject.value.some(
@@ -4709,7 +5281,10 @@ export class SaudaErpMockService {
     if (!existing) return { ok: false, message: 'Buyer not found.' };
     const trimmed = (name || '').trim();
     if (trimmed.length < 2) {
-      return { ok: false, message: 'Buyer name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Buyer name must be at least 2 characters.',
+      };
     }
     if (
       this.buyersSubject.value.some(
@@ -4741,7 +5316,10 @@ export class SaudaErpMockService {
       this.saudasSubject.next(
         this.saudasSubject.value.map((sau) => {
           if (sau.buyerName === oldName) {
-            const nextParty = sau.saudaType === 'Sales' ? trimmed : sau.partyName.replace(oldName, trimmed);
+            const nextParty =
+              sau.saudaType === 'Sales'
+                ? trimmed
+                : sau.partyName.replace(oldName, trimmed);
             return { ...sau, buyerName: trimmed, partyName: nextParty };
           }
           return sau;
@@ -4757,7 +5335,10 @@ export class SaudaErpMockService {
       this.saudasSubject.next(
         this.saudasSubject.value.map((sau) => {
           if (sau.buyerName === oldName) {
-            const nextParty = sau.saudaType === 'Sales' ? trimmed : sau.partyName.replace(oldName, trimmed);
+            const nextParty =
+              sau.saudaType === 'Sales'
+                ? trimmed
+                : sau.partyName.replace(oldName, trimmed);
             return { ...sau, buyerName: trimmed, partyName: nextParty };
           }
           return sau;
@@ -4860,7 +5441,10 @@ export class SaudaErpMockService {
           : c,
       ),
     );
-    return { ok: true, message: `Commodity "${trimmed}" updated successfully.` };
+    return {
+      ok: true,
+      message: `Commodity "${trimmed}" updated successfully.`,
+    };
   }
 
   toggleCommodityStatus(id: string): ActionResult {
@@ -4903,27 +5487,33 @@ export class SaudaErpMockService {
       (p) => p.id === payload.productId,
     );
     if (!product) {
-      return { ok: false, message: 'Selected product was not found in Product Master.' };
+      return {
+        ok: false,
+        message: 'Selected product was not found in Product Master.',
+      };
     }
     if (Number(payload.units) <= 0 || Number(payload.weightMt) <= 0) {
       return {
         ok: false,
-        message: 'Packaging units and weight (MT) must be greater than zero.',
+        message: 'Packaging units and weight (QTL) must be greater than zero.',
       };
     }
 
     const { categoryId, categoryName, subCategoryName, commodity } =
       this.resolveProductHierarchy(product);
-    const packagingUom = (
-      payload.packagingUom ||
+    const packagingUom = (payload.packagingUom ||
       (product.packagingUoms && product.packagingUoms[0]) ||
-      (product.packagingUom ? product.packagingUom.split(',')[0].trim() : 'Bag')
-    ) as PackagingUom;
+      (product.packagingUom
+        ? product.packagingUom.split(',')[0].trim()
+        : 'Bag')) as PackagingUom;
     const now = this.formatTimestamp();
 
-    const warehouse = this.warehousesSubject.value.find(
-      (w) => w.id === payload.warehouseId || w.name.toLowerCase() === (payload.warehouseId || '').toLowerCase(),
-    ) || this.warehousesSubject.value[0];
+    const warehouse =
+      this.warehousesSubject.value.find(
+        (w) =>
+          w.id === payload.warehouseId ||
+          w.name.toLowerCase() === (payload.warehouseId || '').toLowerCase(),
+      ) || this.warehousesSubject.value[0];
     const warehouseId = warehouse?.id || 'WH-001';
     const warehouseName = warehouse?.name || 'Desert Mandi Yard A';
     const isActiveWarehouse = warehouse ? warehouse.isActive : true;
@@ -4931,9 +5521,11 @@ export class SaudaErpMockService {
     const existing = this.inventorySubject.value.find(
       (i) =>
         (i.productId === product.id ||
-          (!i.productId && i.commodity.toLowerCase() === commodity.toLowerCase())) &&
+          (!i.productId &&
+            i.commodity.toLowerCase() === commodity.toLowerCase())) &&
         i.clientFirm.toLowerCase() === payload.clientFirm.toLowerCase() &&
-        (i.warehouseId === warehouseId || i.warehouseName.toLowerCase() === warehouseName.toLowerCase()),
+        (i.warehouseId === warehouseId ||
+          i.warehouseName.toLowerCase() === warehouseName.toLowerCase()),
     );
 
     const sign = payload.action === 'Stock In' ? 1 : -1;
@@ -4950,7 +5542,7 @@ export class SaudaErpMockService {
       if (Number(payload.weightMt) > existing.availableWeightMt) {
         return {
           ok: false,
-          message: `Cannot dispatch ${payload.weightMt} MT. Only ${existing.availableWeightMt} MT available in ${warehouseName}.`,
+          message: `Cannot dispatch ${payload.weightMt} QTL. Only ${existing.availableWeightMt} QTL available in ${warehouseName}.`,
         };
       }
     }
@@ -4972,7 +5564,8 @@ export class SaudaErpMockService {
         0,
         Number((existing.availableWeightMt + weightDelta).toFixed(3)),
       );
-      const newAvgWeight = newUnits > 0 ? Number(((newWeight * 1000) / newUnits).toFixed(2)) : 0;
+      const newAvgWeight =
+        newUnits > 0 ? Number(((newWeight * 1000) / newUnits).toFixed(2)) : 0;
 
       const updated: InventoryRecord = {
         ...existing,
@@ -5010,7 +5603,10 @@ export class SaudaErpMockService {
     const nextNum = this.inventorySubject.value.length + 1;
     const initialUnits = Number(payload.units);
     const initialWeight = Number(payload.weightMt);
-    const initialAvgWeight = initialUnits > 0 ? Number(((initialWeight * 1000) / initialUnits).toFixed(2)) : 0;
+    const initialAvgWeight =
+      initialUnits > 0
+        ? Number(((initialWeight * 1000) / initialUnits).toFixed(2))
+        : 0;
 
     const newItem: InventoryRecord = {
       id: `INV-${String(nextNum).padStart(3, '0')}`,
@@ -5064,10 +5660,16 @@ export class SaudaErpMockService {
       reason: string;
       adjustmentDate?: string;
     },
-    makerRole: 'Operations Executive (Maker)' | 'Business Owner / Admin (Checker)',
+    makerRole:
+      | 'Operations Executive (Maker)'
+      | 'Business Owner / Admin (Checker)',
     makerName: string,
   ): ActionResult {
-    const effectiveParty = (payload.partyName || payload.clientFirm || '').trim();
+    const effectiveParty = (
+      payload.partyName ||
+      payload.clientFirm ||
+      ''
+    ).trim();
     if (!effectiveParty || !payload.warehouseId || !payload.commodity) {
       return {
         ok: false,
@@ -5076,11 +5678,13 @@ export class SaudaErpMockService {
     }
 
     const weight = Number(payload.totalWeightMt);
-    const qty = Number(payload.quantity) || (weight > 0 ? Math.max(1, Math.round((weight * 1000) / 50)) : 1);
+    const qty =
+      Number(payload.quantity) ||
+      (weight > 0 ? Math.max(1, Math.round((weight * 1000) / 50)) : 1);
     if (!weight || weight <= 0) {
       return {
         ok: false,
-        message: 'Quantity (MT) must be greater than zero.',
+        message: 'Quantity (QTL) must be greater than zero.',
       };
     }
 
@@ -5093,7 +5697,9 @@ export class SaudaErpMockService {
     }
 
     const warehouse = this.warehousesSubject.value.find(
-      (w) => w.id === payload.warehouseId || w.name.toLowerCase() === payload.warehouseId.toLowerCase(),
+      (w) =>
+        w.id === payload.warehouseId ||
+        w.name.toLowerCase() === payload.warehouseId.toLowerCase(),
     );
     const warehouseId = warehouse?.id || payload.warehouseId;
     const warehouseName = warehouse?.name || payload.warehouseId;
@@ -5103,9 +5709,11 @@ export class SaudaErpMockService {
     if (payload.adjustmentType === 'Decrease') {
       const existing = this.inventorySubject.value.find(
         (i) =>
-          ((i.partyName && i.partyName.toLowerCase() === effectiveParty.toLowerCase()) ||
+          ((i.partyName &&
+            i.partyName.toLowerCase() === effectiveParty.toLowerCase()) ||
             i.clientFirm.toLowerCase() === effectiveParty.toLowerCase()) &&
-          (i.warehouseId === warehouseId || i.warehouseName.toLowerCase() === warehouseName.toLowerCase()) &&
+          (i.warehouseId === warehouseId ||
+            i.warehouseName.toLowerCase() === warehouseName.toLowerCase()) &&
           i.commodity.toLowerCase() === payload.commodity.toLowerCase(),
       );
 
@@ -5115,7 +5723,7 @@ export class SaudaErpMockService {
       if (weight > availableWeight) {
         return {
           ok: false,
-          message: `Requested weight (${weight} MT) exceeds available weight (${availableWeight} MT) in ${warehouseName}.`,
+          message: `Requested weight (${weight} QTL) exceeds available weight (${availableWeight} QTL) in ${warehouseName}.`,
         };
       }
     }
@@ -5125,7 +5733,8 @@ export class SaudaErpMockService {
       ? this.invProductsSubject.value.find((p) => p.id === payload.productId)
       : this.invProductsSubject.value.find(
           (p) =>
-            p.commodityName?.toLowerCase() === payload.commodity.toLowerCase() ||
+            p.commodityName?.toLowerCase() ===
+              payload.commodity.toLowerCase() ||
             p.name.toLowerCase().includes(payload.commodity.toLowerCase()),
         );
 
@@ -5181,7 +5790,9 @@ export class SaudaErpMockService {
     checkerName: string,
   ): ActionResult {
     const list = this.stockAdjustmentsSubject.value;
-    const adj = list.find((a) => a.id === adjustmentId || a.adjNo === adjustmentId);
+    const adj = list.find(
+      (a) => a.id === adjustmentId || a.adjNo === adjustmentId,
+    );
     if (!adj) {
       return { ok: false, message: 'Stock Adjustment request not found.' };
     }
@@ -5194,7 +5805,9 @@ export class SaudaErpMockService {
     }
 
     // Segregation of duties: Maker cannot approve their own request (UC-INV-05)
-    if (checkerName.trim().toLowerCase() === adj.makerName.trim().toLowerCase()) {
+    if (
+      checkerName.trim().toLowerCase() === adj.makerName.trim().toLowerCase()
+    ) {
       return {
         ok: false,
         message: `Segregation of duties: Maker (${adj.makerName}) cannot approve their own adjustment request. Another Admin must review.`,
@@ -5206,7 +5819,8 @@ export class SaudaErpMockService {
     const existingIdx = inventoryList.findIndex(
       (i) =>
         i.clientFirm.toLowerCase() === adj.clientFirm.toLowerCase() &&
-        (i.warehouseId === adj.warehouseId || i.warehouseName.toLowerCase() === adj.warehouseName.toLowerCase()) &&
+        (i.warehouseId === adj.warehouseId ||
+          i.warehouseName.toLowerCase() === adj.warehouseName.toLowerCase()) &&
         i.commodity.toLowerCase() === adj.commodity.toLowerCase(),
     );
 
@@ -5226,7 +5840,7 @@ export class SaudaErpMockService {
       if (adj.totalWeightMt > existing.availableWeightMt) {
         return {
           ok: false,
-          message: `Approval blocked: Current stock (${existing.availableWeightMt} MT) is insufficient for requested decrease. Request remains Pending Approval.`,
+          message: `Approval blocked: Current stock (${existing.availableWeightMt} QTL) is insufficient for requested decrease. Request remains Pending Approval.`,
         };
       }
     }
@@ -5252,7 +5866,10 @@ export class SaudaErpMockService {
         0,
         Number((existing.availableWeightMt + weightDelta).toFixed(3)),
       );
-      const avgWeight = balanceUnitsAfter > 0 ? Number(((balanceWeightAfter * 1000) / balanceUnitsAfter).toFixed(2)) : 0;
+      const avgWeight =
+        balanceUnitsAfter > 0
+          ? Number(((balanceWeightAfter * 1000) / balanceUnitsAfter).toFixed(2))
+          : 0;
 
       inventoryList[existingIdx] = {
         ...existing,
@@ -5266,7 +5883,10 @@ export class SaudaErpMockService {
       // New inventory balance lot created by Increase
       balanceUnitsAfter = Math.max(0, unitsDelta);
       balanceWeightAfter = Math.max(0, weightDelta);
-      const avgWeight = balanceUnitsAfter > 0 ? Number(((balanceWeightAfter * 1000) / balanceUnitsAfter).toFixed(2)) : 0;
+      const avgWeight =
+        balanceUnitsAfter > 0
+          ? Number(((balanceWeightAfter * 1000) / balanceUnitsAfter).toFixed(2))
+          : 0;
       const nextNum = inventoryList.length + 1;
 
       const newInv: InventoryRecord = {
@@ -5319,7 +5939,8 @@ export class SaudaErpMockService {
       id: `MOV-${Date.now().toString().slice(-5)}`,
       movementNo: `MOV-2026-${String(nextMovSeq).padStart(4, '0')}`,
       movementType: 'Stock Adjustment',
-      movementDirection: adj.adjustmentType === 'Increase' ? 'Stock In' : 'Stock Out',
+      movementDirection:
+        adj.adjustmentType === 'Increase' ? 'Stock In' : 'Stock Out',
       partyName: adj.partyName || adj.clientFirm,
       clientFirm: adj.clientFirm,
       warehouseName: adj.warehouseName,
@@ -5357,7 +5978,9 @@ export class SaudaErpMockService {
     checkerName: string,
   ): ActionResult {
     const list = this.stockAdjustmentsSubject.value;
-    const adj = list.find((a) => a.id === adjustmentId || a.adjNo === adjustmentId);
+    const adj = list.find(
+      (a) => a.id === adjustmentId || a.adjNo === adjustmentId,
+    );
     if (!adj) {
       return { ok: false, message: 'Stock Adjustment request not found.' };
     }
@@ -5370,7 +5993,9 @@ export class SaudaErpMockService {
     }
 
     // Segregation of duties: Maker cannot reject their own request
-    if (checkerName.trim().toLowerCase() === adj.makerName.trim().toLowerCase()) {
+    if (
+      checkerName.trim().toLowerCase() === adj.makerName.trim().toLowerCase()
+    ) {
       return {
         ok: false,
         message: `Segregation of duties: Maker (${adj.makerName}) cannot review their own adjustment request. Another Admin must review.`,
@@ -5427,7 +6052,9 @@ export class SaudaErpMockService {
   }
 
   private isDispatchedTruckStatus(status: TruckStatus): boolean {
-    return status === 'Loaded' || status === 'In Transit' || status === 'Delivered';
+    return (
+      status === 'Loaded' || status === 'In Transit' || status === 'Delivered'
+    );
   }
 
   private syncInventoryForTruck(
@@ -5457,20 +6084,44 @@ export class SaudaErpMockService {
     operationSign: 1 | -1,
     isReversal: boolean,
   ): void {
-    const sauda = this.saudasSubject.value.find((s) => s.id === truck.saudaId);
-    if (!sauda || sauda.saudaType === 'Brokerage' || sauda.saudaType === 'Direct Sale') {
+    const isUnlinkedInward =
+      truck.entryType === 'Unsold Sauda' || truck.entryType === 'Direct Entry';
+    const sauda = truck.saudaId
+      ? this.saudasSubject.value.find((s) => s.id === truck.saudaId)
+      : undefined;
+
+    if (!isUnlinkedInward) {
+      if (
+        !sauda ||
+        sauda.saudaType === 'Brokerage' ||
+        sauda.saudaType === 'Direct Sale'
+      ) {
+        return;
+      }
+    } else if (!truck.warehouse) {
       return;
     }
 
-    const baseSign = sauda.saudaType === 'Purchase' ? 1 : -1;
+    const baseSign =
+      isUnlinkedInward || sauda?.saudaType === 'Purchase' ? 1 : -1;
     const effectiveSign = baseSign * operationSign;
+    const clientFirm =
+      sauda?.clientFirm ||
+      truck.clientFirm ||
+      this.firmsSubject.value.find((f) => f.isActive)?.name ||
+      'Desert Fresh Traders';
+    const refLabel = sauda?.saudaNo || truck.entryType || 'Direct Entry';
     const now = this.formatTimestamp();
     let list = [...this.inventorySubject.value];
 
     const warehouse = this.warehousesSubject.value.find(
-      (w) => w.name.toLowerCase() === (truck.warehouse || '').toLowerCase() || w.id === truck.warehouse,
+      (w) =>
+        w.name.toLowerCase() === (truck.warehouse || '').toLowerCase() ||
+        w.id === truck.warehouse,
     );
-    const warehouseName = warehouse ? warehouse.name : (truck.warehouse || 'Desert Mandi Yard A');
+    const warehouseName = warehouse
+      ? warehouse.name
+      : truck.warehouse || 'Desert Mandi Yard A';
     const warehouseId = warehouse ? warehouse.id : 'WH-001';
     const isActiveWarehouse = warehouse ? warehouse.isActive : true;
 
@@ -5514,8 +6165,8 @@ export class SaudaErpMockService {
           ? 'Stock In'
           : 'Stock Out';
       const remarks = isReversal
-        ? `Reversed ${truck.entryNo} (${truck.status}) stock impact for ${sauda.saudaNo}`
-        : `Auto ${sauda.saudaType === 'Purchase' ? 'inward' : 'dispatch'} from ${truck.entryNo} (${truck.status}) — ${sauda.saudaNo} at ${warehouseName}`;
+        ? `Reversed ${truck.entryNo} (${truck.status}) stock impact for ${refLabel}`
+        : `Auto ${baseSign === 1 ? 'inward' : 'dispatch'} from ${truck.entryNo} (${truck.status}) — ${refLabel} at ${warehouseName}`;
 
       const logEntry: InventoryLogEntry = {
         id: `LOG-${Date.now().toString().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`,
@@ -5534,7 +6185,7 @@ export class SaudaErpMockService {
             ? i.productId === productId ||
               (!i.productId && i.commodity.toLowerCase() === lowerComm)
             : i.commodity.toLowerCase() === lowerComm) &&
-          i.clientFirm.toLowerCase() === sauda.clientFirm.toLowerCase() &&
+          i.clientFirm.toLowerCase() === clientFirm.toLowerCase() &&
           i.warehouseName.toLowerCase() === warehouseName.toLowerCase(),
       );
 
@@ -5549,7 +6200,8 @@ export class SaudaErpMockService {
           0,
           Number((existing.availableWeightMt + weightDelta).toFixed(3)),
         );
-        newAvgWeight = newUnits > 0 ? Number(((newWeight * 1000) / newUnits).toFixed(2)) : 0;
+        newAvgWeight =
+          newUnits > 0 ? Number(((newWeight * 1000) / newUnits).toFixed(2)) : 0;
 
         list[existingIdx] = {
           ...existing,
@@ -5560,7 +6212,8 @@ export class SaudaErpMockService {
           productName: productName || existing.productName,
           categoryId: hierarchy.categoryId || existing.categoryId,
           categoryName: hierarchy.categoryName || existing.categoryName,
-          subCategoryName: hierarchy.subCategoryName || existing.subCategoryName,
+          subCategoryName:
+            hierarchy.subCategoryName || existing.subCategoryName,
           availableUnits: newUnits,
           availableWeightMt: newWeight,
           averageWeightKg: newAvgWeight,
@@ -5571,7 +6224,8 @@ export class SaudaErpMockService {
         const nextNum = list.length + 1;
         newUnits = Math.max(0, unitsDelta);
         newWeight = Math.max(0, weightDelta);
-        newAvgWeight = newUnits > 0 ? Number(((newWeight * 1000) / newUnits).toFixed(2)) : 0;
+        newAvgWeight =
+          newUnits > 0 ? Number(((newWeight * 1000) / newUnits).toFixed(2)) : 0;
 
         list = [
           {
@@ -5585,12 +6239,13 @@ export class SaudaErpMockService {
             categoryName: hierarchy.categoryName,
             subCategoryName: hierarchy.subCategoryName,
             commodity: item.commodity,
-            clientFirm: sauda.clientFirm,
-            packagingUom: (
-              item.packagingUom ||
-              (matchedProduct?.packagingUoms && matchedProduct.packagingUoms[0]) ||
-              (matchedProduct?.packagingUom ? matchedProduct.packagingUom.split(',')[0].trim() : 'Bag')
-            ) as PackagingUom,
+            clientFirm,
+            packagingUom: (item.packagingUom ||
+              (matchedProduct?.packagingUoms &&
+                matchedProduct.packagingUoms[0]) ||
+              (matchedProduct?.packagingUom
+                ? matchedProduct.packagingUom.split(',')[0].trim()
+                : 'Bag')) as PackagingUom,
             availableUnits: newUnits,
             availableWeightMt: newWeight,
             averageWeightKg: newAvgWeight,
@@ -5608,20 +6263,21 @@ export class SaudaErpMockService {
         const movRecord: StockMovementRecord = {
           id: `MOV-${Date.now().toString().slice(-5)}-${Math.floor(Math.random() * 90 + 10)}`,
           movementNo: `MOV-2026-${String(nextMovSeq).padStart(4, '0')}`,
-          movementType: sauda.saudaType === 'Purchase' ? 'Purchase Receipt' : 'Sales Dispatch',
+          movementType: baseSign === 1 ? 'Purchase Receipt' : 'Sales Dispatch',
           movementDirection: effectiveSign >= 0 ? 'Stock In' : 'Stock Out',
-          clientFirm: sauda.clientFirm,
+          clientFirm,
           warehouseName,
           commodity: item.commodity,
-          packagingUom: (
-            item.packagingUom ||
-            (matchedProduct?.packagingUoms && matchedProduct.packagingUoms[0]) ||
-            (matchedProduct?.packagingUom ? matchedProduct.packagingUom.split(',')[0].trim() : 'Bag')
-          ) as PackagingUom,
+          packagingUom: (item.packagingUom ||
+            (matchedProduct?.packagingUoms &&
+              matchedProduct.packagingUoms[0]) ||
+            (matchedProduct?.packagingUom
+              ? matchedProduct.packagingUom.split(',')[0].trim()
+              : 'Bag')) as PackagingUom,
           quantity: Math.abs(unitsDelta),
           totalWeightMt: Math.abs(weightDelta),
           averageWeightKg: newAvgWeight,
-          sourceRef: sauda.saudaNo,
+          sourceRef: refLabel,
           truckNo: truck.entryNo,
           movementDate: truck.dispatchDate || now.slice(0, 10),
           recordedAt: now,
@@ -5629,7 +6285,10 @@ export class SaudaErpMockService {
           stockBalanceUnitsAfter: newUnits,
           stockBalanceWeightMtAfter: newWeight,
         };
-        this.stockMovementsSubject.next([movRecord, ...this.stockMovementsSubject.value]);
+        this.stockMovementsSubject.next([
+          movRecord,
+          ...this.stockMovementsSubject.value,
+        ]);
       }
     }
 
@@ -5641,7 +6300,10 @@ export class SaudaErpMockService {
   createInvCategory(name: string): ActionResult {
     const trimmed = (name || '').trim();
     if (trimmed.length < 2) {
-      return { ok: false, message: 'Category name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Category name must be at least 2 characters.',
+      };
     }
     if (
       this.invCategoriesSubject.value.some(
@@ -5659,7 +6321,10 @@ export class SaudaErpMockService {
       createdAt: now,
       updatedAt: now,
     };
-    this.invCategoriesSubject.next([record, ...this.invCategoriesSubject.value]);
+    this.invCategoriesSubject.next([
+      record,
+      ...this.invCategoriesSubject.value,
+    ]);
     return { ok: true, message: `Category "${trimmed}" created successfully.` };
   }
 
@@ -5668,7 +6333,10 @@ export class SaudaErpMockService {
     if (!existing) return { ok: false, message: 'Category not found.' };
     const trimmed = (name || '').trim();
     if (trimmed.length < 2) {
-      return { ok: false, message: 'Category name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Category name must be at least 2 characters.',
+      };
     }
     if (
       this.invCategoriesSubject.value.some(
@@ -5834,7 +6502,10 @@ export class SaudaErpMockService {
       payload.packagingUoms && payload.packagingUoms.length > 0
         ? payload.packagingUoms
         : payload.packagingUom
-          ? payload.packagingUom.split(',').map((s) => s.trim()).filter(Boolean)
+          ? payload.packagingUom
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
           : ['Bag'];
     const packagingUomStr = uoms.join(', ');
 
@@ -5889,7 +6560,10 @@ export class SaudaErpMockService {
       payload.packagingUoms && payload.packagingUoms.length > 0
         ? payload.packagingUoms
         : payload.packagingUom
-          ? payload.packagingUom.split(',').map((s) => s.trim()).filter(Boolean)
+          ? payload.packagingUom
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
           : ['Bag'];
     const packagingUomStr = uoms.join(', ');
 
@@ -5903,7 +6577,10 @@ export class SaudaErpMockService {
               packagingUom: packagingUomStr,
               packagingUoms: uoms,
               weightUom: payload.weightUom,
-              minStock: payload.minStock !== undefined ? Number(payload.minStock) : (p.minStock ?? 0),
+              minStock:
+                payload.minStock !== undefined
+                  ? Number(payload.minStock)
+                  : (p.minStock ?? 0),
               updatedAt: now,
             }
           : p,
@@ -5967,7 +6644,9 @@ export class SaudaErpMockService {
       ledgerSide: payload.ledgerSide,
       amountInr: Number(payload.amountInr),
       paymentMode: payload.paymentMode,
-      referenceNo: (payload.referenceNo || '').trim() || `REF-${String(nextNum).padStart(4, '0')}`,
+      referenceNo:
+        (payload.referenceNo || '').trim() ||
+        `REF-${String(nextNum).padStart(4, '0')}`,
       saudaNo: payload.saudaNo || '',
       remarks:
         (payload.remarks || '').trim() ||
@@ -5993,7 +6672,9 @@ export class SaudaErpMockService {
   }
 
   getInvoiceById(id: string): InvoiceRecord | undefined {
-    return this.invoicesSubject.value.find((inv) => inv.id === id || inv.invoiceNo === id);
+    return this.invoicesSubject.value.find(
+      (inv) => inv.id === id || inv.invoiceNo === id,
+    );
   }
 
   getEligibleSaudasForInvoicing(
@@ -6042,25 +6723,37 @@ export class SaudaErpMockService {
     issuedBy?: string;
   }): { ok: boolean; message: string; invoice?: InvoiceRecord } {
     if (!payload.clientFirm || !payload.partyName) {
-      return { ok: false, message: 'Client Firm and Party Name are mandatory.' };
+      return {
+        ok: false,
+        message: 'Client Firm and Party Name are mandatory.',
+      };
     }
     if (!payload.saudaIds || payload.saudaIds.length === 0) {
       return {
         ok: false,
-        message: 'Please select at least one eligible Sauda to include in the invoice (BR-IN-04).',
+        message:
+          'Please select at least one eligible Sauda to include in the invoice (BR-IN-04).',
       };
     }
 
     const allSaudas = this.saudasSubject.value;
-    const selectedSaudas = allSaudas.filter((s) => payload.saudaIds.includes(s.id));
+    const selectedSaudas = allSaudas.filter((s) =>
+      payload.saudaIds.includes(s.id),
+    );
 
     if (selectedSaudas.length !== payload.saudaIds.length) {
-      return { ok: false, message: 'One or more selected Saudas could not be found.' };
+      return {
+        ok: false,
+        message: 'One or more selected Saudas could not be found.',
+      };
     }
 
     // BR-IN-01: All Saudas must belong to the selected firm
     for (const s of selectedSaudas) {
-      if (s.clientFirm.trim().toLowerCase() !== payload.clientFirm.trim().toLowerCase()) {
+      if (
+        s.clientFirm.trim().toLowerCase() !==
+        payload.clientFirm.trim().toLowerCase()
+      ) {
         return {
           ok: false,
           message: `Sauda ${s.saudaNo} belongs to a different client firm (${s.clientFirm}). All Saudas must belong to ${payload.clientFirm}.`,
@@ -6087,10 +6780,15 @@ export class SaudaErpMockService {
       0,
     );
     const finalAmount =
-      payload.finalAmount !== undefined ? Number(payload.finalAmount) : originalSum;
+      payload.finalAmount !== undefined
+        ? Number(payload.finalAmount)
+        : originalSum;
 
     if (finalAmount <= 0) {
-      return { ok: false, message: 'Final invoice amount must be greater than zero.' };
+      return {
+        ok: false,
+        message: 'Final invoice amount must be greater than zero.',
+      };
     }
 
     // BR-IN-05: Mandatory adjustment reason if amount changed
@@ -6179,7 +6877,8 @@ export class SaudaErpMockService {
   }): ActionResult {
     const invoices = this.invoicesSubject.value;
     const invoiceIndex = invoices.findIndex(
-      (inv) => inv.id === payload.invoiceId || inv.invoiceNo === payload.invoiceId,
+      (inv) =>
+        inv.id === payload.invoiceId || inv.invoiceNo === payload.invoiceId,
     );
 
     if (invoiceIndex === -1) {
@@ -6216,13 +6915,15 @@ export class SaudaErpMockService {
     if (!payload.paymentReferenceNo || !payload.paymentReferenceNo.trim()) {
       return {
         ok: false,
-        message: 'Payment Reference Number (UTR / Bank Transaction No / Cheque) is mandatory.',
+        message:
+          'Payment Reference Number (UTR / Bank Transaction No / Cheque) is mandatory.',
       };
     }
     if (!payload.bankDetails || !payload.bankDetails.trim()) {
       return {
         ok: false,
-        message: 'Bank Details (Bank Name, Branch, Account details) are strictly mandatory (BR-PAY-07).',
+        message:
+          'Bank Details (Bank Name, Branch, Account details) are strictly mandatory (BR-PAY-07).',
       };
     }
 
@@ -6242,7 +6943,9 @@ export class SaudaErpMockService {
       receiptAttachmentName: payload.receiptAttachmentName?.trim() || undefined,
       recordedBy: payload.recordedBy || 'Admin / Operations Executive',
       recordedAt: now,
-      remarks: payload.remarks?.trim() || `Full payment settlement against invoice ${invoice.invoiceNo}`,
+      remarks:
+        payload.remarks?.trim() ||
+        `Full payment settlement against invoice ${invoice.invoiceNo}`,
     };
 
     const updatedInvoice: InvoiceRecord = {
@@ -6262,7 +6965,8 @@ export class SaudaErpMockService {
       partyName: invoice.partyName,
       partyRole: invoice.partyRole,
       clientFirm: invoice.clientFirm,
-      entryKind: invoice.partyRole === 'Seller' ? 'Payment Paid' : 'Payment Received',
+      entryKind:
+        invoice.partyRole === 'Seller' ? 'Payment Paid' : 'Payment Received',
       ledgerSide: invoice.partyRole === 'Seller' ? 'Payable' : 'Receivable',
       amountInr: Number(invoice.finalAmount),
       paymentMode: payload.paymentMode,
@@ -6288,17 +6992,27 @@ export class SaudaErpMockService {
 
   // ── Packaging UOM Operations ──
 
-  createPackagingUom(name: string, bagQuantity?: number, unit?: string): ActionResult {
+  createPackagingUom(
+    name: string,
+    bagQuantity?: number,
+    unit?: string,
+  ): ActionResult {
     const trimmed = (name || '').trim();
     if (trimmed.length < 2) {
-      return { ok: false, message: 'Packaging UOM name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Packaging UOM name must be at least 2 characters.',
+      };
     }
     if (
       this.packagingUomsSubject.value.some(
         (u) => u.name.toLowerCase() === trimmed.toLowerCase(),
       )
     ) {
-      return { ok: false, message: `Packaging UOM "${trimmed}" already exists.` };
+      return {
+        ok: false,
+        message: `Packaging UOM "${trimmed}" already exists.`,
+      };
     }
     const nextNum = this.packagingUomsSubject.value.length + 1;
     const now = this.formatTimestamp();
@@ -6311,23 +7025,40 @@ export class SaudaErpMockService {
       createdAt: now,
       updatedAt: now,
     };
-    this.packagingUomsSubject.next([record, ...this.packagingUomsSubject.value]);
-    return { ok: true, message: `Packaging UOM "${trimmed}" created successfully.` };
+    this.packagingUomsSubject.next([
+      record,
+      ...this.packagingUomsSubject.value,
+    ]);
+    return {
+      ok: true,
+      message: `Packaging UOM "${trimmed}" created successfully.`,
+    };
   }
 
-  updatePackagingUom(id: string, name: string, bagQuantity?: number, unit?: string): ActionResult {
+  updatePackagingUom(
+    id: string,
+    name: string,
+    bagQuantity?: number,
+    unit?: string,
+  ): ActionResult {
     const existing = this.packagingUomsSubject.value.find((u) => u.id === id);
     if (!existing) return { ok: false, message: 'Packaging UOM not found.' };
     const trimmed = (name || '').trim();
     if (trimmed.length < 2) {
-      return { ok: false, message: 'Packaging UOM name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Packaging UOM name must be at least 2 characters.',
+      };
     }
     if (
       this.packagingUomsSubject.value.some(
         (u) => u.id !== id && u.name.toLowerCase() === trimmed.toLowerCase(),
       )
     ) {
-      return { ok: false, message: `Packaging UOM "${trimmed}" already exists.` };
+      return {
+        ok: false,
+        message: `Packaging UOM "${trimmed}" already exists.`,
+      };
     }
     const now = this.formatTimestamp();
     this.packagingUomsSubject.next(
@@ -6336,14 +7067,18 @@ export class SaudaErpMockService {
           ? {
               ...u,
               name: trimmed,
-              bagQuantity: bagQuantity !== undefined ? Number(bagQuantity) : u.bagQuantity,
+              bagQuantity:
+                bagQuantity !== undefined ? Number(bagQuantity) : u.bagQuantity,
               unit: unit !== undefined ? unit : u.unit,
               updatedAt: now,
             }
           : u,
       ),
     );
-    return { ok: true, message: `Packaging UOM "${trimmed}" updated successfully.` };
+    return {
+      ok: true,
+      message: `Packaging UOM "${trimmed}" updated successfully.`,
+    };
   }
 
   togglePackagingUomStatus(id: string): ActionResult {
@@ -6386,7 +7121,10 @@ export class SaudaErpMockService {
       updatedAt: now,
     };
     this.weightUomsSubject.next([record, ...this.weightUomsSubject.value]);
-    return { ok: true, message: `Weight UOM "${trimmed}" created successfully.` };
+    return {
+      ok: true,
+      message: `Weight UOM "${trimmed}" created successfully.`,
+    };
   }
 
   updateWeightUom(id: string, name: string): ActionResult {
@@ -6409,7 +7147,10 @@ export class SaudaErpMockService {
         u.id === id ? { ...u, name: trimmed, updatedAt: now } : u,
       ),
     );
-    return { ok: true, message: `Weight UOM "${trimmed}" updated successfully.` };
+    return {
+      ok: true,
+      message: `Weight UOM "${trimmed}" updated successfully.`,
+    };
   }
 
   toggleWeightUomStatus(id: string): ActionResult {
@@ -6463,13 +7204,22 @@ export class SaudaErpMockService {
     const trimmedCity = (payload.city || '').trim();
 
     if (trimmedName.length < 2) {
-      return { ok: false, message: 'Warehouse name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Warehouse name must be at least 2 characters.',
+      };
     }
     if (trimmedAddress.length < 3) {
-      return { ok: false, message: 'Warehouse address is mandatory (at least 3 characters).' };
+      return {
+        ok: false,
+        message: 'Warehouse address is mandatory (at least 3 characters).',
+      };
     }
     if (trimmedCity.length < 2) {
-      return { ok: false, message: 'City is mandatory (at least 2 characters).' };
+      return {
+        ok: false,
+        message: 'City is mandatory (at least 2 characters).',
+      };
     }
 
     if (
@@ -6487,7 +7237,9 @@ export class SaudaErpMockService {
 
     const nextNum = this.warehousesSubject.value.length + 1;
     const now = this.formatTimestamp();
-    const effectiveParty = (payload.partyName || payload.clientFirm || '').trim() || 'Sharma Grain Traders';
+    const effectiveParty =
+      (payload.partyName || payload.clientFirm || '').trim() ||
+      'Sharma Grain Traders';
     const record: WarehouseRecord = {
       id: `WH-${String(nextNum).padStart(3, '0')}`,
       name: trimmedName,
@@ -6506,7 +7258,10 @@ export class SaudaErpMockService {
     };
 
     this.warehousesSubject.next([record, ...this.warehousesSubject.value]);
-    return { ok: true, message: `Warehouse "${trimmedName}" (${record.id}) created successfully.` };
+    return {
+      ok: true,
+      message: `Warehouse "${trimmedName}" (${record.id}) created successfully.`,
+    };
   }
 
   updateWarehouse(
@@ -6544,13 +7299,22 @@ export class SaudaErpMockService {
     const trimmedCity = (payload.city || '').trim();
 
     if (trimmedName.length < 2) {
-      return { ok: false, message: 'Warehouse name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Warehouse name must be at least 2 characters.',
+      };
     }
     if (trimmedAddress.length < 3) {
-      return { ok: false, message: 'Warehouse address is mandatory (at least 3 characters).' };
+      return {
+        ok: false,
+        message: 'Warehouse address is mandatory (at least 3 characters).',
+      };
     }
     if (trimmedCity.length < 2) {
-      return { ok: false, message: 'City is mandatory (at least 2 characters).' };
+      return {
+        ok: false,
+        message: 'City is mandatory (at least 2 characters).',
+      };
     }
 
     if (
@@ -6568,7 +7332,13 @@ export class SaudaErpMockService {
     }
 
     const now = this.formatTimestamp();
-    const effectiveParty = (payload.partyName || payload.clientFirm || existing.partyName || existing.clientFirm || '').trim();
+    const effectiveParty = (
+      payload.partyName ||
+      payload.clientFirm ||
+      existing.partyName ||
+      existing.clientFirm ||
+      ''
+    ).trim();
     this.warehousesSubject.next(
       this.warehousesSubject.value.map((w) =>
         w.id === id
@@ -6588,7 +7358,10 @@ export class SaudaErpMockService {
           : w,
       ),
     );
-    return { ok: true, message: `Warehouse "${trimmedName}" updated successfully.` };
+    return {
+      ok: true,
+      message: `Warehouse "${trimmedName}" updated successfully.`,
+    };
   }
 
   canDeactivateWarehouse(warehouseId: string): {
@@ -6597,7 +7370,9 @@ export class SaudaErpMockService {
     stockDetails?: string;
     pendingTrucks?: string[];
   } {
-    const warehouse = this.warehousesSubject.value.find((w) => w.id === warehouseId);
+    const warehouse = this.warehousesSubject.value.find(
+      (w) => w.id === warehouseId,
+    );
     if (!warehouse) {
       return { canDeactivate: false, reasons: ['Warehouse record not found.'] };
     }
@@ -6608,14 +7383,14 @@ export class SaudaErpMockService {
 
     // 1. Check physical stock balance (BR-WH-03 Extension 8a)
     if (warehouse.id === 'WH-001' || warehouse.name.includes('Desert Mandi')) {
-      stockDetails = '45.00 MT (Bags: 900) across Ground Nut and Chana';
+      stockDetails = '45.00 QTL (Bags: 900) across Ground Nut and Chana';
       reasons.push(
-        `Physical stock balance of ${stockDetails} is currently stored in this warehouse. Physical stock must be cleared through sales dispatches or approved Stock Adjustments before deactivation.`
+        `Physical stock balance of ${stockDetails} is currently stored in this warehouse. Physical stock must be cleared through sales dispatches or approved Stock Adjustments before deactivation.`,
       );
     } else if (warehouse.id === 'WH-002') {
-      stockDetails = '28.50 MT (Bags: 570) across Mustard Seed';
+      stockDetails = '28.50 QTL (Bags: 570) across Mustard Seed';
       reasons.push(
-        `Physical stock balance of ${stockDetails} is currently stored in this warehouse. Physical stock must be cleared before deactivation.`
+        `Physical stock balance of ${stockDetails} is currently stored in this warehouse. Physical stock must be cleared before deactivation.`,
       );
     }
 
@@ -6630,7 +7405,7 @@ export class SaudaErpMockService {
     if (activeTrucks.length > 0) {
       pendingTrucks = activeTrucks.map((t) => `${t.entryNo} (${t.status})`);
       reasons.push(
-        `Pending truck fulfilment(s) [${pendingTrucks.join(', ')}] are currently associated with this warehouse. Pending fulfilments must be completed or resolved before deactivation.`
+        `Pending truck fulfilment(s) [${pendingTrucks.join(', ')}] are currently associated with this warehouse. Pending fulfilments must be completed or resolved before deactivation.`,
       );
     }
 
@@ -6689,9 +7464,14 @@ export class SaudaErpMockService {
   }): ActionResult {
     const trimmedName = (payload.name || '').trim();
     if (trimmedName.length < 2) {
-      return { ok: false, message: 'Godown name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Godown name must be at least 2 characters.',
+      };
     }
-    const wh = this.warehousesSubject.value.find((w) => w.id === payload.warehouseId);
+    const wh = this.warehousesSubject.value.find(
+      (w) => w.id === payload.warehouseId,
+    );
     if (!wh) {
       return { ok: false, message: 'Please select a valid Warehouse.' };
     }
@@ -6717,7 +7497,9 @@ export class SaudaErpMockService {
         id: c.id || `CH-${String(idx + 1).padStart(2, '0')}`,
         name: (c.name || '').trim() || `Chamber ${idx + 1}`,
         capacityMt: c.capacityMt ? Number(c.capacityMt) : undefined,
-        stackNumbers: (c.stackNumbers || []).map((s) => s.trim()).filter((s) => !!s),
+        stackNumbers: (c.stackNumbers || [])
+          .map((s) => s.trim())
+          .filter((s) => !!s),
       }),
     );
 
@@ -6739,7 +7521,10 @@ export class SaudaErpMockService {
     };
 
     this.godownsSubject.next([record, ...this.godownsSubject.value]);
-    return { ok: true, message: `Godown "${trimmedName}" created successfully under ${wh.name}.` };
+    return {
+      ok: true,
+      message: `Godown "${trimmedName}" created successfully under ${wh.name}.`,
+    };
   }
 
   updateGodown(
@@ -6759,9 +7544,14 @@ export class SaudaErpMockService {
 
     const trimmedName = (payload.name || '').trim();
     if (trimmedName.length < 2) {
-      return { ok: false, message: 'Godown name must be at least 2 characters.' };
+      return {
+        ok: false,
+        message: 'Godown name must be at least 2 characters.',
+      };
     }
-    const wh = this.warehousesSubject.value.find((w) => w.id === payload.warehouseId);
+    const wh = this.warehousesSubject.value.find(
+      (w) => w.id === payload.warehouseId,
+    );
     if (!wh) {
       return { ok: false, message: 'Please select a valid Warehouse.' };
     }
@@ -6786,7 +7576,9 @@ export class SaudaErpMockService {
         id: c.id || `CH-${String(idx + 1).padStart(2, '0')}`,
         name: (c.name || '').trim() || `Chamber ${idx + 1}`,
         capacityMt: c.capacityMt ? Number(c.capacityMt) : undefined,
-        stackNumbers: (c.stackNumbers || []).map((s) => s.trim()).filter((s) => !!s),
+        stackNumbers: (c.stackNumbers || [])
+          .map((s) => s.trim())
+          .filter((s) => !!s),
       }),
     );
 
@@ -6799,8 +7591,11 @@ export class SaudaErpMockService {
               warehouseName: wh.name,
               name: trimmedName,
               supervisor: (payload.supervisor || '').trim() || undefined,
-              supervisorPhone: (payload.supervisorPhone || '').trim() || undefined,
-              capacityMt: payload.capacityMt ? Number(payload.capacityMt) : undefined,
+              supervisorPhone:
+                (payload.supervisorPhone || '').trim() || undefined,
+              capacityMt: payload.capacityMt
+                ? Number(payload.capacityMt)
+                : undefined,
               remarks: (payload.remarks || '').trim() || undefined,
               chambers: formattedChambers,
               updatedAt: now,
@@ -6809,7 +7604,10 @@ export class SaudaErpMockService {
           : g,
       ),
     );
-    return { ok: true, message: `Godown "${trimmedName}" updated successfully.` };
+    return {
+      ok: true,
+      message: `Godown "${trimmedName}" updated successfully.`,
+    };
   }
 
   toggleGodownStatus(id: string): ActionResult {
@@ -6840,8 +7638,13 @@ export class SaudaErpMockService {
     const existing = this.godownsSubject.value.find((g) => g.id === id);
     if (!existing) return { ok: false, message: 'Godown not found.' };
 
-    this.godownsSubject.next(this.godownsSubject.value.filter((g) => g.id !== id));
-    return { ok: true, message: `Godown "${existing.name}" deleted successfully.` };
+    this.godownsSubject.next(
+      this.godownsSubject.value.filter((g) => g.id !== id),
+    );
+    return {
+      ok: true,
+      message: `Godown "${existing.name}" deleted successfully.`,
+    };
   }
 
   getHeldPurchaseSaudas(): SaudaRecord[] {
@@ -6865,8 +7668,16 @@ export class SaudaErpMockService {
         // Forward deals remain 'On Hold' until executed into 'Open'
         return sauda;
       }
-      if (sauda.saudaType === 'Brokerage' || sauda.saudaType === 'Direct Sale') {
-        return { ...sauda, status: (sauda.status === 'Completed' ? 'Completed' : 'Open') as SaudaStatus };
+      if (
+        sauda.saudaType === 'Brokerage' ||
+        sauda.saudaType === 'Direct Sale'
+      ) {
+        return {
+          ...sauda,
+          status: (sauda.status === 'Completed'
+            ? 'Completed'
+            : 'Open') as SaudaStatus,
+        };
       }
       const dispatched = trucks
         .filter((t) => t.saudaId === sauda.id && t.status !== 'Removed')
@@ -6915,7 +7726,10 @@ export class SaudaErpMockService {
     }
     const cleanMobile = mobile.replace(/\D/g, '');
     if (cleanMobile.length < 10) {
-      return { ok: false, message: 'Please enter a valid 10-digit mobile number.' };
+      return {
+        ok: false,
+        message: 'Please enter a valid 10-digit mobile number.',
+      };
     }
     if (!userType) {
       return { ok: false, message: 'Please select a User Type (Role).' };
@@ -6928,17 +7742,15 @@ export class SaudaErpMockService {
     if (currentUsers.some((u) => u.email.toLowerCase() === email)) {
       return {
         ok: false,
-        message: 'The proposed email address is already associated with another user account.',
+        message:
+          'The proposed email address is already associated with another user account.',
       };
     }
-    if (
-      currentUsers.some(
-        (u) => u.mobile.replace(/\D/g, '') === cleanMobile,
-      )
-    ) {
+    if (currentUsers.some((u) => u.mobile.replace(/\D/g, '') === cleanMobile)) {
       return {
         ok: false,
-        message: 'The proposed mobile number is already associated with another user account.',
+        message:
+          'The proposed mobile number is already associated with another user account.',
       };
     }
 
@@ -7008,7 +7820,10 @@ export class SaudaErpMockService {
     }
     const cleanMobile = mobile.replace(/\D/g, '');
     if (cleanMobile.length < 10) {
-      return { ok: false, message: 'Please enter a valid 10-digit mobile number.' };
+      return {
+        ok: false,
+        message: 'Please enter a valid 10-digit mobile number.',
+      };
     }
     if (!userType) {
       return { ok: false, message: 'Please select a User Type (Role).' };
@@ -7019,9 +7834,7 @@ export class SaudaErpMockService {
 
     // Uniqueness checks excluding current user
     if (
-      currentUsers.some(
-        (u) => u.id !== id && u.email.toLowerCase() === email,
-      )
+      currentUsers.some((u) => u.id !== id && u.email.toLowerCase() === email)
     ) {
       return {
         ok: false,
@@ -7148,7 +7961,9 @@ export class SaudaErpMockService {
     return this.journalEntriesSubject.value;
   }
 
-  createJournalEntry(payload: Omit<JournalEntryRecord, 'id' | 'voucherNo' | 'createdAt'>): {
+  createJournalEntry(
+    payload: Omit<JournalEntryRecord, 'id' | 'voucherNo' | 'createdAt'>,
+  ): {
     ok: boolean;
     message: string;
     record?: JournalEntryRecord;
@@ -7167,14 +7982,19 @@ export class SaudaErpMockService {
       const invs = this.invoicesSubject.value;
       const targetInv = invs.find((inv) => inv.invoiceNo === payload.invoiceNo);
       if (targetInv) {
-        const remaining = Math.max(0, targetInv.finalAmount - (payload.totalAdjustments || 0));
+        const remaining = Math.max(
+          0,
+          targetInv.finalAmount - (payload.totalAdjustments || 0),
+        );
         const updatedInvs = invs.map((inv) =>
           inv.id === targetInv.id
             ? {
                 ...inv,
                 finalAmount: remaining,
-                adjustmentAmount: (inv.adjustmentAmount || 0) - (payload.totalAdjustments || 0),
-                status: remaining === 0 ? ('Paid' as InvoiceStatus) : inv.status,
+                adjustmentAmount:
+                  (inv.adjustmentAmount || 0) - (payload.totalAdjustments || 0),
+                status:
+                  remaining === 0 ? ('Paid' as InvoiceStatus) : inv.status,
               }
             : inv,
         );
@@ -7182,7 +8002,10 @@ export class SaudaErpMockService {
       }
     }
 
-    this.journalEntriesSubject.next([newEntry, ...this.journalEntriesSubject.value]);
+    this.journalEntriesSubject.next([
+      newEntry,
+      ...this.journalEntriesSubject.value,
+    ]);
     return {
       ok: true,
       message: `Junral voucher ${voucherNo} successfully created and posted against Invoice ${payload.invoiceNo}.`,
@@ -7201,15 +8024,24 @@ export class SaudaErpMockService {
     return this.paymentEntriesSubject.value;
   }
 
-  createPaymentEntry(payload: Omit<PaymentEntryRecord, 'id' | 'balanceAfter' | 'createdAt'>): {
+  createPaymentEntry(
+    payload: Omit<PaymentEntryRecord, 'id' | 'balanceAfter' | 'createdAt'>,
+  ): {
     ok: boolean;
     message: string;
     record?: PaymentEntryRecord;
   } {
     const currentList = this.paymentEntriesSubject.value;
-    const prevBalance = currentList.length > 0 ? currentList[currentList.length - 1].balanceAfter : 0;
+    const prevBalance =
+      currentList.length > 0
+        ? currentList[currentList.length - 1].balanceAfter
+        : 0;
     const newBalance = Number(
-      (prevBalance + Number(payload.receivedAmount || 0) - Number(payload.paymentAmount || 0)).toFixed(2),
+      (
+        prevBalance +
+        Number(payload.receivedAmount || 0) -
+        Number(payload.paymentAmount || 0)
+      ).toFixed(2),
     );
     const nextNum = currentList.length + 1;
     const id = `PAY-2026-${String(nextNum).padStart(4, '0')}`;
@@ -7233,7 +8065,9 @@ export class SaudaErpMockService {
   ): { ok: boolean; message: string; count: number } {
     let currentBalance =
       this.paymentEntriesSubject.value.length > 0
-        ? this.paymentEntriesSubject.value[this.paymentEntriesSubject.value.length - 1].balanceAfter
+        ? this.paymentEntriesSubject.value[
+            this.paymentEntriesSubject.value.length - 1
+          ].balanceAfter
         : 0;
 
     let nextNum = this.paymentEntriesSubject.value.length + 1;
@@ -7241,7 +8075,11 @@ export class SaudaErpMockService {
 
     for (const r of records) {
       currentBalance = Number(
-        (currentBalance + Number(r.receivedAmount || 0) - Number(r.paymentAmount || 0)).toFixed(2),
+        (
+          currentBalance +
+          Number(r.receivedAmount || 0) -
+          Number(r.paymentAmount || 0)
+        ).toFixed(2),
       );
       newRecords.push({
         ...r,
@@ -7251,7 +8089,10 @@ export class SaudaErpMockService {
       });
     }
 
-    this.paymentEntriesSubject.next([...this.paymentEntriesSubject.value, ...newRecords]);
+    this.paymentEntriesSubject.next([
+      ...this.paymentEntriesSubject.value,
+      ...newRecords,
+    ]);
     return {
       ok: true,
       message: `Successfully imported ${newRecords.length} payment entries from Excel file.`,
@@ -7280,4 +8121,3 @@ export class SaudaErpMockService {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 }
-

@@ -4,12 +4,14 @@ import {
   AbstractControl,
   FormArray,
   FormBuilder,
+  FormControl,
   FormGroup,
   FormsModule,
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
 import { combineLatest } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -51,6 +53,7 @@ export interface InventoryCommodityOption {
     FormsModule,
     ReactiveFormsModule,
     NgxPaginationModule,
+    NgSelectModule,
   ],
   selector: 'app-sauda-management',
   templateUrl: './sauda-management.component.html',
@@ -87,13 +90,21 @@ export class SaudaManagementComponent implements OnInit {
   appliedVoidFilter: 'exclude' | 'all' | 'only' = 'exclude';
   showReset = false;
   partyFilterOptions: string[] = [];
+  partyFilterSelectOptions: Array<{ label: string; value: string }> = [
+    { label: 'All Parties', value: 'All' },
+  ];
 
   // Pagination
   page = 1;
   tableSize: number | 'all' = 10;
   tableSizes: (number | 'all')[] = [10, 25, 50, 'all'];
 
-  readonly saudaTypes: SaudaType[] = ['Brokerage', 'Purchase', 'Sales', 'Forward'];
+  readonly saudaTypes: SaudaType[] = [
+    'Brokerage',
+    'Purchase',
+    'Sales',
+    'Forward',
+  ];
   readonly billingModes: BrokerageBillingMode[] = [
     'PS-1: Split',
     'PS-2: Buyer pays all',
@@ -116,6 +127,10 @@ export class SaudaManagementComponent implements OnInit {
     'In Transit',
     'Delivered',
   ];
+  readonly defaultSaudaConditions: string[] = [
+    'Goods must match agreed quality, moisture, and cleanliness standards at delivery.',
+    'Dharam kanta weighment slip at delivery point will be final and binding.',
+  ];
 
   warehouses: WarehouseRecord[] = [];
   godowns: GodownRecord[] = [];
@@ -129,8 +144,9 @@ export class SaudaManagementComponent implements OnInit {
   buyerOptions: string[] = [];
 
   // Active Role for testing Maker-Checker Amendment Workflow
-  currentActorRole: 'Operations Executive (Maker)' | 'Business Owner / Admin (Checker)' =
-    'Business Owner / Admin (Checker)';
+  currentActorRole:
+    | 'Operations Executive (Maker)'
+    | 'Business Owner / Admin (Checker)' = 'Business Owner / Admin (Checker)';
   isChecker: boolean = true;
   isMaker: boolean = false;
 
@@ -183,7 +199,11 @@ export class SaudaManagementComponent implements OnInit {
     this.currentActorRole = role;
     this.isChecker = role === 'Business Owner / Admin (Checker)';
     this.isMaker = role === 'Operations Executive (Maker)';
-    this.notificationService.show(`Switched active role to: ${role}`, 'info', 2500);
+    this.notificationService.show(
+      `Switched active role to: ${role}`,
+      'info',
+      2500,
+    );
   }
 
   ngOnInit(): void {
@@ -277,8 +297,8 @@ export class SaudaManagementComponent implements OnInit {
       brokerageBillingMode: ['PS-1: Split'],
       linkedPurchaseSaudaId: [''],
       linkedPurchaseSaudaNo: [''],
-      sellerName: ['', Validators.required],
-      buyerName: ['', Validators.required],
+      sellerName: [null as string | null, Validators.required],
+      buyerName: [null as string | null, Validators.required],
       expectedDeliveryDate: [''],
       commodityItems: this.fb.array([this.createCommodityRow()]),
       truckReceiptDate: [today],
@@ -298,6 +318,8 @@ export class SaudaManagementComponent implements OnInit {
       buyerCreditPeriodDays: [null, Validators.min(0)],
       buyerCreditStartDate: [''],
       buyerDueDate: [{ value: '', disabled: true }],
+      conditions: this.fb.array([]),
+      isUnsold: [false],
       remarks: [''],
       revisionReason: [''],
     });
@@ -341,7 +363,9 @@ export class SaudaManagementComponent implements OnInit {
           { warehouseName: wh?.name || '' },
           { emitEvent: false },
         );
-        this.filteredGodowns = this.godowns.filter((g) => g.warehouseId === whId);
+        this.filteredGodowns = this.godowns.filter(
+          (g) => g.warehouseId === whId,
+        );
       });
 
     this.saudaForm
@@ -393,42 +417,38 @@ export class SaudaManagementComponent implements OnInit {
 
   private createCommodityRow(item?: CommodityLineItem): FormGroup {
     const defaultPkg =
-      item?.packagingUom || (this.dynamicPackagingUoms[0]?.name || 'Bag');
+      item?.packagingUom || this.dynamicPackagingUoms[0]?.name || 'Bag';
 
-    let initialWeight: number | null = null;
+    let initialQtl: number | null = null;
     if (item) {
       if (item.actualWeight && item.weightUom) {
-        if (item.weightUom === 'KG') initialWeight = Number((item.actualWeight / 1000).toFixed(3));
-        else if (item.weightUom === 'Quintal') initialWeight = Number((item.actualWeight / 10).toFixed(3));
-        else initialWeight = Number(item.actualWeight);
+        if (item.weightUom === 'KG')
+          initialQtl = Number((item.actualWeight / 100).toFixed(3));
+        else if (item.weightUom === 'Quintal')
+          initialQtl = Number(item.actualWeight);
+        else initialQtl = Number((item.actualWeight * 10).toFixed(3));
       } else if (item.actualWeight) {
-        initialWeight = Number(item.actualWeight);
+        initialQtl = Number((item.actualWeight * 10).toFixed(3));
       } else if (item.packagingQty) {
         const bagKg = this.getPackagingCapacity(defaultPkg);
-        initialWeight = Number(((item.packagingQty * bagKg) / 1000).toFixed(3));
+        initialQtl = Number(((item.packagingQty * bagKg) / 100).toFixed(3));
       }
     }
 
     const row = this.fb.group({
       commodity: [item?.commodity || '', Validators.required],
-      actualWeight: [
-        initialWeight,
-        [Validators.required, Validators.min(0.001)],
-      ],
-      rate: [
-        item?.rate ?? null,
-        [Validators.required, Validators.min(0.01)],
-      ],
+      actualWeight: [initialQtl, [Validators.required, Validators.min(0.001)]],
+      rate: [item?.rate ?? null, [Validators.required, Validators.min(0.01)]],
       buyerBrokerage: [item?.buyerBrokerage ?? null, Validators.min(0)],
       sellerBrokerage: [item?.sellerBrokerage ?? null, Validators.min(0)],
       packagingUom: [defaultPkg],
       packagingQty: [item?.packagingQty ?? null],
-      weightUom: ['MT'],
+      weightUom: ['Quintal'],
       lineTotal: [{ value: item?.lineTotal ?? null, disabled: true }],
     });
 
-    if (initialWeight && item?.rate) {
-      const calculated = Number((initialWeight * 1000 * item.rate).toFixed(2));
+    if (initialQtl && item?.rate) {
+      const calculated = Number((initialQtl * 100 * item.rate).toFixed(2));
       row.patchValue(
         { lineTotal: item?.lineTotal || calculated },
         { emitEvent: false },
@@ -467,12 +487,34 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   recomputeRowWeightAndTotal(row: FormGroup | AbstractControl): void {
-    const qtyTon = Number(row.get('actualWeight')?.value) || 0;
+    const qtyQtl = Number(row.get('actualWeight')?.value) || 0;
     const rateKg = Number(row.get('rate')?.value) || 0;
-    // 1 Ton = 1000 Kg -> total = qtyTon * 1000 * rateKg
-    const total = qtyTon > 0 && rateKg > 0 ? Number((qtyTon * 1000 * rateKg).toFixed(2)) : 0;
-    row.get('lineTotal')?.setValue(total > 0 ? total : null, { emitEvent: false });
+    // 1 QTL = 100 Kg -> total = qtyQtl * 100 * rateKg
+    const total =
+      qtyQtl > 0 && rateKg > 0 ? Number((qtyQtl * 100 * rateKg).toFixed(2)) : 0;
+    row
+      .get('lineTotal')
+      ?.setValue(total > 0 ? total : null, { emitEvent: false });
     this.recomputeTotalAmountFromLines();
+  }
+
+  getRowQuantityMt(row: FormGroup | AbstractControl): number {
+    const qtyQtl = Number(row.get('actualWeight')?.value) || 0;
+    return Number((qtyQtl / 10).toFixed(3));
+  }
+
+  getItemQuantityQtl(item: CommodityLineItem): number {
+    const wt = Number(item.actualWeight || 0);
+    if (item.weightUom === 'KG') return Number((wt / 100).toFixed(3));
+    if (item.weightUom === 'Quintal') return Number(wt.toFixed(3));
+    return Number((wt * 10).toFixed(3));
+  }
+
+  getItemQuantityMt(item: CommodityLineItem): number {
+    const wt = Number(item.actualWeight || 0);
+    if (item.weightUom === 'KG') return Number((wt / 1000).toFixed(3));
+    if (item.weightUom === 'Quintal') return Number((wt / 10).toFixed(3));
+    return Number(wt.toFixed(3));
   }
 
   private recomputeRowLineTotal(row: FormGroup): void {
@@ -489,16 +531,21 @@ export class SaudaManagementComponent implements OnInit {
       bBrokerage += Number(ctrl.get('buyerBrokerage')?.value) || 0;
       sBrokerage += Number(ctrl.get('sellerBrokerage')?.value) || 0;
     }
-    this.saudaForm.patchValue({
-      totalAmountInr: sum > 0 ? sum : null,
-      buyerBrokerageAmount: bBrokerage > 0 ? bBrokerage : null,
-      sellerBrokerageAmount: sBrokerage > 0 ? sBrokerage : null,
-      totalBrokerageAmount: (bBrokerage + sBrokerage) > 0 ? (bBrokerage + sBrokerage) : null,
-    }, { emitEvent: false });
+    this.saudaForm.patchValue(
+      {
+        totalAmountInr: sum > 0 ? sum : null,
+        buyerBrokerageAmount: bBrokerage > 0 ? bBrokerage : null,
+        sellerBrokerageAmount: sBrokerage > 0 ? sBrokerage : null,
+        totalBrokerageAmount:
+          bBrokerage + sBrokerage > 0 ? bBrokerage + sBrokerage : null,
+      },
+      { emitEvent: false },
+    );
   }
 
   private recomputeBrokerageAmounts(): void {
-    const mode = this.saudaForm.get('brokerageBillingMode')?.value as BrokerageBillingMode;
+    const mode = this.saudaForm.get('brokerageBillingMode')
+      ?.value as BrokerageBillingMode;
     const b = Number(this.saudaForm.get('buyerBrokerageAmount')?.value) || 0;
     const s = Number(this.saudaForm.get('sellerBrokerageAmount')?.value) || 0;
     let total = 0;
@@ -548,8 +595,7 @@ export class SaudaManagementComponent implements OnInit {
 
   onLinkedPurchaseSaudaSelected(purchaseSaudaId?: string): void {
     const id =
-      purchaseSaudaId ||
-      this.saudaForm.get('linkedPurchaseSaudaId')?.value;
+      purchaseSaudaId || this.saudaForm.get('linkedPurchaseSaudaId')?.value;
     if (!id) return;
     const purchaseSauda = this.allSaudas.find((s) => s.id === id);
     if (!purchaseSauda) return;
@@ -561,7 +607,8 @@ export class SaudaManagementComponent implements OnInit {
         purchaseSauda.sellerName ||
         purchaseSauda.partyName.replace(' (Held)', ''),
       warehouseId: purchaseSauda.warehouseId || this.warehouses[0]?.id || '',
-      warehouseName: purchaseSauda.warehouseName || this.warehouses[0]?.name || '',
+      warehouseName:
+        purchaseSauda.warehouseName || this.warehouses[0]?.name || '',
       godownName: purchaseSauda.godownName || '',
       chamberName: purchaseSauda.chamberName || '',
       stackNumber: purchaseSauda.stackNumber || '',
@@ -641,7 +688,6 @@ export class SaudaManagementComponent implements OnInit {
     }
   }
 
-
   private buildInventoryCommodityOptions(
     invProducts: InvProductRecord[],
     invSubCategories: InvSubCategoryRecord[],
@@ -712,7 +758,7 @@ export class SaudaManagementComponent implements OnInit {
       row.patchValue(
         {
           packagingUom: match.packagingUom,
-          weightUom: 'MT',
+          weightUom: 'Quintal',
         },
         { emitEvent: false },
       );
@@ -743,6 +789,37 @@ export class SaudaManagementComponent implements OnInit {
     }
   }
 
+  get conditionsArray(): FormArray {
+    return this.saudaForm.get('conditions') as FormArray;
+  }
+
+  get conditionControls(): FormControl<string>[] {
+    return this.conditionsArray.controls as FormControl<string>[];
+  }
+
+  private createConditionControl(value = ''): FormControl<string> {
+    return this.fb.control(value, { nonNullable: true });
+  }
+
+  private resetConditions(conditions: string[]): void {
+    this.conditionsArray.clear();
+    for (const cond of conditions) {
+      this.conditionsArray.push(this.createConditionControl(cond));
+    }
+  }
+
+  addConditionRow(preset = ''): void {
+    this.conditionsArray.push(this.createConditionControl(preset));
+  }
+
+  removeConditionRow(index: number): void {
+    this.conditionsArray.removeAt(index);
+  }
+
+  restoreDefaultConditions(): void {
+    this.resetConditions(this.defaultSaudaConditions);
+  }
+
   private updatePartyValidators(type: SaudaType): void {
     const sellerCtrl = this.saudaForm.get('sellerName');
     const buyerCtrl = this.saudaForm.get('buyerName');
@@ -766,13 +843,13 @@ export class SaudaManagementComponent implements OnInit {
     if (type === 'Purchase') {
       sellerCtrl?.setValidators([Validators.required]);
       buyerCtrl?.clearValidators();
-      buyerCtrl?.setValue('', { emitEvent: false });
+      buyerCtrl?.setValue(null, { emitEvent: false });
       dueDateCtrl?.clearValidators();
       dueDateCtrl?.setValue('', { emitEvent: false });
     } else if (type === 'Sales') {
       buyerCtrl?.setValidators([Validators.required]);
       sellerCtrl?.clearValidators();
-      sellerCtrl?.setValue('', { emitEvent: false });
+      sellerCtrl?.setValue(null, { emitEvent: false });
       dueDateCtrl?.clearValidators();
       dueDateCtrl?.setValue('', { emitEvent: false });
     } else if (type === 'Brokerage') {
@@ -784,6 +861,10 @@ export class SaudaManagementComponent implements OnInit {
       dueDateCtrl?.setValidators([Validators.required]);
       sellerCtrl?.setValidators([Validators.required]);
       buyerCtrl?.clearValidators();
+    }
+
+    if (type !== 'Purchase' && type !== 'Sales') {
+      this.saudaForm.get('isUnsold')?.setValue(false, { emitEvent: false });
     }
 
     sellerCtrl?.updateValueAndValidity({ emitEvent: false });
@@ -819,7 +900,12 @@ export class SaudaManagementComponent implements OnInit {
 
     const days = Number(daysCtrl.value);
     const start = startCtrl.value as string;
-    if (!start || isNaN(days) || daysCtrl.value === null || daysCtrl.value === '') {
+    if (
+      !start ||
+      isNaN(days) ||
+      daysCtrl.value === null ||
+      daysCtrl.value === ''
+    ) {
       dueCtrl.setValue('', { emitEvent: false });
       return;
     }
@@ -837,6 +923,11 @@ export class SaudaManagementComponent implements OnInit {
   // ── Listing Search, Filter & Pagination ──
   filterByType(type: 'All' | SaudaType): void {
     this.typeFilter = type;
+    this.onSearch();
+  }
+
+  onPartyFilterChange(value: string | null | undefined): void {
+    this.partyFilter = value || 'All';
     this.onSearch();
   }
 
@@ -868,8 +959,12 @@ export class SaudaManagementComponent implements OnInit {
         matchesType = s.saudaType === 'Forward';
       } else if (this.appliedTypeFilter === 'All') {
         matchesType = s.saudaType !== 'Forward';
-      } else if (this.appliedTypeFilter === 'Brokerage' || this.appliedTypeFilter === 'Direct Sale') {
-        matchesType = s.saudaType === 'Brokerage' || s.saudaType === 'Direct Sale';
+      } else if (
+        this.appliedTypeFilter === 'Brokerage' ||
+        this.appliedTypeFilter === 'Direct Sale'
+      ) {
+        matchesType =
+          s.saudaType === 'Brokerage' || s.saudaType === 'Direct Sale';
       } else {
         matchesType = s.saudaType === this.appliedTypeFilter;
       }
@@ -880,9 +975,14 @@ export class SaudaManagementComponent implements OnInit {
 
       const matchesParty =
         this.appliedPartyFilter === 'All' ||
-        (s.partyName && s.partyName.toLowerCase() === this.appliedPartyFilter.toLowerCase()) ||
-        (s.sellerName && s.sellerName.toLowerCase() === this.appliedPartyFilter.toLowerCase()) ||
-        (s.buyerName && s.buyerName.toLowerCase() === this.appliedPartyFilter.toLowerCase());
+        (s.partyName &&
+          s.partyName.toLowerCase() ===
+            this.appliedPartyFilter.toLowerCase()) ||
+        (s.sellerName &&
+          s.sellerName.toLowerCase() ===
+            this.appliedPartyFilter.toLowerCase()) ||
+        (s.buyerName &&
+          s.buyerName.toLowerCase() === this.appliedPartyFilter.toLowerCase());
 
       const matchesVoid =
         this.appliedVoidFilter === 'all'
@@ -890,7 +990,13 @@ export class SaudaManagementComponent implements OnInit {
           : this.appliedVoidFilter === 'exclude'
             ? s.status !== 'Voided'
             : s.status === 'Voided';
-      return matchesQuery && matchesType && matchesFirm && matchesParty && matchesVoid;
+      return (
+        matchesQuery &&
+        matchesType &&
+        matchesFirm &&
+        matchesParty &&
+        matchesVoid
+      );
     });
     this.updateSummaryAndPagination();
   }
@@ -941,6 +1047,10 @@ export class SaudaManagementComponent implements OnInit {
       if (s.buyerName) partyNames.add(s.buyerName);
     });
     this.partyFilterOptions = Array.from(partyNames).filter(Boolean).sort();
+    this.partyFilterSelectOptions = [
+      { label: 'All Parties', value: 'All' },
+      ...this.partyFilterOptions.map((p) => ({ label: p, value: p })),
+    ];
 
     this.itemsPerPageCount =
       this.tableSize === 'all'
@@ -977,11 +1087,6 @@ export class SaudaManagementComponent implements OnInit {
     this.selectedSauda = null;
     this.formError = '';
 
-    this.commodityRows.clear();
-    this.commodityRows.push(this.createCommodityRow());
-
-    const defaultWh = this.warehouses[0];
-
     this.saudaForm.reset({
       saudaType: 'Brokerage',
       saudaDate: today,
@@ -994,8 +1099,8 @@ export class SaudaManagementComponent implements OnInit {
       brokerageBillingMode: 'PS-1: Split',
       linkedPurchaseSaudaId: '',
       linkedPurchaseSaudaNo: '',
-      sellerName: '',
-      buyerName: '',
+      sellerName: null,
+      buyerName: null,
       expectedDeliveryDate: '',
       truckReceiptDate: today,
       truckVehicleNo: '',
@@ -1014,9 +1119,14 @@ export class SaudaManagementComponent implements OnInit {
       buyerCreditPeriodDays: null,
       buyerCreditStartDate: '',
       buyerDueDate: '',
+      isUnsold: false,
       remarks: '',
       revisionReason: '',
     });
+
+    this.commodityRows.clear();
+    this.commodityRows.push(this.createCommodityRow());
+    this.resetConditions(this.defaultSaudaConditions);
 
     this.filteredGodowns = [];
     this.availableChambers = [];
@@ -1060,6 +1170,9 @@ export class SaudaManagementComponent implements OnInit {
     if (this.commodityRows.length === 0) {
       this.commodityRows.push(this.createCommodityRow());
     }
+    this.resetConditions(
+      sauda.conditions && sauda.conditions.length > 0 ? sauda.conditions : [],
+    );
 
     const initialType =
       sauda.saudaType === 'Direct Sale' ? 'Brokerage' : sauda.saudaType;
@@ -1077,8 +1190,8 @@ export class SaudaManagementComponent implements OnInit {
       brokerageBillingMode: sauda.brokerageBillingMode || 'PS-1: Split',
       linkedPurchaseSaudaId: sauda.linkedPurchaseSaudaId || '',
       linkedPurchaseSaudaNo: sauda.linkedPurchaseSaudaNo || '',
-      sellerName: sauda.sellerName,
-      buyerName: sauda.buyerName,
+      sellerName: sauda.sellerName || null,
+      buyerName: sauda.buyerName || null,
       expectedDeliveryDate: sauda.expectedDeliveryDate || '',
       totalAmountInr: sauda.totalAmountInr,
       buyerBrokerageAmount: sauda.buyerBrokerageAmount ?? null,
@@ -1089,6 +1202,7 @@ export class SaudaManagementComponent implements OnInit {
       buyerCreditPeriodDays: sauda.buyerCreditPeriodDays,
       buyerCreditStartDate: sauda.buyerCreditStartDate,
       buyerDueDate: sauda.buyerDueDate,
+      isUnsold: Boolean(sauda.isUnsold),
       remarks: sauda.remarks,
       revisionReason: '',
     });
@@ -1098,7 +1212,9 @@ export class SaudaManagementComponent implements OnInit {
         (g) => g.warehouseId === sauda.warehouseId,
       );
       if (sauda.godownName) {
-        const gd = this.filteredGodowns.find((g) => g.name === sauda.godownName);
+        const gd = this.filteredGodowns.find(
+          (g) => g.name === sauda.godownName,
+        );
         this.availableChambers = gd?.chambers || [];
         if (sauda.chamberName) {
           const ch = this.availableChambers.find(
@@ -1154,7 +1270,8 @@ export class SaudaManagementComponent implements OnInit {
     }
 
     if (v.saudaType === 'Brokerage' && (!v.sellerName || !v.buyerName)) {
-      this.formError = 'Both Seller and Buyer parties must be selected for Brokerage deals.';
+      this.formError =
+        'Both Seller and Buyer parties must be selected for Brokerage deals.';
       this.notificationService.show(this.formError, 'error', 3500);
       return;
     }
@@ -1187,18 +1304,22 @@ export class SaudaManagementComponent implements OnInit {
       sellerName: (v.sellerName || '').trim(),
       buyerName: (v.buyerName || '').trim(),
       expectedDeliveryDate: v.expectedDeliveryDate || '',
-      commodityItems: (this.saudaForm.getRawValue().commodityItems || []).map((c: any) => ({
-        commodity: c.commodity,
-        packagingUom: c.packagingUom || 'Bag',
-        packagingQty: Number(c.packagingQty) || 0,
-        weightUom: 'MT' as WeightUom,
-        actualWeight: Number(c.actualWeight) || 0,
-        rate: Number(c.rate) || 0,
-        ratePerKg: Number(c.rate) || 0,
-        buyerBrokerage: Number(c.buyerBrokerage) || undefined,
-        sellerBrokerage: Number(c.sellerBrokerage) || undefined,
-        lineTotal: Number((Number(c.actualWeight) * 1000 * (Number(c.rate) || 0)).toFixed(2)),
-      })),
+      commodityItems: (this.saudaForm.getRawValue().commodityItems || []).map(
+        (c: any) => ({
+          commodity: c.commodity,
+          packagingUom: c.packagingUom || 'Bag',
+          packagingQty: Number(c.packagingQty) || 0,
+          weightUom: 'Quintal' as WeightUom,
+          actualWeight: Number(c.actualWeight) || 0,
+          rate: Number(c.rate) || 0,
+          ratePerKg: Number(c.rate) || 0,
+          buyerBrokerage: Number(c.buyerBrokerage) || undefined,
+          sellerBrokerage: Number(c.sellerBrokerage) || undefined,
+          lineTotal: Number(
+            (Number(c.actualWeight) * 100 * (Number(c.rate) || 0)).toFixed(2),
+          ),
+        }),
+      ),
       totalAmountInr: Number(v.totalAmountInr) || 0,
       buyerBrokerageAmount:
         v.buyerBrokerageAmount !== null && v.buyerBrokerageAmount !== ''
@@ -1210,7 +1331,8 @@ export class SaudaManagementComponent implements OnInit {
           : undefined,
       totalBrokerageAmount:
         Number(v.totalBrokerageAmount) ||
-        ((Number(v.buyerBrokerageAmount) || 0) + (Number(v.sellerBrokerageAmount) || 0)) ||
+        (Number(v.buyerBrokerageAmount) || 0) +
+          (Number(v.sellerBrokerageAmount) || 0) ||
         undefined,
       sellerCreditPeriodDays: null,
       sellerCreditStartDate: '',
@@ -1218,6 +1340,13 @@ export class SaudaManagementComponent implements OnInit {
       buyerCreditPeriodDays: null,
       buyerCreditStartDate: '',
       buyerDueDate: '',
+      conditions: (v.conditions || [])
+        .map((c: string) => (c || '').trim())
+        .filter(Boolean),
+      isUnsold:
+        v.saudaType === 'Purchase' || v.saudaType === 'Sales'
+          ? Boolean(v.isUnsold)
+          : false,
       remarks: (v.remarks || '').trim(),
     };
 
@@ -1258,15 +1387,30 @@ export class SaudaManagementComponent implements OnInit {
     this.notificationService.show(res.message, 'success', 3500);
     this.applyFilters();
     if (this.selectedSauda && this.selectedSauda.id === sauda.id) {
-      this.selectedSauda = this.allSaudas.find((s) => s.id === sauda.id) || null;
+      this.selectedSauda =
+        this.allSaudas.find((s) => s.id === sauda.id) || null;
     }
   }
 
   get totalCommodityQuantityTon(): number {
     if (!this.commodityRows) return 0;
-    return this.commodityRows.controls.reduce((sum, ctrl) => {
-      return sum + (Number(ctrl.get('actualWeight')?.value) || 0);
-    }, 0);
+    return Number(
+      this.commodityRows.controls
+        .reduce((sum, ctrl) => sum + this.getRowQuantityMt(ctrl), 0)
+        .toFixed(3),
+    );
+  }
+
+  get totalCommodityQuantityQtl(): number {
+    if (!this.commodityRows) return 0;
+    return Number(
+      this.commodityRows.controls
+        .reduce(
+          (sum, ctrl) => sum + (Number(ctrl.get('actualWeight')?.value) || 0),
+          0,
+        )
+        .toFixed(3),
+    );
   }
 
   get totalCommodityValue(): number {
@@ -1447,8 +1591,18 @@ export class SaudaManagementComponent implements OnInit {
     const phone = (this.newPartyForm.phone || '').trim();
     const email = (this.newPartyForm.email || '').trim();
     const creditDays = this.newPartyForm.defaultCreditDays;
-    const resSeller = this.erpService.createSeller(name, phone, email, creditDays);
-    const resBuyer = this.erpService.createBuyer(name, phone, email, creditDays);
+    const resSeller = this.erpService.createSeller(
+      name,
+      phone,
+      email,
+      creditDays,
+    );
+    const resBuyer = this.erpService.createBuyer(
+      name,
+      phone,
+      email,
+      creditDays,
+    );
 
     if (!resSeller.ok && !resBuyer.ok) {
       this.partyError = resSeller.message || resBuyer.message;
@@ -1468,7 +1622,11 @@ export class SaudaManagementComponent implements OnInit {
     }
 
     this.closeAddPartyModal();
-    this.notificationService.show(`Party "${name}" added successfully.`, 'success', 3000);
+    this.notificationService.show(
+      `Party "${name}" added successfully.`,
+      'success',
+      3000,
+    );
   }
 
   getRecordBadgeClass(status: string): string {

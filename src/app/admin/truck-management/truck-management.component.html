@@ -1,823 +1,1477 @@
 <div class="erp-page">
-  @if (viewMode === 'listing') {
-  <!-- Header -->
-  <div class="erp-header">
-    <div>
-      <h1 class="erp-title">Truck Management</h1>
-      <p class="erp-subtitle">
-        Manage truck entries linked to Saudas
-      </p>
-    </div>
-
-    <div class="erp-actions">
-      <button type="button" class="btn-erp-primary" (click)="openCreateForm(undefined, 'Purchase')">
-        <i class="fa-solid fa-arrow-down"></i>
-        <span>Record Receipt (Inward)</span>
-      </button>
-      <button type="button" class="btn-erp-success" (click)="openCreateForm(undefined, 'Sales')">
-        <i class="fa-solid fa-arrow-up"></i>
-        <span>Record Dispatch (Outward)</span>
-      </button>
-    </div>
-  </div>
-
-  <!-- 4 KPI Cards (UC-SA-03) -->
-  <div class="sauda-kpi-grid">
-    <div class="sauda-kpi-card">
-      <div class="sauda-kpi-label">Total Fulfilments</div>
-      <div class="sauda-kpi-val">{{ activeTrucksList.length }}</div>
-    </div>
-
-    <div class="sauda-kpi-card">
-      <div class="sauda-kpi-label">Purchase (Inward)</div>
-      <div class="sauda-kpi-val">{{ purchaseLinkedCount }}</div>
-    </div>
-
-    <div class="sauda-kpi-card">
-      <div class="sauda-kpi-label">Sales (Outward)</div>
-      <div class="sauda-kpi-val">{{ salesLinkedCount }}</div>
-    </div>
-
-    <div class="sauda-kpi-card">
-      <div class="sauda-kpi-label">Delivered / Completed</div>
-      <div class="sauda-kpi-val">{{ deliveredCount }}</div>
-    </div>
-  </div>
-
-  <!-- Truck Entry Listing Card -->
-  <div class="erp-card">
-    <div class="listing-card-top">
-      <div class="listing-header-row">
-        <h2 class="listing-card-title">Truck Entry Listing</h2>
-        <div class="table-size-selector">
-          <span>Show</span>
-          <select class="limit-select" [(ngModel)]="tableSize" (ngModelChange)="onTableSizeChange()">
-            @for (size of tableSizes; track size) {
-            <option [ngValue]="size">{{ size === 'all' ? 'All' : size }}</option>
-            }
-          </select>
-          <span>entries</span>
-        </div>
-      </div>
-
-      <form (ngSubmit)="onSearch()" class="sauda-filter-grid">
-        <div class="filter-field">
-          <label>Search Truck Entry / Truck Number</label>
-          <input type="text" name="searchTerm" [(ngModel)]="searchTerm" class="erp-input" placeholder="Search..." />
-        </div>
-
-        <div class="filter-field">
-          <label>Linked Sauda</label>
-          <select name="linkedSaudaFilter" [(ngModel)]="linkedSaudaFilter" class="erp-input">
-            <option value="All">All Saudas</option>
-            @for (s of allSaudas; track s.id) {
-            <option [value]="s.id">{{ s.saudaNo }} ({{ s.partyName }})</option>
-            }
-          </select>
-        </div>
-
-        <div class="filter-field">
-          <label>Fulfilment / Sauda Type</label>
-          <select name="saudaTypeFilter" [(ngModel)]="saudaTypeFilter" class="erp-input">
-            <option value="All">All Types</option>
-            <option value="Purchase">Purchase (Inward)</option>
-            <option value="Sales">Sales (Outward)</option>
-          </select>
-        </div>
-
-        <div class="filter-field">
-          <label>Warehouse</label>
-          <select name="warehouseFilter" [(ngModel)]="warehouseFilter" class="erp-input">
-            <option value="All">All Warehouses</option>
-            @for (w of allWarehouses; track w.id) {
-            <option [value]="w.name">{{ w.name }} ({{ w.city }})</option>
-            }
-          </select>
-        </div>
-
-        <div class="filter-field">
-          <label>Truck Entry Date</label>
-          <input type="date" name="entryDateFilter" [(ngModel)]="entryDateFilter" class="erp-input" />
-        </div>
-
-        <div class="filter-btn-col">
-          <button type="submit" class="btn-erp-primary">
-            <i class="fa-solid fa-magnifying-glass"></i>
-            <span>Search</span>
-          </button>
-          @if (showReset) {
-          <button type="button" class="btn-erp-ghost" (click)="resetFilters()">
-            <i class="fa-solid fa-rotate-left me-1"></i> Reset
-          </button>
-          }
-        </div>
-      </form>
-    </div>
-
-    <!-- Listing Table -->
-    <div class="table-responsive">
-      <table class="erp-table">
-        <thead>
-          <tr>
-            <th>Truck Entry No.</th>
-            <th>Date</th>
-            <th>Truck Number</th>
-            <th>Warehouse</th>
-            <th>Sauda Number</th>
-            <th>Sauda Type</th>
-            <th>Commodities</th>
-            <th class="text-end">Weight (MT)</th>
-            <th class="text-center">Record</th>
-            <th class="text-center">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          @if (filteredTrucks.length === 0) {
-          <tr>
-            <td colspan="10" class="empty-state">
-              <i class="fa-solid fa-truck mb-2"></i>
-              <div>No truck entries match your search or filters.</div>
-            </td>
-          </tr>
-          } @else {
-          @for (
-          truck of filteredTrucks
-          | paginate
-          : {
-          id: 'truckPagination',
-          itemsPerPage: itemsPerPageCount,
-          currentPage: page,
-          totalItems: filteredTrucks.length,
-          };
-          track truck.id
-          ) {
-          <tr [class.removed-row]="truck.status === 'Removed'">
-            <td>
-              <button type="button" class="sauda-no-link" (click)="openDetailsView(truck)">
-                {{ truck.entryNo }}
-              </button>
-            </td>
-            <td class="text-nowrap">{{ truck.dispatchDate }}</td>
-            <td class="fw-semibold text-dark">{{ truck.vehicleNo }}</td>
-            <td>{{ truck.warehouse || '—' }}</td>
-            <td>{{ truck.saudaNo }}</td>
-            <td>
-              <span class="type-pill" [ngClass]="truck.saudaType === 'Purchase' ? 'type-purchase' : 'type-sales'">
-                {{ truck.saudaType === 'Purchase' ? 'Inward (Purchase)' : 'Outward (Sales)' }}
-              </span>
-            </td>
-            <td>{{ truck.commodities }}</td>
-            <td class="text-end fw-bold text-dark">{{ truck.loadedQtyMt | number: '1.2-3' }} MT</td>
-            <td class="text-center">
-              <span class="status-badge" [ngClass]="getRecordBadgeClass(truck.status)">
-                {{ truck.status === 'Removed' ? 'Removed' : 'Active' }}
-              </span>
-            </td>
-            <td class="text-center">
-              <button type="button" class="view-link-btn" (click)="openDetailsView(truck)">
-                View
-              </button>
-            </td>
-          </tr>
-          }
-          }
-        </tbody>
-      </table>
-    </div>
-
-    <!-- Pagination Footer -->
-    <div class="table-footer">
-      <div class="pagination-info">
-        Showing {{ showingStart }} to {{ showingEnd }} of {{ filteredTrucks.length }} entries
-      </div>
-      <pagination-controls id="truckPagination" (pageChange)="onTableDataChange($event)"
-        class="my-pagination"></pagination-controls>
-    </div>
-  </div>
-  } @else if (viewMode === 'details' && selectedTruck) {
-  <!-- ══════════════════════════════════════════════════════════════════ -->
-  <!-- Screen 3 & 4: Truck Entry Details View with Tabs                   -->
-  <!-- ══════════════════════════════════════════════════════════════════ -->
-  <div class="erp-header mb-2">
-    <div>
-      <h1 class="erp-title">{{ selectedTruck.entryNo }}</h1>
-      <p class="erp-subtitle">
-        Manage truck entries linked to Saudas
-      </p>
-    </div>
-
-    <div class="erp-actions">
-      <button type="button" class="btn-erp-primary" (click)="openCreateForm(undefined, 'Purchase')">
-        <i class="fa-solid fa-arrow-down"></i>
-        <span>Record Receipt (Inward)</span>
-      </button>
-      <button type="button" class="btn-erp-success" (click)="openCreateForm(undefined, 'Sales')">
-        <i class="fa-solid fa-arrow-up"></i>
-        <span>Record Dispatch (Outward)</span>
-      </button>
-    </div>
-  </div>
-
-  <div class="back-breadcrumb">
-    <button type="button" class="back-link-btn" (click)="backToListing()">
-      &larr; Back to Truck Listing
-    </button>
-  </div>
-
-  <!-- Summary Header Card -->
-  <div class="erp-card section-card mb-4">
-    <div class="details-top-row">
+  @if (viewMode === "listing") {
+    <!-- Header -->
+    <div class="erp-header">
       <div>
-        <h2 class="details-entry-title">{{ selectedTruck.entryNo }}</h2>
-        <p class="details-entry-sub">Linked Sauda: {{ selectedTruck.saudaNo }}</p>
+        <h1 class="erp-title">Truck Management</h1>
+        <p class="erp-subtitle">
+          Manage Sauda-linked, Brokerage, Unsold Sauda, and Direct Warehouse
+          truck entries
+        </p>
       </div>
-      <div class="details-top-actions">
-        <button type="button" class="btn-erp-ghost" [disabled]="selectedTruck.status === 'Removed'"
-          (click)="openEditForm(selectedTruck)">
-          Edit
+
+      <div class="erp-actions flex-wrap">
+        <button
+          type="button"
+          class="btn-erp-primary"
+          (click)="openCreateForm(undefined, 'Purchase')"
+        >
+          <i class="fa-solid fa-arrow-down"></i>
+          <span>Record Receipt (Inward)</span>
         </button>
-        <button type="button" class="btn-remove-outline" [disabled]="selectedTruck.status === 'Removed'"
-          (click)="openRemoveModal(selectedTruck)">
-          Remove Entry
+        <button
+          type="button"
+          class="btn-erp-success"
+          (click)="openCreateForm(undefined, 'Sales')"
+        >
+          <i class="fa-solid fa-arrow-up"></i>
+          <span>Record Dispatch (Outward)</span>
+        </button>
+        <button
+          type="button"
+          class="btn-erp-outline"
+          (click)="openCreateForm(undefined, 'Brokerage')"
+        >
+          <i class="fa-solid fa-handshake"></i>
+          <span>Brokerage Entry</span>
+        </button>
+        <button
+          type="button"
+          class="btn-erp-outline"
+          (click)="openCreateForm(undefined, 'Direct Entry')"
+        >
+          <i class="fa-solid fa-warehouse"></i>
+          <span>Direct Entry</span>
         </button>
       </div>
     </div>
 
-    <div class="summary-meta-grid">
-      <div>
-        <div class="meta-label">Truck Number</div>
-        <div class="meta-val">{{ selectedTruck.vehicleNo }}</div>
+    <!-- 4 KPI Cards (UC-SA-03) -->
+    <!-- <div class="sauda-kpi-grid">
+      <div class="sauda-kpi-card">
+        <div class="sauda-kpi-label">Total Entries</div>
+        <div class="sauda-kpi-val">{{ activeTrucksList.length }}</div>
       </div>
-      <div>
-        <div class="meta-label">Warehouse</div>
-        <div class="meta-val">{{ selectedTruck.warehouse || '—' }}</div>
-      </div>
-      <div>
-        <div class="meta-label">Truck Entry Date</div>
-        <div class="meta-val">{{ selectedTruck.dispatchDate }}</div>
-      </div>
-      <div>
-        <div class="meta-label">Sauda Number</div>
-        <div class="meta-val">{{ selectedTruck.saudaNo }}</div>
-      </div>
-      <div>
-        <div class="meta-label">Fulfilment Type</div>
-        <div class="meta-val">
-          <span class="type-pill" [ngClass]="selectedTruck.saudaType === 'Purchase' ? 'type-purchase' : 'type-sales'">
-            {{ selectedTruck.saudaType === 'Purchase' ? 'Inward (Purchase)' : 'Outward (Sales)' }}
-          </span>
-        </div>
-      </div>
-    </div>
 
-    <!-- Live Quantity Tracking Banner in Details -->
-    @if (selectedTruckSauda) {
-    <div class="live-tracker-panel mt-3">
-      <div class="tracker-header">
-        <span class="tracker-title">
-          <i class="fa-solid fa-chart-line text-primary me-2"></i>Linked Sauda Quantity Tracking ({{
-          selectedTruckSauda.saudaNo }})
-        </span>
-        <div class="d-flex align-items-center gap-2">
-          <span class="tracker-sub">{{ selectedTruckSauda.commodity }}</span>
-          <span class="status-badge"
-            [ngClass]="selectedTruckSauda.status === 'Completed' ? 'badge-green' : 'badge-amber'">
-            Sauda Status: {{ selectedTruckSauda.status }}
-          </span>
+      <div class="sauda-kpi-card">
+        <div class="sauda-kpi-label">Purchase (Inward)</div>
+        <div class="sauda-kpi-val">{{ purchaseLinkedCount }}</div>
+      </div>
+
+      <div class="sauda-kpi-card">
+        <div class="sauda-kpi-label">Sales (Outward)</div>
+        <div class="sauda-kpi-val">{{ salesLinkedCount }}</div>
+      </div>
+
+      <div class="sauda-kpi-card">
+        <div class="sauda-kpi-label">Unsold / Direct / Brokerage</div>
+        <div class="sauda-kpi-val">
+          {{ unlinkedInwardCount + brokerageLinkedCount }}
         </div>
       </div>
-      <div class="tracker-grid tracker-grid-4">
-        <div class="tracker-card">
-          <div class="tracker-card-label">Total Deal Qty</div>
-          <div class="tracker-card-val text-dark">{{ selectedTruckSauda.quantityMt | number: '1.2-3' }} <span
-              class="unit">MT</span></div>
-          <div class="tracker-card-sub">Contracted Deal</div>
-        </div>
-        <div class="tracker-card">
-          <div class="tracker-card-label">Fulfilled In/Out</div>
-          <div class="tracker-card-val text-info">{{ getSaudaFulfilledQty(selectedTruckSauda.id) | number: '1.2-3' }}
-            <span class="unit">MT</span>
+    </div> -->
+
+    <!-- Truck Entry Listing Card -->
+    <div class="erp-card">
+      <div class="listing-card-top">
+        <div class="listing-header-row">
+          <h2 class="listing-card-title">Truck Entry Listing</h2>
+          <div class="table-size-selector">
+            <span>Show</span>
+            <select
+              class="limit-select"
+              [(ngModel)]="tableSize"
+              (ngModelChange)="onTableSizeChange()"
+            >
+              @for (size of tableSizes; track size) {
+                <option [ngValue]="size">
+                  {{ size === "all" ? "All" : size }}
+                </option>
+              }
+            </select>
+            <span>entries</span>
           </div>
-          <div class="tracker-card-sub">All Trucks to date</div>
         </div>
-        <div class="tracker-card">
-          <div class="tracker-card-label">Remaining Balance</div>
-          <div class="tracker-card-val" [class.text-warning]="getSaudaRemainingQty(selectedTruckSauda.id) > 0"
-            [class.text-success]="getSaudaRemainingQty(selectedTruckSauda.id) === 0">
-            {{ getSaudaRemainingQty(selectedTruckSauda.id) | number: '1.2-3' }} <span class="unit">MT</span>
+
+        <form (ngSubmit)="onSearch()" class="sauda-filter-grid">
+          <div class="filter-field">
+            <label>Search Truck / Invoice / Party</label>
+            <input
+              type="text"
+              name="searchTerm"
+              [(ngModel)]="searchTerm"
+              class="erp-input"
+              placeholder="Search..."
+            />
           </div>
-          <div class="tracker-card-sub">{{ getSaudaRemainingQty(selectedTruckSauda.id) === 0 ? 'Fulfilled (0 MT left)' :
-            'Pending Delivery' }}</div>
+
+          <div class="filter-field">
+            <label>Linked Sauda</label>
+            <select
+              name="linkedSaudaFilter"
+              [(ngModel)]="linkedSaudaFilter"
+              class="erp-input"
+            >
+              <option value="All">All Saudas</option>
+              @for (s of allSaudas; track s.id) {
+                <option [value]="s.id">
+                  {{ s.saudaNo }} ({{ s.partyName }})
+                </option>
+              }
+            </select>
+          </div>
+
+          <div class="filter-field">
+            <label>Entry Type</label>
+            <select
+              name="saudaTypeFilter"
+              [(ngModel)]="saudaTypeFilter"
+              class="erp-input"
+            >
+              <option value="All">All Types</option>
+              <option value="Purchase">Purchase (Inward)</option>
+              <option value="Sales">Sales (Outward)</option>
+              <option value="Brokerage">Brokerage Entry</option>
+              <option value="Unsold Sauda">Unsold Sauda</option>
+              <option value="Direct Entry">Direct Entry</option>
+            </select>
+          </div>
+
+          <div class="filter-field">
+            <label>Warehouse</label>
+            <select
+              name="warehouseFilter"
+              [(ngModel)]="warehouseFilter"
+              class="erp-input"
+            >
+              <option value="All">All Warehouses</option>
+              @for (w of allWarehouses; track w.id) {
+                <option [value]="w.name">{{ w.name }} ({{ w.city }})</option>
+              }
+            </select>
+          </div>
+
+          <div class="filter-field">
+            <label>Truck Entry Date</label>
+            <input
+              type="date"
+              name="entryDateFilter"
+              [(ngModel)]="entryDateFilter"
+              class="erp-input"
+            />
+          </div>
+
+          <div class="filter-btn-col">
+            <button type="submit" class="btn-erp-primary">
+              <i class="fa-solid fa-magnifying-glass"></i>
+              <span>Search</span>
+            </button>
+            @if (showReset) {
+              <button
+                type="button"
+                class="btn-erp-ghost"
+                (click)="resetFilters()"
+              >
+                <i class="fa-solid fa-rotate-left me-1"></i> Reset
+              </button>
+            }
+          </div>
+        </form>
+      </div>
+
+      <!-- Listing Table -->
+      <div class="table-responsive">
+        <table class="erp-table">
+          <thead>
+            <tr>
+              <th>Truck Entry No.</th>
+              <th>Date</th>
+              <th>Truck Number</th>
+
+              <th>Warehouse</th>
+              <th>Sauda / Ref</th>
+              <th>Entry Type</th>
+              <th>Commodities</th>
+              <th class="text-end">Weight (QTL)</th>
+
+              <th class="text-center">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @if (filteredTrucks.length === 0) {
+              <tr>
+                <td colspan="11" class="empty-state">
+                  <i class="fa-solid fa-truck mb-2"></i>
+                  <div>No truck entries match your search or filters.</div>
+                </td>
+              </tr>
+            } @else {
+              @for (
+                truck of filteredTrucks
+                  | paginate
+                    : {
+                        id: "truckPagination",
+                        itemsPerPage: itemsPerPageCount,
+                        currentPage: page,
+                        totalItems: filteredTrucks.length,
+                      };
+                track truck.id
+              ) {
+                <tr [class.removed-row]="truck.status === 'Removed'">
+                  <td>
+                    <button
+                      type="button"
+                      class="sauda-no-link"
+                      (click)="openDetailsView(truck)"
+                    >
+                      {{ truck.entryNo }}
+                    </button>
+                  </td>
+                  <td class="text-nowrap">{{ truck.dispatchDate }}</td>
+                  <td class="fw-semibold text-dark">{{ truck.vehicleNo }}</td>
+
+                  <td>{{ truck.warehouse || "—" }}</td>
+                  <td>{{ truck.saudaNo || "—" }}</td>
+                  <td>
+                    <span
+                      class="type-pill"
+                      [ngClass]="getEntryTypePillClass(getEntryType(truck))"
+                    >
+                      {{ getEntryTypeLabel(getEntryType(truck)) }}
+                    </span>
+                  </td>
+                  <td>{{ truck.commodities }}</td>
+                  <td class="text-end fw-bold text-dark">
+                    {{ truck.loadedQtyMt * 10 | number: "1.2-3" }} QTL
+                  </td>
+
+                  <td class="text-center">
+                    <button
+                      type="button"
+                      class="view-link-btn"
+                      (click)="openDetailsView(truck)"
+                    >
+                      View
+                    </button>
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination Footer -->
+      <div class="table-footer">
+        <div class="pagination-info">
+          Showing {{ showingStart }} to {{ showingEnd }} of
+          {{ filteredTrucks.length }} entries
         </div>
-        <div class="tracker-card current-load-card">
-          <div class="tracker-card-label">This Truck Load</div>
-          <div class="tracker-card-val text-primary">{{ selectedTruck.loadedQtyMt | number: '1.2-3' }} <span
-              class="unit">MT</span></div>
-          <div class="tracker-card-sub">Recorded in this entry</div>
-        </div>
+        <pagination-controls
+          id="truckPagination"
+          (pageChange)="onTableDataChange($event)"
+          class="my-pagination"
+        ></pagination-controls>
       </div>
     </div>
-    }
+  } @else if (viewMode === "details" && selectedTruck) {
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- Screen 3 & 4: Truck Entry Details View with Tabs                   -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <div class="erp-header mb-2">
+      <div>
+        <h1 class="erp-title">{{ selectedTruck.entryNo }}</h1>
+        <p class="erp-subtitle">
+          Truck entry details &amp; warehouse / Sauda tracking
+        </p>
+      </div>
 
-    @if (selectedTruck.removalInfo) {
-    <div class="alert-erp alert-danger-erp mt-3">
-      <strong>Removed on {{ selectedTruck.removalInfo.removedAt }}</strong> by
-      {{ selectedTruck.removalInfo.removedBy }} — Reason: {{ selectedTruck.removalInfo.reason }}
+      <div class="erp-actions flex-wrap">
+        <button
+          type="button"
+          class="btn-erp-primary"
+          (click)="openCreateForm(undefined, 'Purchase')"
+        >
+          <i class="fa-solid fa-arrow-down"></i>
+          <span>Record Receipt (Inward)</span>
+        </button>
+        <button
+          type="button"
+          class="btn-erp-success"
+          (click)="openCreateForm(undefined, 'Sales')"
+        >
+          <i class="fa-solid fa-arrow-up"></i>
+          <span>Record Dispatch (Outward)</span>
+        </button>
+        <button
+          type="button"
+          class="btn-erp-outline"
+          (click)="openCreateForm(undefined, 'Brokerage')"
+        >
+          <i class="fa-solid fa-handshake"></i>
+          <span>Brokerage Entry</span>
+        </button>
+        <button
+          type="button"
+          class="btn-erp-outline"
+          (click)="openCreateForm(undefined, 'Direct Entry')"
+        >
+          <i class="fa-solid fa-warehouse"></i>
+          <span>Direct Entry</span>
+        </button>
+      </div>
     </div>
-    }
-  </div>
 
-  <!-- 3 Tabs: Truck Details | Commodity Details | Revision History -->
-  <div class="erp-card">
-    <div class="erp-tabs-bar">
-      <button type="button" class="erp-tab-btn" [class.active]="activeDetailTab === 'details'"
-        (click)="activeDetailTab = 'details'">
-        Truck Details
+    <div class="back-breadcrumb">
+      <button type="button" class="back-link-btn" (click)="backToListing()">
+        &larr; Back to Truck Listing
       </button>
-      <button type="button" class="erp-tab-btn" [class.active]="activeDetailTab === 'commodities'"
-        (click)="activeDetailTab = 'commodities'">
-        Commodity Details
-      </button>
-      <button type="button" class="erp-tab-btn" [class.active]="activeDetailTab === 'revisions'"
-        (click)="activeDetailTab = 'revisions'">
-        Revision History ({{ selectedTruck.revisions.length }})
-      </button>
     </div>
 
-    <!-- Tab 1: Truck Details -->
-    @if (activeDetailTab === 'details') {
-    <div class="table-responsive">
-      <table class="erp-table field-val-table">
-        <thead>
-          <tr>
-            <th style="width: 38%">Field</th>
-            <th>Value</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <td>Truck Entry Number</td>
-            <td class="fw-semibold text-dark">{{ selectedTruck.entryNo }}</td>
-          </tr>
-          <tr>
-            <td>Truck Number</td>
-            <td class="fw-semibold text-dark">{{ selectedTruck.vehicleNo }}</td>
-          </tr>
-          <tr>
-            <td>Date</td>
-            <td>{{ selectedTruck.dispatchDate }}</td>
-          </tr>
-          <tr>
-            <td>Warehouse Location</td>
-            <td class="fw-semibold text-dark">
-              {{ selectedTruck.warehouse || '—' }}
-              @if (selectedTruck.godownName) { &bull; Godown: {{ selectedTruck.godownName }} }
-              @if (selectedTruck.chamberName) { &bull; Chamber: {{ selectedTruck.chamberName }} }
-              @if (selectedTruck.stackNumber) { &bull; Stack: {{ selectedTruck.stackNumber }} }
-            </td>
-          </tr>
-          <tr>
-            <td>Party</td>
-            <td class="fw-semibold text-dark">{{ selectedTruck.partyName || '—' }}</td>
-          </tr>
-          <tr>
-            <td>Linked Sauda</td>
-            <td class="fw-semibold text-primary">{{ selectedTruck.saudaNo }}</td>
-          </tr>
-          <tr>
-            <td>Record Status</td>
-            <td>
-              <span class="status-badge" [ngClass]="getRecordBadgeClass(selectedTruck.status)">
-                {{ selectedTruck.status === 'Removed' ? 'Removed' : 'Active' }}
-              </span>
-            </td>
-          </tr>
-          <tr>
-            <td>Total Loaded Weight</td>
-            <td class="fw-semibold">{{ selectedTruck.loadedQtyMt | number: '1.2-3' }} MT</td>
-          </tr>
-          <tr>
-            <td>Remarks</td>
-            <td>{{ selectedTruck.remarks || '—' }}</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    }
+    <!-- Summary Header Card -->
+    <div class="erp-card section-card mb-4">
+      <div class="details-top-row">
+        <div>
+          <h2 class="details-entry-title">{{ selectedTruck.entryNo }}</h2>
+          <p class="details-entry-sub">
+            {{
+              selectedTruckSauda
+                ? "Linked Sauda: " + selectedTruck.saudaNo
+                : getEntryTypeLabel(getEntryType(selectedTruck))
+            }}
+          </p>
+        </div>
+        <div class="details-top-actions">
+          <button
+            type="button"
+            class="btn-erp-ghost"
+            [disabled]="selectedTruck.status === 'Removed'"
+            (click)="openEditForm(selectedTruck)"
+          >
+            Edit
+          </button>
+          <button
+            type="button"
+            class="btn-remove-outline"
+            [disabled]="selectedTruck.status === 'Removed'"
+            (click)="openRemoveModal(selectedTruck)"
+          >
+            Remove Entry
+          </button>
+        </div>
+      </div>
 
-    <!-- Tab 2: Commodity Details -->
-    @if (activeDetailTab === 'commodities') {
-    <div class="table-responsive">
-      <table class="erp-table">
-        <thead>
-          <tr>
-            <th>Commodity</th>
-            <th class="text-end">Quantity (MT)</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (item of selectedTruck.commodityItems; track item.commodity) {
-          <tr>
-            <td class="fw-semibold text-dark">{{ item.commodity }}</td>
-            <td class="text-end num fw-semibold">{{ item.actualWeight | number: '1.2-3' }} MT</td>
-          </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-    }
-
-    <!-- Tab 3: Revision History -->
-    @if (activeDetailTab === 'revisions') {
-    <div class="p-4">
-      <div class="timeline-list">
-        @for (rev of selectedTruck.revisions.slice().reverse(); track rev.version) {
-        <div class="timeline-card">
-          <div class="timeline-head">
-            <div class="d-flex align-items-center gap-2">
-
-              <span class="fw-bold text-dark">{{ rev.action }}</span>
-            </div>
-            <span class="text-muted small">
-              {{ rev.changedBy }} &bull; {{ rev.changedAt }}
+      <div class="summary-meta-grid">
+        <div>
+          <div class="meta-label">Truck Number</div>
+          <div class="meta-val">{{ selectedTruck.vehicleNo }}</div>
+        </div>
+        <div>
+          <div class="meta-label">Invoice / Bill No.</div>
+          <div class="meta-val">{{ selectedTruck.invoiceNo || "—" }}</div>
+        </div>
+        <div>
+          <div class="meta-label">Due Date</div>
+          <div class="meta-val">{{ selectedTruck.dueDate || "—" }}</div>
+        </div>
+        <div>
+          <div class="meta-label">Warehouse</div>
+          <div class="meta-val">{{ selectedTruck.warehouse || "—" }}</div>
+        </div>
+        <div>
+          <div class="meta-label">Entry Type</div>
+          <div class="meta-val">
+            <span
+              class="type-pill"
+              [ngClass]="getEntryTypePillClass(getEntryType(selectedTruck))"
+            >
+              {{ getEntryTypeLabel(getEntryType(selectedTruck)) }}
             </span>
           </div>
-          <div class="timeline-reason">
-            <strong>Reason:</strong> {{ rev.reason }}
+        </div>
+      </div>
+
+      <!-- Live Sauda Quantity Tracking (Remaining Quantity Only) -->
+      @if (selectedTruckSauda) {
+        <div class="live-tracker-panel mt-3">
+          <div class="tracker-header mb-0">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <span class="tracker-title">
+                <i class="fa-solid fa-chart-line text-primary me-2"></i
+                >Remaining Quantity against {{ selectedTruckSauda.saudaNo }}
+              </span>
+              <span class="tracker-sub"
+                >({{ selectedTruckSauda.commodity }})</span
+              >
+            </div>
+            <div class="d-flex align-items-center gap-3">
+              <div
+                class="remaining-pill"
+                [class.remaining-zero]="
+                  getSaudaRemainingQtl(selectedTruckSauda.id) === 0
+                "
+                [class.remaining-open]="
+                  getSaudaRemainingQtl(selectedTruckSauda.id) > 0
+                "
+              >
+                Remaining:
+                <strong
+                  >{{
+                    getSaudaRemainingQtl(selectedTruckSauda.id)
+                      | number: "1.2-3"
+                  }}
+                  QTL</strong
+                >
+              </div>
+              <span
+                class="status-badge"
+                [ngClass]="
+                  selectedTruckSauda.status === 'Completed'
+                    ? 'badge-green'
+                    : 'badge-amber'
+                "
+              >
+                {{ selectedTruckSauda.status }}
+              </span>
+            </div>
           </div>
-          @if (rev.changes.length > 0) {
-          <table class="diff-table">
+        </div>
+      }
+
+      @if (selectedTruck.removalInfo) {
+        <div class="alert-erp alert-danger-erp mt-3">
+          <strong>Removed on {{ selectedTruck.removalInfo.removedAt }}</strong>
+          by {{ selectedTruck.removalInfo.removedBy }} — Reason:
+          {{ selectedTruck.removalInfo.reason }}
+        </div>
+      }
+    </div>
+
+    <!-- 3 Tabs: Truck Details | Commodity Details | Revision History -->
+    <div class="erp-card">
+      <div class="erp-tabs-bar">
+        <button
+          type="button"
+          class="erp-tab-btn"
+          [class.active]="activeDetailTab === 'details'"
+          (click)="activeDetailTab = 'details'"
+        >
+          Truck Details
+        </button>
+        <button
+          type="button"
+          class="erp-tab-btn"
+          [class.active]="activeDetailTab === 'commodities'"
+          (click)="activeDetailTab = 'commodities'"
+        >
+          Commodity Details
+        </button>
+        <button
+          type="button"
+          class="erp-tab-btn"
+          [class.active]="activeDetailTab === 'revisions'"
+          (click)="activeDetailTab = 'revisions'"
+        >
+          Revision History ({{ selectedTruck.revisions.length }})
+        </button>
+      </div>
+
+      <!-- Tab 1: Truck Details -->
+      @if (activeDetailTab === "details") {
+        <div class="table-responsive">
+          <table class="erp-table field-val-table">
             <thead>
               <tr>
-                <th>Field</th>
-                <th>Previous Value</th>
-                <th>Updated Value</th>
+                <th style="width: 38%">Field</th>
+                <th>Value</th>
               </tr>
             </thead>
             <tbody>
-              @for (diff of rev.changes; track diff.field) {
               <tr>
-                <td class="fw-semibold">{{ diff.field }}</td>
-                <td class="text-muted">{{ diff.oldValue }}</td>
-                <td class="text-primary fw-semibold">{{ diff.newValue }}</td>
+                <td>Truck Entry Number</td>
+                <td class="fw-semibold text-dark">
+                  {{ selectedTruck.entryNo }}
+                </td>
               </tr>
+              <tr>
+                <td>Entry Type</td>
+                <td>
+                  <span
+                    class="type-pill"
+                    [ngClass]="
+                      getEntryTypePillClass(getEntryType(selectedTruck))
+                    "
+                  >
+                    {{ getEntryTypeLabel(getEntryType(selectedTruck)) }}
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td>Truck Number</td>
+                <td class="fw-semibold text-dark">
+                  {{ selectedTruck.vehicleNo }}
+                </td>
+              </tr>
+              <tr>
+                <td>Entry Date</td>
+                <td>{{ selectedTruck.dispatchDate }}</td>
+              </tr>
+              <tr>
+                <td>Invoice Number (Bill Number)</td>
+                <td class="fw-semibold text-dark">
+                  {{ selectedTruck.invoiceNo || "—" }}
+                </td>
+              </tr>
+              <tr>
+                <td>Due Date</td>
+                <td class="fw-semibold text-dark">
+                  {{ selectedTruck.dueDate || "—" }}
+                </td>
+              </tr>
+              @if (getEntryType(selectedTruck) !== "Brokerage") {
+                <tr>
+                  <td>Warehouse Location</td>
+                  <td class="fw-semibold text-dark">
+                    {{ selectedTruck.warehouse || "—" }}
+                    @if (selectedTruck.godownName) {
+                      &bull; Godown: {{ selectedTruck.godownName }}
+                    }
+                    @if (selectedTruck.chamberName) {
+                      &bull; Chamber: {{ selectedTruck.chamberName }}
+                    }
+                    @if (selectedTruck.stackNumber) {
+                      &bull; Stack: {{ selectedTruck.stackNumber }}
+                    }
+                  </td>
+                </tr>
               }
+              @if (getEntryType(selectedTruck) === "Brokerage") {
+                <tr>
+                  <td>Seller Party</td>
+                  <td class="fw-semibold text-dark">
+                    {{ selectedTruck.sellerName || "—" }}
+                  </td>
+                </tr>
+                <tr>
+                  <td>Buyer Party</td>
+                  <td class="fw-semibold text-dark">
+                    {{ selectedTruck.buyerName || "—" }}
+                  </td>
+                </tr>
+              } @else {
+                <tr>
+                  <td>Party</td>
+                  <td class="fw-semibold text-dark">
+                    {{ selectedTruck.partyName || "—" }}
+                  </td>
+                </tr>
+              }
+              <tr>
+                <td>Linked Sauda / Reference</td>
+                <td class="fw-semibold text-primary">
+                  {{ selectedTruck.saudaNo || "—" }}
+                </td>
+              </tr>
+              <tr>
+                <td>Record Status</td>
+                <td>
+                  <span
+                    class="status-badge"
+                    [ngClass]="getRecordBadgeClass(selectedTruck.status)"
+                  >
+                    {{
+                      selectedTruck.status === "Removed" ? "Removed" : "Active"
+                    }}
+                  </span>
+                </td>
+              </tr>
+              <tr>
+                <td>Total Loaded Weight</td>
+                <td class="fw-semibold">
+                  {{ selectedTruck.loadedQtyMt * 10 | number: "1.2-3" }} QTL
+                </td>
+              </tr>
+              <tr>
+                <td>Remarks</td>
+                <td>{{ selectedTruck.remarks || "—" }}</td>
+              </tr>
             </tbody>
           </table>
-          }
         </div>
-        }
-      </div>
+      }
+
+      <!-- Tab 2: Commodity Details -->
+      @if (activeDetailTab === "commodities") {
+        <div class="table-responsive">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>Commodity</th>
+                <th class="text-end">Quantity (QTL)</th>
+                <th class="text-end">Rate (₹)</th>
+                <th class="text-end">Total (₹)</th>
+                <th class="text-end">No. of Bags</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (
+                item of selectedTruck.commodityItems;
+                track item.commodity
+              ) {
+                <tr>
+                  <td class="fw-semibold text-dark">{{ item.commodity }}</td>
+                  <td class="text-end num fw-semibold">
+                    {{ getItemQuantityQtl(item) | number: "1.2-3" }} QTL
+                  </td>
+                  <td class="text-end num">
+                    {{ item.rate ? "₹" + (item.rate | number: "1.2-2") : "—" }}
+                  </td>
+                  <td class="text-end num fw-semibold text-dark">
+                    {{
+                      getItemLineTotal(item)
+                        ? "₹" + (getItemLineTotal(item) | number: "1.2-2")
+                        : "—"
+                    }}
+                  </td>
+                  <td class="text-end num fw-semibold">
+                    {{ item.packagingQty || "—" }}
+                  </td>
+                </tr>
+              }
+            </tbody>
+            <tfoot>
+              <tr>
+                <td colspan="3" class="text-end fw-bold text-dark">
+                  Grand Total Amount
+                </td>
+                <td class="text-end num fw-bold text-primary">
+                  ₹{{ selectedTruckTotalAmountInr | number: "1.2-2" }}
+                </td>
+                <td></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      }
+
+      <!-- Tab 3: Revision History -->
+      @if (activeDetailTab === "revisions") {
+        <div class="p-4">
+          <div class="timeline-list">
+            @for (
+              rev of selectedTruck.revisions.slice().reverse();
+              track rev.version
+            ) {
+              <div class="timeline-card">
+                <div class="timeline-head">
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="fw-bold text-dark">{{ rev.action }}</span>
+                  </div>
+                  <span class="text-muted small">
+                    {{ rev.changedBy }} &bull; {{ rev.changedAt }}
+                  </span>
+                </div>
+                <div class="timeline-reason">
+                  <strong>Reason:</strong> {{ rev.reason }}
+                </div>
+                @if (rev.changes.length > 0) {
+                  <table class="diff-table">
+                    <thead>
+                      <tr>
+                        <th>Field</th>
+                        <th>Previous Value</th>
+                        <th>Updated Value</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      @for (diff of rev.changes; track diff.field) {
+                        <tr>
+                          <td class="fw-semibold">{{ diff.field }}</td>
+                          <td class="text-muted">{{ diff.oldValue }}</td>
+                          <td class="text-primary fw-semibold">
+                            {{ diff.newValue }}
+                          </td>
+                        </tr>
+                      }
+                    </tbody>
+                  </table>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      }
     </div>
-    }
-  </div>
   } @else {
-  <!-- ══════════════════════════════════════════════════════════════════ -->
-  <!-- Screen 2: Create / Edit Truck Entry View                           -->
-  <!-- ══════════════════════════════════════════════════════════════════ -->
-  <div class="erp-header mb-2">
-    <div>
-      <h1 class="erp-title">
-        {{
-        isEditMode
-        ? 'Edit Truck Entry — ' + selectedTruck?.entryNo
-        : selectedLinkedSauda?.saudaType === 'Sales'
-        ? 'Record Truck Dispatch (Sales Outward)'
-        : 'Record Truck Receipt (Purchase Inward)'
-        }}
-      </h1>
-      <p class="erp-subtitle">
-        {{
-        selectedLinkedSauda?.saudaType === 'Sales'
-        ? 'Record outward commodity dispatch from warehouse to buyer via transport vehicle'
-        : 'Record inward commodity receipt from seller into warehouse via transport vehicle'
-        }}
-      </p>
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <!-- Screen 2: Create / Edit Truck Entry View                           -->
+    <!-- ══════════════════════════════════════════════════════════════════ -->
+    <div class="erp-header mb-2">
+      <div>
+        <h1 class="erp-title">
+          {{
+            isEditMode
+              ? "Edit Truck Entry — " + selectedTruck?.entryNo
+              : targetEntryType === "Sales"
+                ? "Record Truck Dispatch (Sales Outward)"
+                : targetEntryType === "Brokerage"
+                  ? "Record Brokerage Truck Entry"
+                  : targetEntryType === "Unsold Sauda"
+                    ? "Record Unsold Sauda Warehouse Entry"
+                    : targetEntryType === "Direct Entry"
+                      ? "Record Direct Warehouse Entry"
+                      : "Record Truck Receipt (Purchase Inward)"
+          }}
+        </h1>
+        <p class="erp-subtitle">
+          {{
+            targetEntryType === "Sales"
+              ? "Record outward commodity dispatch from warehouse to buyer via transport vehicle"
+              : targetEntryType === "Brokerage"
+                ? "Capture Seller Party, Buyer Party, and commodity details for a brokerage movement"
+                : targetEntryType === "Unsold Sauda"
+                  ? "Enter goods into warehouse inventory now; Sauda creation and linking can be done later"
+                  : targetEntryType === "Direct Entry"
+                    ? "Direct warehouse inward entry for commodities without a linked Sauda"
+                    : "Record inward commodity receipt from seller into warehouse via transport vehicle"
+          }}
+        </p>
+      </div>
     </div>
-  </div>
 
-  <div class="back-breadcrumb">
-    <button type="button" class="back-link-btn" (click)="backToListing()">
-      &larr; Back to Truck Listing
-    </button>
-  </div>
-
-  <form [formGroup]="truckForm" class="sauda-form-stack">
-    @if (formError) {
-    <div class="alert-erp alert-danger-erp">
-      <i class="fa-solid fa-triangle-exclamation me-2"></i>{{ formError }}
+    <div class="back-breadcrumb">
+      <button type="button" class="back-link-btn" (click)="backToListing()">
+        &larr; Back to Truck Listing
+      </button>
     </div>
+
+    <!-- Entry Mode Switcher (Create Mode) -->
+    @if (!isEditMode) {
+      <div class="fulfilment-type-switcher">
+        <span class="switcher-label">Entry Option:</span>
+        <div class="switcher-buttons">
+          <button
+            type="button"
+            class="switcher-btn"
+            [class.active-inward]="targetEntryType === 'Purchase'"
+            (click)="setEntryType('Purchase')"
+          >
+            <i class="fa-solid fa-arrow-down me-1"></i> Purchase (Inward)
+          </button>
+          <button
+            type="button"
+            class="switcher-btn"
+            [class.active-outward]="targetEntryType === 'Sales'"
+            (click)="setEntryType('Sales')"
+          >
+            <i class="fa-solid fa-arrow-up me-1"></i> Sales (Outward)
+          </button>
+          <button
+            type="button"
+            class="switcher-btn"
+            [class.active-brokerage]="targetEntryType === 'Brokerage'"
+            (click)="setEntryType('Brokerage')"
+          >
+            <i class="fa-solid fa-handshake me-1"></i> Brokerage Entry
+          </button>
+          <button
+            type="button"
+            class="switcher-btn"
+            [class.active-direct]="targetEntryType === 'Direct Entry'"
+            (click)="setEntryType('Direct Entry')"
+          >
+            <i class="fa-solid fa-warehouse me-1"></i> Direct Entry
+          </button>
+        </div>
+      </div>
     }
 
-    <!-- Section 1: Party & Linked Sauda Selection -->
-    <div class="erp-card section-card">
-      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <h2 class="section-card-title mb-0">
-          <i class="fa-solid fa-link me-2 text-primary"></i>Party &amp; Linked Sauda Selection
+    <form [formGroup]="truckForm" class="sauda-form-stack">
+      @if (formError) {
+        <div class="alert-erp alert-danger-erp">
+          <i class="fa-solid fa-triangle-exclamation me-2"></i>{{ formError }}
+        </div>
+      }
+
+      <!-- Section 1: Party / Sauda / Entry Context -->
+      @if (isSaudaLinkedMode) {
+        <div class="erp-card section-card">
+          <div
+            class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2"
+          >
+            <h2 class="section-card-title mb-0">
+              <i class="fa-solid fa-link me-2 text-primary"></i>Party &amp;
+              Linked Sauda Selection
+            </h2>
+            @if (selectedLinkedSauda) {
+              <span
+                class="type-pill"
+                [ngClass]="
+                  selectedLinkedSauda.saudaType === 'Purchase'
+                    ? 'type-purchase'
+                    : 'type-sales'
+                "
+              >
+                <i
+                  class="fa-solid"
+                  [ngClass]="
+                    selectedLinkedSauda.saudaType === 'Purchase'
+                      ? 'fa-arrow-down'
+                      : 'fa-arrow-up'
+                  "
+                ></i>
+                {{
+                  selectedLinkedSauda.saudaType === "Purchase"
+                    ? "Purchase Inward Fulfilment"
+                    : "Sales Outward Dispatch"
+                }}
+              </span>
+            }
+          </div>
+
+          <div class="form-grid-2">
+            <!-- Step 1: Select Party -->
+            <div class="field-group">
+              <label>Select Party</label>
+              <ng-select
+                class="erp-ng-select-single"
+                [(ngModel)]="selectedParty"
+                (ngModelChange)="onPartyChanged($event)"
+                [ngModelOptions]="{ standalone: true }"
+                [items]="allPartyOptions"
+                [multiple]="false"
+                [searchable]="true"
+                [clearable]="true"
+                placeholder="All Parties (Select to filter saudas)"
+                notFoundText="No party found"
+                appendTo="body"
+              >
+              </ng-select>
+              <span class="field-hint text-muted">
+                Selecting a party filters their active Purchase/Sales Saudas
+                below.
+              </span>
+            </div>
+
+            <!-- Step 2: Search & Select Linked Sauda -->
+            <div class="field-group">
+              <label>Linked Sauda <span class="req">*</span></label>
+              <div class="sauda-picker-container">
+                <div class="d-flex gap-2 mb-1">
+                  <input
+                    type="text"
+                    class="erp-input search-filter-sm flex-grow-1"
+                    [(ngModel)]="saudaSearchTerm"
+                    [ngModelOptions]="{ standalone: true }"
+                    placeholder="Search Sauda by No., Commodity or Party..."
+                  />
+                  <select
+                    class="erp-input search-filter-sm"
+                    style="max-width: 185px;"
+                    [ngModel]="saudaUnsoldFilter"
+                    (ngModelChange)="onUnsoldFilterChanged($event)"
+                    [ngModelOptions]="{ standalone: true }"
+                    aria-label="Filter Sauda by Unsold status"
+                  >
+                    <option value="all">All Saudas</option>
+                    <option value="unsold">Unsold Sauda Only</option>
+                    <option value="regular">Regular Saudas Only</option>
+                  </select>
+                </div>
+                <select
+                  formControlName="saudaId"
+                  class="erp-input select-highlight"
+                >
+                  <option value="">Select Linked Sauda...</option>
+                  @for (s of filteredSaudasForParty; track s.id) {
+                    <option [value]="s.id">
+                      {{ s.saudaNo }} &bull; {{ s.saudaType }}
+                      @if (s.isUnsold) {
+                        [Unsold]
+                      }
+                      &bull; {{ s.commodity }} &bull; Remaining:
+                      {{ getSaudaRemainingQtl(s.id) | number: "1.2-3" }} QTL ({{
+                        s.partyName
+                      }})
+                    </option>
+                  }
+                </select>
+              </div>
+              @if (
+                truckForm.get("saudaId")?.touched &&
+                truckForm.get("saudaId")?.invalid
+              ) {
+                <span class="field-err">Linked Sauda is required.</span>
+              }
+            </div>
+          </div>
+
+          <!-- Live Sauda Quantity Tracking: Only Remaining Quantity -->
+          @if (selectedLinkedSauda) {
+            <div class="live-tracker-panel mt-3">
+              <div class="tracker-header mb-0">
+                <div>
+                  <span class="tracker-title"
+                    ><i class="fa-solid fa-chart-line me-1 text-primary"></i>
+                    Live Sauda Quantity Tracking</span
+                  >
+                  <div class="tracker-sub mt-1">
+                    {{ selectedLinkedSauda.saudaNo }} &bull;
+                    {{ selectedLinkedSauda.commodity }}
+                  </div>
+                </div>
+                <div
+                  class="remaining-pill"
+                  [class.remaining-zero]="remainingBalanceQtl === 0"
+                  [class.remaining-open]="remainingBalanceQtl > 0"
+                >
+                  Remaining Quantity:
+                  <strong
+                    >{{ remainingBalanceQtl | number: "1.2-3" }} QTL</strong
+                  >
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      } @else if (targetEntryType === "Brokerage") {
+        <!-- Brokerage Entry: Seller Party & Buyer Party -->
+        <div class="erp-card section-card">
+          <div
+            class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2"
+          >
+            <h2 class="section-card-title mb-0">
+              <i class="fa-solid fa-handshake me-2 text-primary"></i>Brokerage
+              Party Details
+            </h2>
+            <span class="type-pill type-brokerage">Brokerage Entry</span>
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label>Seller Party <span class="req">*</span></label>
+              <ng-select
+                class="erp-ng-select-single"
+                formControlName="sellerName"
+                [items]="allSellerBuyerParties"
+                [multiple]="false"
+                [searchable]="true"
+                [clearable]="true"
+                placeholder="Select Seller Party"
+                notFoundText="No party found"
+                appendTo="body"
+              >
+              </ng-select>
+              @if (
+                truckForm.get("sellerName")?.touched &&
+                truckForm.get("sellerName")?.invalid
+              ) {
+                <span class="field-err">Seller Party is required.</span>
+              }
+            </div>
+
+            <div class="field-group">
+              <label>Buyer Party <span class="req">*</span></label>
+              <ng-select
+                class="erp-ng-select-single"
+                formControlName="buyerName"
+                [items]="allSellerBuyerParties"
+                [multiple]="false"
+                [searchable]="true"
+                [clearable]="true"
+                placeholder="Select Buyer Party"
+                notFoundText="No party found"
+                appendTo="body"
+              >
+              </ng-select>
+              @if (
+                truckForm.get("buyerName")?.touched &&
+                truckForm.get("buyerName")?.invalid
+              ) {
+                <span class="field-err">Buyer Party is required.</span>
+              }
+              @if (
+                truckForm.get("sellerName")?.value &&
+                truckForm.get("buyerName")?.value &&
+                truckForm.get("sellerName")?.value?.trim().toLowerCase() ===
+                  truckForm.get("buyerName")?.value?.trim().toLowerCase()
+              ) {
+                <span class="field-err"
+                  >Seller Party and Buyer Party cannot be the same.</span
+                >
+              }
+            </div>
+          </div>
+        </div>
+      } @else {
+        <!-- Unsold Sauda / Direct Entry Header -->
+        <div class="erp-card section-card">
+          <div
+            class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2"
+          >
+            <h2 class="section-card-title mb-0">
+              <i class="fa-solid fa-warehouse me-2 text-primary"></i>
+              {{
+                targetEntryType === "Unsold Sauda"
+                  ? "Unsold Sauda Details"
+                  : "Direct Warehouse Entry Details"
+              }}
+            </h2>
+            <span
+              class="type-pill"
+              [ngClass]="getEntryTypePillClass(targetEntryType)"
+            >
+              {{ targetEntryType }}
+            </span>
+          </div>
+
+          <div class="alert-erp alert-info-erp mb-3">
+            <i class="fa-solid fa-circle-info me-2"></i>
+            @if (targetEntryType === "Unsold Sauda") {
+              <span
+                >Goods not yet linked to any Sauda can be entered directly into
+                the warehouse now. Sauda creation can be completed later.</span
+              >
+            } @else {
+              <span
+                >Direct Entry records commodities directly into warehouse
+                inventory without a Sauda contract.</span
+              >
+            }
+          </div>
+
+          <div class="form-grid-2">
+            <div class="field-group">
+              <label>Firm <span class="req">*</span></label>
+              <select formControlName="clientFirm" class="erp-input">
+                <option value="">Select Firm</option>
+                @for (firm of activeFirms; track firm.id) {
+                  <option [value]="firm.name">{{ firm.name }}</option>
+                }
+              </select>
+              @if (
+                truckForm.get("clientFirm")?.touched &&
+                truckForm.get("clientFirm")?.invalid
+              ) {
+                <span class="field-err"
+                  >Firm is required for warehouse stock entry.</span
+                >
+              }
+            </div>
+
+            <div class="field-group">
+              <label>Party / Supplier (Optional)</label>
+              <ng-select
+                class="erp-ng-select-single"
+                formControlName="partyName"
+                [items]="allSellerBuyerParties"
+                [multiple]="false"
+                [searchable]="true"
+                [clearable]="true"
+                placeholder="Select Party (Optional)"
+                notFoundText="No party found"
+                appendTo="body"
+              >
+              </ng-select>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Section 2: Truck, Invoice & Due Date Details -->
+      <div class="erp-card section-card">
+        <h2 class="section-card-title mb-3">
+          <i class="fa-solid fa-truck me-2 text-primary"></i>Truck, Invoice
+          &amp; Due Date Details
         </h2>
-        @if (selectedLinkedSauda) {
-        <span class="type-pill"
-          [ngClass]="selectedLinkedSauda.saudaType === 'Purchase' ? 'type-purchase' : 'type-sales'">
-          <i class="fa-solid"
-            [ngClass]="selectedLinkedSauda.saudaType === 'Purchase' ? 'fa-arrow-down' : 'fa-arrow-up'"></i>
-          {{ selectedLinkedSauda.saudaType === 'Purchase' ? 'Purchase Inward Fulfilment' : 'Sales Outward Dispatch' }}
-        </span>
-        }
+        <div class="form-grid-4">
+          <div class="field-group">
+            <label>Truck Entry Date <span class="req">*</span></label>
+            <input
+              type="date"
+              formControlName="dispatchDate"
+              class="erp-input"
+            />
+          </div>
+
+          <div class="field-group">
+            <label>Truck Number (Vehicle No.) <span class="req">*</span></label>
+            <input
+              type="text"
+              formControlName="vehicleNo"
+              class="erp-input text-uppercase fw-bold"
+              placeholder="e.g. RJ07-GA-1234"
+            />
+            @if (
+              truckForm.get("vehicleNo")?.touched &&
+              truckForm.get("vehicleNo")?.invalid
+            ) {
+              <span class="field-err"
+                >Valid vehicle number required (e.g. RJ07-GA-1234).</span
+              >
+            }
+          </div>
+
+          <div class="field-group">
+            <label>Invoice Number (Bill Number)</label>
+            <input
+              type="text"
+              formControlName="invoiceNo"
+              class="erp-input"
+              placeholder="e.g. BILL-2026-001"
+            />
+          </div>
+
+          <div class="field-group">
+            <label>Due Date</label>
+            <input type="date" formControlName="dueDate" class="erp-input" />
+          </div>
+        </div>
       </div>
 
-      <div class="form-grid-2">
-        <!-- Step 1: Select Party -->
-        <div class="field-group">
-          <label>Select Party</label>
-          <select class="erp-input" [(ngModel)]="selectedParty" (ngModelChange)="onPartyChanged()"
-            [ngModelOptions]="{standalone: true}">
-            <option value="">All Parties (Select to filter saudas)</option>
-            @for (p of allPartyOptions; track p) {
-            <option [value]="p">{{ p }}</option>
-            }
-          </select>
-          <span class="field-hint text-muted">
-            Selecting a party filters their active Purchase/Sales Saudas below.
+      <!-- Section 3: 4-Level Storage Location (Hidden for Brokerage Entry) -->
+      @if (targetEntryType !== "Brokerage") {
+        <div class="erp-card section-card">
+          <div
+            class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2"
+          >
+            <div>
+              <h2 class="section-card-title mb-0">
+                <i class="fa-solid fa-sitemap me-2 text-primary"></i>Storage
+                Location
+              </h2>
+              <p class="text-xs text-muted mb-0">
+                Warehouse &gt; Godown &gt; Chamber &gt; Stack Number
+              </p>
+            </div>
+          </div>
+
+          <div class="form-grid-4">
+            <!-- Level 1: Warehouse -->
+            <div class="field-group">
+              <label>Warehouse <span class="req">*</span></label>
+              <select
+                formControlName="warehouse"
+                class="erp-input"
+                (change)="onWarehouseChanged()"
+              >
+                <option value="">Select Warehouse...</option>
+                @for (w of allWarehouses; track w.id) {
+                  <option [value]="w.name">{{ w.name }} ({{ w.city }})</option>
+                }
+              </select>
+              @if (
+                truckForm.get("warehouse")?.touched &&
+                truckForm.get("warehouse")?.invalid
+              ) {
+                <span class="field-err">Warehouse is required.</span>
+              }
+            </div>
+
+            <!-- Level 2: Godown -->
+            <div class="field-group">
+              <label>Godown</label>
+              <select
+                formControlName="godownName"
+                class="erp-input"
+                (change)="onGodownChanged()"
+                [disabled]="availableGodowns.length === 0"
+              >
+                <option value="">Select Godown (Optional)</option>
+                @for (gd of availableGodowns; track gd.id) {
+                  <option [value]="gd.name">{{ gd.name }}</option>
+                }
+              </select>
+            </div>
+
+            <!-- Level 3: Chamber -->
+            <div class="field-group">
+              <label>Chamber</label>
+              <select
+                formControlName="chamberName"
+                class="erp-input"
+                (change)="onChamberChanged()"
+                [disabled]="availableChambers.length === 0"
+              >
+                <option value="">Select Chamber (Optional)</option>
+                @for (ch of availableChambers; track ch.id) {
+                  <option [value]="ch.name">{{ ch.name }}</option>
+                }
+              </select>
+            </div>
+
+            <!-- Level 4: Stack Number -->
+            <div class="field-group">
+              <label>Stack Number</label>
+              <select
+                formControlName="stackNumber"
+                class="erp-input"
+                [disabled]="availableStacks.length === 0"
+              >
+                <option value="">Select Stack (Optional)</option>
+                @for (st of availableStacks; track st) {
+                  <option [value]="st">{{ st }}</option>
+                }
+              </select>
+            </div>
+          </div>
+
+          @if (
+            selectedLinkedSauda?.saudaType === "Sales" && selectedWarehouse
+          ) {
+            <div
+              class="stock-indicator-pill mt-2"
+              [ngClass]="
+                availableWarehouseStockMt >= formTotalWeightMt
+                  ? 'stock-ok'
+                  : 'stock-warn'
+              "
+            >
+              <i
+                class="fa-solid"
+                [ngClass]="
+                  availableWarehouseStockMt >= formTotalWeightMt
+                    ? 'fa-circle-check text-success'
+                    : 'fa-triangle-exclamation text-danger'
+                "
+              ></i>
+              <span
+                >Warehouse Stock:
+                <strong
+                  >{{
+                    availableWarehouseStockQtl | number: "1.2-3"
+                  }}
+                  QTL</strong
+                ></span
+              >
+              @if (availableWarehouseStockMt < formTotalWeightMt) {
+                <span class="text-danger fw-bold ms-1"
+                  >(Insufficient for dispatch)</span
+                >
+              }
+            </div>
+          }
+        </div>
+      }
+
+      <!-- Section 4: Commodity Details -->
+      <div class="erp-card section-card">
+        <div class="section-head-row">
+          <div>
+            <h2 class="section-card-title mb-0">
+              <i class="fa-solid fa-boxes-stacked me-2 text-primary"></i
+              >Commodity Details
+            </h2>
+            <span class="text-muted small"
+              >Select commodity and enter quantity (QTL), rate (₹), and number
+              of bags.</span
+            >
+          </div>
+          <button
+            type="button"
+            class="btn-erp-outline btn-sm-erp"
+            (click)="addCommodityRow()"
+          >
+            <i class="fa-solid fa-plus me-1"></i> Add Commodity
+          </button>
+        </div>
+
+        <div formArrayName="commodityItems" class="commodity-rows-stack mt-3">
+          @for (row of commodityRows.controls; track $index; let idx = $index) {
+            <div [formGroupName]="idx" class="commodity-row-box">
+              <div class="field-group">
+                <label>Commodity <span class="req">*</span></label>
+                <select formControlName="commodity" class="erp-input">
+                  <option value="">Select Commodity</option>
+                  @for (
+                    opt of getCommodityOptionsForRow(
+                      row.get("commodity")?.value
+                    );
+                    track opt.value
+                  ) {
+                    <option [value]="opt.value">{{ opt.label }}</option>
+                  }
+                </select>
+              </div>
+
+              <div class="field-group">
+                <label>Quantity (QTL) <span class="req">*</span></label>
+                <input
+                  type="number"
+                  step="0.001"
+                  min="0.001"
+                  formControlName="actualWeight"
+                  class="erp-input fw-semibold"
+                  placeholder="e.g. 50.000"
+                />
+              </div>
+
+              <div class="field-group">
+                <label>Rate (₹) <span class="req">*</span></label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  formControlName="rate"
+                  class="erp-input fw-semibold"
+                  placeholder="e.g. 2500.00"
+                />
+              </div>
+
+              <div class="field-group">
+                <label>Total (₹)</label>
+                <input
+                  type="text"
+                  class="erp-input fw-bold text-dark"
+                  [value]="'₹' + (getRowLineTotal(row) | number: '1.2-2')"
+                  readonly
+                  tabindex="-1"
+                  style="background: #eef2f7;"
+                />
+              </div>
+
+              <div class="field-group">
+                <label>No. of Bags <span class="req">*</span></label>
+                <input
+                  type="number"
+                  step="1"
+                  min="1"
+                  formControlName="packagingQty"
+                  class="erp-input fw-semibold"
+                  placeholder="e.g. 100"
+                />
+              </div>
+
+              <div class="remove-btn-wrap">
+                <button
+                  type="button"
+                  class="btn-remove-row"
+                  [disabled]="commodityRows.length <= 1"
+                  (click)="removeCommodityRow(idx)"
+                  title="Remove row"
+                >
+                  <i class="fa-solid fa-trash-can"></i>
+                </button>
+              </div>
+            </div>
+          }
+        </div>
+
+        <div
+          class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top"
+        >
+          <span class="text-muted small">
+            Total quantity &amp; value for this truck:
           </span>
-        </div>
-
-        <!-- Step 2: Search & Select Linked Sauda -->
-        <div class="field-group">
-          <label>Linked Sauda <span class="req">*</span></label>
-          <div class="sauda-picker-container">
-            <input type="text" class="erp-input mb-1 search-filter-sm" [(ngModel)]="saudaSearchTerm"
-              [ngModelOptions]="{standalone: true}" placeholder="🔍 Search Sauda by No., Commodity or Party..." />
-            <select formControlName="saudaId" class="erp-input select-highlight">
-              <option value="">Select Linked Sauda...</option>
-              @for (s of filteredSaudasForParty; track s.id) {
-              <option [value]="s.id">
-                {{ s.saudaNo }} &bull; {{ s.saudaType }} &bull; {{ s.commodity }} &bull; {{ s.quantityMt }} MT ({{
-                s.partyName }})
-              </option>
-              }
-            </select>
-          </div>
-          @if (truckForm.get('saudaId')?.touched && truckForm.get('saudaId')?.invalid) {
-          <span class="field-err">Linked Sauda is required.</span>
-          }
-        </div>
-      </div>
-
-      <!-- Live Quantity Tracking Bar -->
-      @if (selectedLinkedSauda) {
-      <div class="live-tracker-panel mt-3">
-        <div class="tracker-header">
-          <span class="tracker-title"><i class="fa-solid fa-chart-line me-1 text-primary"></i> Live Sauda Quantity
-            Tracking</span>
-          <span class="tracker-sub">Sauda {{ selectedLinkedSauda.saudaNo }} &bull; {{ selectedLinkedSauda.commodity
-            }}</span>
-        </div>
-        <div class="tracker-grid">
-          <div class="tracker-card">
-            <div class="tracker-card-label">Total Sauda Qty</div>
-            <div class="tracker-card-val text-dark">{{ totalSaudaQtyMt | number: '1.2-3' }} <span class="unit">MT</span>
-            </div>
-            <div class="tracker-card-sub">Contracted Deal</div>
-          </div>
-          <div class="tracker-card">
-            <div class="tracker-card-label">Fulfilled So Far</div>
-            <div class="tracker-card-val text-info">{{ dispatchedSoFarMt | number: '1.2-3' }} <span
-                class="unit">MT</span></div>
-            <div class="tracker-card-sub">Previous Trucks</div>
-          </div>
-          <div class="tracker-card">
-            <div class="tracker-card-label">Remaining Balance</div>
-            <div class="tracker-card-val" [class.text-warning]="remainingBalanceMt > 0"
-              [class.text-success]="remainingBalanceMt === 0">
-              {{ remainingBalanceMt | number: '1.2-3' }} <span class="unit">MT</span>
-            </div>
-            <div class="tracker-card-sub">Pending to deliver</div>
-          </div>
-          <div class="tracker-card current-load-card">
-            <div class="tracker-card-label">This Truck Load</div>
-            <div class="tracker-card-val text-primary">{{ currentTruckWeightMt | number: '1.2-3' }} <span
-                class="unit">MT</span></div>
-            <div class="tracker-card-sub">Current Entry</div>
-          </div>
-          <div class="tracker-card projected-card">
-            <div class="tracker-card-label">Projected Total</div>
-            <div class="tracker-card-val"
-              [ngClass]="projectedTotalMt > totalSaudaQtyMt ? 'text-danger' : 'text-success'">
-              {{ projectedTotalMt | number: '1.2-3' }} <span class="unit">MT</span>
-            </div>
-            <div class="tracker-card-sub">After this truck</div>
-          </div>
-        </div>
-      </div>
-      }
-    </div>
-
-    <!-- Section 2: Truck Details -->
-    <div class="erp-card section-card">
-      <h2 class="section-card-title mb-3">
-        <i class="fa-solid fa-truck me-2 text-primary"></i>Truck Details
-      </h2>
-      <div class="form-grid-2">
-        <div class="field-group">
-          <label>Truck Entry Date <span class="req">*</span></label>
-          <input type="date" formControlName="dispatchDate" class="erp-input" />
-        </div>
-
-        <div class="field-group">
-          <label>Truck Number (Vehicle No.) <span class="req">*</span></label>
-          <input type="text" formControlName="vehicleNo" class="erp-input text-uppercase fw-bold"
-            placeholder="e.g. RJ07-GA-1234" />
-          @if (truckForm.get('vehicleNo')?.touched && truckForm.get('vehicleNo')?.invalid) {
-          <span class="field-err">Valid vehicle number required (e.g. RJ07-GA-1234).</span>
-          }
-        </div>
-      </div>
-    </div>
-
-    <!-- Section 3: 4-Level Storage Location -->
-    <div class="erp-card section-card">
-      <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <div>
-          <h2 class="section-card-title mb-0">
-            <i class="fa-solid fa-sitemap me-2 text-primary"></i>Storage Location
-          </h2>
-          <p class="text-xs text-muted mb-0">Warehouse &gt; Godown &gt; Chamber &gt; Stack Number</p>
-        </div>
-      </div>
-
-      <div class="form-grid-4">
-        <!-- Level 1: Warehouse -->
-        <div class="field-group">
-          <label>Warehouse <span class="req">*</span></label>
-          <select formControlName="warehouse" class="erp-input" (change)="onWarehouseChanged()">
-            <option value="">Select Warehouse...</option>
-            @for (w of allWarehouses; track w.id) {
-            <option [value]="w.name">{{ w.name }} ({{ w.city }})</option>
+          <strong class="text-primary fs-6">
+            This Truck: {{ currentTruckWeightQtl | number: "1.2-3" }} QTL &bull;
+            Total: ₹{{ totalTruckAmountInr | number: "1.2-2" }}
+            @if (selectedLinkedSauda) {
+              <span>
+                &bull; Remaining Sauda Balance:
+                {{ remainingBalanceQtl | number: "1.2-3" }} QTL</span
+              >
             }
-          </select>
-          @if (truckForm.get('warehouse')?.touched && truckForm.get('warehouse')?.invalid) {
-          <span class="field-err">Warehouse is required.</span>
-          }
+          </strong>
         </div>
 
-        <!-- Level 2: Godown -->
-        <div class="field-group">
-          <label>Godown</label>
-          <select formControlName="godownName" class="erp-input" (change)="onGodownChanged()"
-            [disabled]="availableGodowns.length === 0">
-            <option value="">Select Godown (Optional)</option>
-            @for (gd of availableGodowns; track gd.id) {
-            <option [value]="gd.name">{{ gd.name }}</option>
-            }
-          </select>
-        </div>
-
-        <!-- Level 3: Chamber -->
-        <div class="field-group">
-          <label>Chamber</label>
-          <select formControlName="chamberName" class="erp-input" (change)="onChamberChanged()"
-            [disabled]="availableChambers.length === 0">
-            <option value="">Select Chamber (Optional)</option>
-            @for (ch of availableChambers; track ch.id) {
-            <option [value]="ch.name">{{ ch.name }}</option>
-            }
-          </select>
-        </div>
-
-        <!-- Level 4: Stack Number -->
-        <div class="field-group">
-          <label>Stack Number</label>
-          <select formControlName="stackNumber" class="erp-input" [disabled]="availableStacks.length === 0">
-            <option value="">Select Stack (Optional)</option>
-            @for (st of availableStacks; track st) {
-            <option [value]="st">{{ st }}</option>
-            }
-          </select>
-        </div>
-      </div>
-
-      @if (selectedLinkedSauda?.saudaType === 'Sales' && selectedWarehouse) {
-      <div class="stock-indicator-pill mt-2"
-        [ngClass]="availableWarehouseStockMt >= formTotalWeightMt ? 'stock-ok' : 'stock-warn'">
-        <i class="fa-solid"
-          [ngClass]="availableWarehouseStockMt >= formTotalWeightMt ? 'fa-circle-check text-success' : 'fa-triangle-exclamation text-danger'"></i>
-        <span>Warehouse Stock: <strong>{{ availableWarehouseStockMt | number: '1.2-3' }} MT</strong></span>
-        @if (availableWarehouseStockMt < formTotalWeightMt) { <span class="text-danger fw-bold ms-1">(Insufficient for
-          dispatch)</span>
-          }
-      </div>
-      }
-    </div>
-
-    <!-- Section 4: Commodity Details -->
-    <div class="erp-card section-card">
-      <div class="section-head-row">
-        <div>
-          <h2 class="section-card-title mb-0">
-            <i class="fa-solid fa-boxes-stacked me-2 text-primary"></i>Commodity Details
-          </h2>
-          <span class="text-muted small">Enter loaded quantity directly in MT.</span>
-        </div>
-        <button type="button" class="btn-erp-outline btn-sm-erp" (click)="addCommodityRow()">
-          <i class="fa-solid fa-plus me-1"></i> Add Commodity
-        </button>
-      </div>
-
-      <div formArrayName="commodityItems" class="commodity-rows-stack mt-3">
-        @for (row of commodityRows.controls; track $index; let idx = $index) {
-        <div [formGroupName]="idx" class="commodity-row-box-simple">
-          <div class="field-group flex-2">
-            <label>Commodity <span class="req">*</span></label>
-            <select formControlName="commodity" class="erp-input">
-              <option value="">Select Commodity</option>
-              @for (c of selectedSaudaCommodities; track c.commodity) {
-              <option [value]="c.commodity">{{ c.commodity }}</option>
-              }
-              @if (selectedSaudaCommodities.length === 0) {
-              <option [value]="row.get('commodity')?.value">{{ row.get('commodity')?.value || 'Select' }}</option>
-              }
-            </select>
+        @if (
+          selectedLinkedSauda &&
+          currentTruckWeightQtl > remainingBalanceQtl &&
+          !isEditMode
+        ) {
+          <div class="alert-erp alert-warning-erp mt-2">
+            <i class="fa-solid fa-circle-info me-1"></i>
+            This truck load ({{ currentTruckWeightQtl | number: "1.2-3" }} QTL)
+            exceeds the remaining balance ({{
+              remainingBalanceQtl | number: "1.2-3"
+            }}
+            QTL). If this is the final delivery, use
+            <strong>"Final Submit &amp; Complete Sauda"</strong> below to adjust
+            the contract.
           </div>
-
-          <div class="field-group flex-1">
-            <label>Quantity (MT) <span class="req">*</span></label>
-            <input type="number" step="0.001" min="0.001" formControlName="actualWeight" class="erp-input fw-semibold"
-              placeholder="e.g. 20.000" />
-          </div>
-
-          <div class="remove-btn-wrap">
-            <button type="button" class="btn-remove-row" [disabled]="commodityRows.length <= 1"
-              (click)="removeCommodityRow(idx)" title="Remove row">
-              <i class="fa-solid fa-trash-can"></i>
-            </button>
-          </div>
-        </div>
         }
       </div>
 
-      <div class="mt-3 d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
-        <span class="text-muted small">
-          Total weight for this truck:
-        </span>
-        <strong class="text-primary fs-6">
-          This Truck: {{ currentTruckWeightMt | number: '1.2-3' }} MT &bull; Projected Total: {{ projectedTotalMt |
-          number: '1.2-3' }} MT / {{ totalSaudaQtyMt | number: '1.2-3' }} MT
-        </strong>
-      </div>
-
-      @if (selectedLinkedSauda && currentTruckWeightMt > remainingBalanceMt && !isEditMode) {
-      <div class="alert-erp alert-warning-erp mt-2">
-        <i class="fa-solid fa-circle-info me-1"></i>
-        This truck load ({{ currentTruckWeightMt | number: '1.2-3' }} MT) exceeds the remaining balance ({{
-        remainingBalanceMt | number: '1.2-3' }} MT).
-        If this is the final delivery, use <strong>"Final Submit &amp; Complete Sauda"</strong> below to adjust the
-        contract.
-      </div>
-      }
-    </div>
-
-    <!-- Section 5: Remarks & Action Buttons -->
-    <div class="erp-card section-card">
-      <div class="field-group">
-        <label>Remarks (Optional)</label>
-        <textarea rows="2" formControlName="remarks" class="erp-input"
-          placeholder="e.g. Driver notes, quality grade remarks..."></textarea>
-      </div>
-
-      @if (isEditMode) {
-      <div class="field-group mt-3 revision-box">
-        <label>Reason for Revision <span class="req">*</span></label>
-        <input type="text" formControlName="revisionReason" class="erp-input"
-          placeholder="Mandatory: Explain why this truck entry is being modified (min 5 chars)" />
-        @if (truckForm.get('revisionReason')?.touched && truckForm.get('revisionReason')?.invalid) {
-        <span class="field-err">
-          Revision reason (min 5 characters) is mandatory when editing.
-        </span>
-        }
-      </div>
-      }
-
-      <div class="form-actions-split mt-4">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-          <!-- Button 1: Normal Submit (more trucks coming) -->
-          <button type="button" class="btn-erp-outline" (click)="submitTruckForm(false)" [disabled]="truckForm.invalid">
-            <i class="fa-solid fa-floppy-disk me-1"></i>
-            <span>Save Truck Entry (More Trucks Pending)</span>
-          </button>
-
-          <!-- Button 2: Final Submit (deal completed) -->
-          <button type="button" class="btn-erp-primary" (click)="submitTruckForm(true)" [disabled]="truckForm.invalid">
-            <i class="fa-solid fa-circle-check me-1"></i>
-            <span>Final Submit &amp; Complete Sauda</span>
-          </button>
+      <!-- Section 5: Remarks & Action Buttons -->
+      <div class="erp-card section-card">
+        <div class="field-group">
+          <label>Remarks (Optional)</label>
+          <textarea
+            rows="2"
+            formControlName="remarks"
+            class="erp-input"
+            placeholder="e.g. Driver notes, quality grade remarks..."
+          ></textarea>
         </div>
 
-        <button type="button" class="btn-erp-ghost" (click)="backToListing()">
-          Cancel
-        </button>
+        @if (isEditMode) {
+          <div class="field-group mt-3 revision-box">
+            <label>Reason for Revision <span class="req">*</span></label>
+            <input
+              type="text"
+              formControlName="revisionReason"
+              class="erp-input"
+              placeholder="Mandatory: Explain why this truck entry is being modified (min 5 chars)"
+            />
+            @if (
+              truckForm.get("revisionReason")?.touched &&
+              truckForm.get("revisionReason")?.invalid
+            ) {
+              <span class="field-err">
+                Revision reason (min 5 characters) is mandatory when editing.
+              </span>
+            }
+          </div>
+        }
+
+        <div class="form-actions-split mt-4">
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            @if (isSaudaLinkedMode) {
+              <button
+                type="button"
+                class="btn-erp-outline"
+                (click)="submitTruckForm(false)"
+                [disabled]="truckForm.invalid"
+              >
+                <i class="fa-solid fa-floppy-disk me-1"></i>
+                <span>{{
+                  isEditMode
+                    ? "Update Truck Entry"
+                    : "Save Truck Entry (More Trucks Pending)"
+                }}</span>
+              </button>
+
+              <button
+                type="button"
+                class="btn-erp-primary"
+                (click)="submitTruckForm(true)"
+                [disabled]="truckForm.invalid"
+              >
+                <i class="fa-solid fa-circle-check me-1"></i>
+                <span>Final Submit &amp; Complete Sauda</span>
+              </button>
+            } @else {
+              <button
+                type="button"
+                class="btn-erp-primary"
+                (click)="submitTruckForm(false)"
+                [disabled]="truckForm.invalid"
+              >
+                <i class="fa-solid fa-circle-check me-1"></i>
+                <span>{{
+                  isEditMode ? "Update Entry" : "Save " + targetEntryType
+                }}</span>
+              </button>
+            }
+          </div>
+
+          <button type="button" class="btn-erp-ghost" (click)="backToListing()">
+            Cancel
+          </button>
+        </div>
       </div>
-    </div>
-  </form>
+    </form>
   }
 </div>
 
@@ -825,173 +1479,98 @@
 <!-- Screen 5: Truck Removal Confirmation Modal                         -->
 <!-- ══════════════════════════════════════════════════════════════════ -->
 @if (isRemoveOpen && selectedTruck) {
-<div class="modal-backdrop-erp" (click)="closeRemoveModal()">
-  <div class="modal-panel modal-md" (click)="$event.stopPropagation()">
-    <div class="modal-header-erp">
-      <div>
-        <h3 class="modal-title-erp text-danger">
-          Remove Truck Entry — {{ selectedTruck.entryNo }}
-        </h3>
-        <p class="modal-sub-erp">
-          Removing releases {{ selectedTruck.loadedQtyMt | number: '1.0-3' }} MT back to Sauda
-          {{ selectedTruck.saudaNo }}.
-        </p>
-      </div>
-      <button type="button" class="close-btn" (click)="closeRemoveModal()">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-    </div>
-
-    <form [formGroup]="removeForm" (ngSubmit)="confirmRemoval()" class="modal-body-erp">
-      @if (selectedTruck.status === 'Delivered') {
-      <div class="alert-erp alert-danger-erp mb-3">
-        <strong>Business Rule Block:</strong> Truck
-        <strong>{{ selectedTruck.vehicleNo }}</strong> is already marked
-        <strong>Delivered</strong>. Delivered truck entries cannot be removed.
-      </div>
-      } @else {
-      <div class="alert-erp alert-warning-erp mb-3">
-        Removing <strong>{{ selectedTruck.entryNo }}</strong> ({{ selectedTruck.vehicleNo }})
-        will restore <strong>{{ selectedTruck.loadedQtyMt | number: '1.0-3' }} MT</strong>
-        pending balance on <strong>{{ selectedTruck.saudaNo }}</strong>.
-      </div>
-      }
-
-      @if (removeError) {
-      <div class="alert-erp alert-danger-erp mb-3">{{ removeError }}</div>
-      }
-
-      <div class="field-group">
-        <label>Mandatory Removal Reason <span class="req">*</span></label>
-        <textarea rows="3" formControlName="reason" class="erp-input"
-          placeholder="State clear reason for truck removal (minimum 10 characters)..."></textarea>
-        @if (removeForm.get('reason')?.touched && removeForm.get('reason')?.invalid) {
-        <span class="field-err">Please enter at least 10 characters.</span>
-        }
-      </div>
-
-      <label class="confirm-check mt-3">
-        <input type="checkbox" formControlName="confirmed" />
-        <span>I confirm this truck entry should be marked as Removed.</span>
-      </label>
-
-      <div class="modal-footer-erp">
-        <button type="button" class="btn-erp-ghost" (click)="closeRemoveModal()">
-          Cancel
-        </button>
-        <button type="submit" class="btn-erp-danger" [disabled]="selectedTruck.status === 'Delivered'">
-          <i class="fa-solid fa-trash-can me-1"></i> Confirm Removal
-        </button>
-      </div>
-    </form>
-  </div>
-</div>
-}
-
-<!-- ══════════════════════════════════════════════════════════════════ -->
-<!-- MODAL: POST-SAVE QUANTITY VISIBILITY MODAL                         -->
-<!-- ══════════════════════════════════════════════════════════════════ -->
-@if (showSaveSuccessModal && saveSuccessData) {
-<div class="modal-backdrop-erp" (click)="closeSuccessModalAndGoToListing()">
-  <div class="modal-panel modal-md" (click)="$event.stopPropagation()">
-    <div class="modal-header-erp bg-light border-bottom">
-      <div class="d-flex align-items-center gap-2">
-        <div class="success-icon-badge">
-          <i class="fa-solid fa-circle-check text-success fs-3"></i>
-        </div>
+  <div class="modal-backdrop-erp" (click)="closeRemoveModal()">
+    <div class="modal-panel modal-md" (click)="$event.stopPropagation()">
+      <div class="modal-header-erp">
         <div>
-          <h3 class="modal-title-erp mb-0">
-            {{ saveSuccessData.isFinal ? 'Sauda Completed & Finalized!' : 'Truck Entry Saved Successfully!' }}
+          <h3 class="modal-title-erp text-danger">
+            Remove Truck Entry — {{ selectedTruck.entryNo }}
           </h3>
-          <p class="modal-sub-erp mb-0 text-muted">
-            Entry No: <strong class="text-dark">{{ saveSuccessData.entryNo }}</strong> &bull; Truck: <strong
-              class="text-dark">{{ saveSuccessData.vehicleNo }}</strong> ({{ saveSuccessData.loadedQtyMt | number:
-            '1.2-3' }} MT)
+          <p class="modal-sub-erp">
+            @if (selectedTruck.saudaNo && selectedTruckSauda) {
+              Removing releases
+              {{ selectedTruck.loadedQtyMt * 10 | number: "1.2-3" }} QTL back to
+              Sauda {{ selectedTruck.saudaNo }}.
+            } @else {
+              Removing reverses
+              {{ selectedTruck.loadedQtyMt * 10 | number: "1.2-3" }} QTL from
+              this entry.
+            }
           </p>
         </div>
-      </div>
-      <button type="button" class="close-btn" (click)="closeSuccessModalAndGoToListing()">
-        <i class="fa-solid fa-xmark"></i>
-      </button>
-    </div>
-
-    <div class="modal-body-erp p-3">
-      <!-- Deal Header -->
-      <div
-        class="deal-summary-strip mb-3 p-2 rounded bg-light border d-flex justify-content-between align-items-center">
-        <div>
-          <span class="text-xs text-muted">Linked Deal:</span>
-          <div class="fw-bold text-dark">{{ saveSuccessData.saudaNo }} &bull; {{ saveSuccessData.partyName }}</div>
-        </div>
-        <div>
-          <span class="status-badge"
-            [ngClass]="saveSuccessData.remainingBalanceMt === 0 ? 'badge-green' : 'badge-amber'">
-            {{ saveSuccessData.saudaStatus }}
-          </span>
-        </div>
-      </div>
-
-      <!-- Live Visibility Cards -->
-      <div class="visibility-stat-grid mb-3">
-        <div class="vis-stat-card">
-          <div class="vis-stat-label">Total Sauda Qty</div>
-          <div class="vis-stat-val text-dark">{{ saveSuccessData.totalSaudaQtyMt | number: '1.2-3' }} <span
-              class="unit">MT</span></div>
-          <div class="vis-stat-sub">Original Deal</div>
-        </div>
-
-        <div class="vis-stat-card highlight-fulfilled">
-          <div class="vis-stat-label">Fulfilled So Far</div>
-          <div class="vis-stat-val text-primary">{{ saveSuccessData.dispatchedSoFarMt | number: '1.2-3' }} <span
-              class="unit">MT</span></div>
-          <div class="vis-stat-sub">Delivered Total</div>
-        </div>
-
-        <div class="vis-stat-card"
-          [ngClass]="saveSuccessData.remainingBalanceMt === 0 ? 'highlight-zero' : 'highlight-remain'">
-          <div class="vis-stat-label">Remaining Balance</div>
-          <div class="vis-stat-val"
-            [ngClass]="saveSuccessData.remainingBalanceMt === 0 ? 'text-success' : 'text-warning'">
-            {{ saveSuccessData.remainingBalanceMt | number: '1.2-3' }} <span class="unit">MT</span>
-          </div>
-          <div class="vis-stat-sub">
-            {{ saveSuccessData.remainingBalanceMt === 0 ? 'Fully Fulfilled' : 'Pending to deliver' }}
-          </div>
-        </div>
-      </div>
-
-      @if (saveSuccessData.remainingBalanceMt > 0 && !saveSuccessData.isFinal) {
-      <div class="alert-erp alert-info-erp mb-0 text-sm">
-        <i class="fa-solid fa-circle-info me-2"></i>
-        Remaining balance for this Sauda is <strong>{{ saveSuccessData.remainingBalanceMt | number: '1.2-3' }}
-          MT</strong>.
-      </div>
-      } @else {
-      <div class="alert-erp alert-success-erp mb-0 text-sm">
-        <i class="fa-solid fa-circle-check me-2"></i>
-        This Sauda is fully fulfilled and completed for <strong>{{ saveSuccessData.totalSaudaQtyMt | number: '1.2-3' }}
-          MT</strong>!
-      </div>
-      }
-    </div>
-
-    <div class="modal-footer-erp d-flex justify-content-between flex-wrap gap-2">
-      <div>
-        @if (saveSuccessData.remainingBalanceMt > 0 && !saveSuccessData.isFinal) {
-        <button type="button" class="btn-erp-primary" (click)="closeSuccessModalAndAddNext()">
-          <i class="fa-solid fa-plus me-1"></i> Add Next Truck for this Sauda
+        <button type="button" class="close-btn" (click)="closeRemoveModal()">
+          <i class="fa-solid fa-xmark"></i>
         </button>
+      </div>
+
+      <form
+        [formGroup]="removeForm"
+        (ngSubmit)="confirmRemoval()"
+        class="modal-body-erp"
+      >
+        @if (selectedTruck.status === "Delivered") {
+          <div class="alert-erp alert-danger-erp mb-3">
+            <strong>Business Rule Block:</strong> Truck
+            <strong>{{ selectedTruck.vehicleNo }}</strong> is already marked
+            <strong>Delivered</strong>. Delivered truck entries cannot be
+            removed.
+          </div>
+        } @else {
+          <div class="alert-erp alert-warning-erp mb-3">
+            Removing <strong>{{ selectedTruck.entryNo }}</strong> ({{
+              selectedTruck.vehicleNo
+            }}) will reverse
+            <strong
+              >{{
+                selectedTruck.loadedQtyMt * 10 | number: "1.2-3"
+              }}
+              QTL</strong
+            >.
+          </div>
         }
-      </div>
-      <div class="d-flex align-items-center gap-2">
-        <button type="button" class="btn-erp-outline" (click)="closeSuccessModalAndViewTruck()">
-          View Truck Details
-        </button>
-        <button type="button" class="btn-erp-ghost" (click)="closeSuccessModalAndGoToListing()">
-          Go to Truck Listing
-        </button>
-      </div>
+
+        @if (removeError) {
+          <div class="alert-erp alert-danger-erp mb-3">{{ removeError }}</div>
+        }
+
+        <div class="field-group">
+          <label>Mandatory Removal Reason <span class="req">*</span></label>
+          <textarea
+            rows="3"
+            formControlName="reason"
+            class="erp-input"
+            placeholder="State clear reason for truck removal (minimum 10 characters)..."
+          ></textarea>
+          @if (
+            removeForm.get("reason")?.touched &&
+            removeForm.get("reason")?.invalid
+          ) {
+            <span class="field-err">Please enter at least 10 characters.</span>
+          }
+        </div>
+
+        <label class="confirm-check mt-3">
+          <input type="checkbox" formControlName="confirmed" />
+          <span>I confirm this truck entry should be marked as Removed.</span>
+        </label>
+
+        <div class="modal-footer-erp">
+          <button
+            type="button"
+            class="btn-erp-ghost"
+            (click)="closeRemoveModal()"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="btn-erp-danger"
+            [disabled]="selectedTruck.status === 'Delivered'"
+          >
+            <i class="fa-solid fa-trash-can me-1"></i> Confirm Removal
+          </button>
+        </div>
+      </form>
     </div>
   </div>
-</div>
 }

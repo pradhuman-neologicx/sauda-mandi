@@ -162,6 +162,24 @@
     color: #047857;
     border: 1px solid #a7f3d0;
   }
+
+  &.type-brokerage {
+    background: #f5f3ff;
+    color: #6d28d9;
+    border: 1px solid #ddd6fe;
+  }
+
+  &.type-unsold {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+  }
+
+  &.type-direct {
+    background: #ecfeff;
+    color: #0e7490;
+    border: 1px solid #a5f3fc;
+  }
 }
 
 .stock-indicator-pill {
@@ -261,6 +279,46 @@
       border-color: #059669;
       box-shadow: 0 2px 4px rgba(5, 150, 105, 0.2);
     }
+
+    &.active-brokerage {
+      background: #6d28d9;
+      color: #ffffff;
+      border-color: #6d28d9;
+      box-shadow: 0 2px 4px rgba(109, 40, 217, 0.2);
+    }
+
+    &.active-unsold {
+      background: #d97706;
+      color: #ffffff;
+      border-color: #d97706;
+      box-shadow: 0 2px 4px rgba(217, 119, 6, 0.2);
+    }
+
+    &.active-direct {
+      background: #0891b2;
+      color: #ffffff;
+      border-color: #0891b2;
+      box-shadow: 0 2px 4px rgba(8, 145, 178, 0.2);
+    }
+  }
+}
+
+.remaining-pill {
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+
+  &.remaining-open {
+    background: #fffbeb;
+    color: #b45309;
+    border: 1px solid #fde68a;
+  }
+
+  &.remaining-zero {
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
   }
 }
 
@@ -550,7 +608,7 @@
 
 .commodity-row-box {
   display: grid;
-  grid-template-columns: minmax(180px, 2fr) minmax(160px, 1.5fr) minmax(120px, 1fr) minmax(130px, 1.2fr) auto;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.85fr) minmax(0, 0.95fr) minmax(0, 0.85fr) 38px;
   gap: 12px;
   align-items: end;
   padding: 12px 14px;
@@ -558,6 +616,18 @@
   border-radius: 8px;
   background: #f8fafc;
   margin-bottom: 10px;
+
+  .field-group {
+    min-width: 0;
+    max-width: 100%;
+
+    .erp-input {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      text-overflow: ellipsis;
+    }
+  }
 
   @media (max-width: 900px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));

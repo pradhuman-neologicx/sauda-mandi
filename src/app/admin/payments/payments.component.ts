@@ -2,6 +2,7 @@ import { Component, OnInit, inject, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
 import { combineLatest } from 'rxjs';
 import {
@@ -14,7 +15,7 @@ import { NotificationService } from '../../core/services/notificationnew.service
 @Component({
   selector: 'app-payments',
   standalone: true,
-  imports: [CommonModule, FormsModule, NgxPaginationModule],
+  imports: [CommonModule, FormsModule, NgxPaginationModule, NgSelectModule],
   templateUrl: './payments.component.html',
   styleUrl: './payments.component.scss',
 })
@@ -35,6 +36,9 @@ export class PaymentsComponent implements OnInit {
   // Journal Vouchers & Parties
   journalVouchers: JournalEntryRecord[] = [];
   allParties: string[] = [];
+  partyFilterOptions: Array<{ label: string; value: string }> = [
+    { label: 'All Parties', value: 'All' },
+  ];
 
   // Manual Entry Form matching client sheet: PAYMENT ENTRY
   entryForm = {
@@ -42,7 +46,7 @@ export class PaymentsComponent implements OnInit {
     voucherDetails: '',
     received: null as number | null,
     payment: null as number | null,
-    party: '',
+    party: null as string | null,
     narration: '',
   };
 
@@ -129,6 +133,10 @@ export class PaymentsComponent implements OnInit {
         }
 
         this.allParties = Array.from(partySet).filter(Boolean).sort();
+        this.partyFilterOptions = [
+          { label: 'All Parties', value: 'All' },
+          ...this.allParties.map((party) => ({ label: party, value: party })),
+        ];
         this.applyFilters();
       });
   }
@@ -137,7 +145,7 @@ export class PaymentsComponent implements OnInit {
     const selected = this.journalVouchers.find((j) => j.voucherNo === this.entryForm.voucherDetails);
     if (selected) {
       if (!this.entryForm.party) {
-        this.entryForm.party = selected.buyerName || selected.sellerName || '';
+        this.entryForm.party = selected.buyerName || selected.sellerName || null;
       }
       if (!this.entryForm.narration) {
         this.entryForm.narration = `Settlement against Journal Voucher ${selected.voucherNo} (Invoice #${selected.invoiceNo})`;
@@ -211,7 +219,7 @@ export class PaymentsComponent implements OnInit {
 
   savePaymentEntry(): void {
     if (!this.entryForm.voucherDetails.trim()) {
-      this.notificationService.show('Please select Voucher Details.', 'error', 3500);
+      this.notificationService.show('Please enter Voucher Details.', 'error', 3500);
       return;
     }
 
@@ -249,18 +257,14 @@ export class PaymentsComponent implements OnInit {
   }
 
   resetEntryForm(): void {
-    const defaultVoucher = this.journalVouchers.length > 0 ? this.journalVouchers[0].voucherNo : '';
     this.entryForm = {
       date: new Date().toISOString().slice(0, 10),
-      voucherDetails: defaultVoucher,
+      voucherDetails: '',
       received: null,
       payment: null,
-      party: '',
+      party: null,
       narration: '',
     };
-    if (defaultVoucher) {
-      this.onJournalVoucherChange();
-    }
   }
 
   // ==========================================

@@ -1,9 +1,12 @@
 <div class="erp-page-wrapper">
   <!-- Top Header with Actions -->
-  <div class="erp-header-row mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div
+    class="erp-header-row mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+  >
     <div>
       <h1 class="erp-title">
-        <i class="fa-solid fa-money-bill-transfer text-primary me-2"></i>Payment Entries
+        <i class="fa-solid fa-money-bill-transfer text-primary me-2"></i>Payment
+        Entries
       </h1>
       <p class="erp-subtitle">
         Voucher Entries with Real-Time Automatic Running Balance
@@ -12,15 +15,21 @@
 
     <!-- Top Action Buttons (Including client requested: UPLOAD EXCEL & Report Generation) -->
     <div class="d-flex align-items-center gap-2 flex-wrap">
-      <button type="button" class="btn-erp-success" (click)="openExcelUploadModal()">
+      <button
+        type="button"
+        class="btn-erp-success"
+        (click)="openExcelUploadModal()"
+      >
         <i class="fa-solid fa-file-excel me-1"></i> UPLOAD EXCEL
       </button>
 
-      <button type="button" class="btn-erp-outline" (click)="exportReportToCsv()">
+      <button
+        type="button"
+        class="btn-erp-outline"
+        (click)="exportReportToCsv()"
+      >
         <i class="fa-solid fa-file-arrow-down me-1"></i> Export Report (CSV)
       </button>
-
-
 
       <button type="button" class="btn-erp-primary" (click)="openCreateModal()">
         <i class="fa-solid fa-plus me-1"></i>New Payment Entry
@@ -33,34 +42,38 @@
     <!-- Total Received -->
     <div class="sauda-kpi-card">
       <div class="sauda-kpi-label">
-        <i class="fa-solid fa-circle-arrow-down text-success me-1"></i> Total Received (Inflow)
+        <i class="fa-solid fa-circle-arrow-down text-success me-1"></i> Total
+        Received (Inflow)
       </div>
       <div class="sauda-kpi-val text-success">
-        ₹{{ totalReceivedSum | number: '1.2-2' }}
+        ₹{{ totalReceivedSum | number: "1.2-2" }}
       </div>
     </div>
 
     <!-- Total Payment -->
     <div class="sauda-kpi-card">
       <div class="sauda-kpi-label">
-        <i class="fa-solid fa-circle-arrow-up text-danger me-1"></i> Total Payment (Outflow)
+        <i class="fa-solid fa-circle-arrow-up text-danger me-1"></i> Total
+        Payment (Outflow)
       </div>
       <div class="sauda-kpi-val text-danger">
-        ₹{{ totalPaymentSum | number: '1.2-2' }}
+        ₹{{ totalPaymentSum | number: "1.2-2" }}
       </div>
-
     </div>
 
     <!-- Automatic Balance -->
     <div class="sauda-kpi-card">
       <div class="sauda-kpi-label">
-        <i class="fa-solid fa-scale-balanced text-primary me-1"></i> Automatic Closing Balance
+        <i class="fa-solid fa-scale-balanced text-primary me-1"></i> Automatic
+        Closing Balance
       </div>
-      <div class="sauda-kpi-val" [class.text-primary]="currentClosingBalance >= 0"
-        [class.text-danger]="currentClosingBalance < 0">
-        ₹{{ currentClosingBalance | number: '1.2-2' }}
+      <div
+        class="sauda-kpi-val"
+        [class.text-primary]="currentClosingBalance >= 0"
+        [class.text-danger]="currentClosingBalance < 0"
+      >
+        ₹{{ currentClosingBalance | number: "1.2-2" }}
       </div>
-
     </div>
   </div>
 
@@ -74,43 +87,66 @@
         <label class="erp-field-label mb-1">Search Vouchers</label>
         <div class="input-group-search">
           <i class="fa-solid fa-magnifying-glass search-icon"></i>
-          <input type="text" class="erp-input search-input" [(ngModel)]="searchTerm" (keyup.enter)="onSearch()"
-            placeholder="Search by Voucher, Party, Narration...">
+          <input
+            type="text"
+            class="erp-input search-input"
+            [(ngModel)]="searchTerm"
+            (keyup.enter)="onSearch()"
+            placeholder="Search by Voucher, Party, Narration..."
+          />
         </div>
       </div>
 
       <!-- Party Filter (User Request 1: Filter by A/C ki jgh p Party ayga) -->
       <div class="col-md-3">
         <label class="erp-field-label mb-1">Party</label>
-        <select class="erp-input" [(ngModel)]="selectedPartyFilter">
-          <option value="All">All Parties</option>
-          @for (party of allParties; track party) {
-          <option [value]="party">{{ party }}</option>
-          }
-        </select>
+        <ng-select
+          class="erp-ng-select-single"
+          [(ngModel)]="selectedPartyFilter"
+          (ngModelChange)="selectedPartyFilter = $event || 'All'"
+          [items]="partyFilterOptions"
+          bindLabel="label"
+          bindValue="value"
+          [multiple]="false"
+          [searchable]="true"
+          [clearable]="selectedPartyFilter !== 'All'"
+          placeholder="All Parties"
+          notFoundText="No party found"
+          appendTo="body"
+        >
+        </ng-select>
       </div>
 
       <!-- From Date -->
       <div class="col-md-2">
         <label class="erp-field-label mb-1">From Date</label>
-        <input type="date" class="erp-input" [(ngModel)]="startDateFilter">
+        <input type="date" class="erp-input" [(ngModel)]="startDateFilter" />
       </div>
 
       <!-- To Date -->
       <div class="col-md-2">
         <label class="erp-field-label mb-1">To Date</label>
-        <input type="date" class="erp-input" [(ngModel)]="endDateFilter">
+        <input type="date" class="erp-input" [(ngModel)]="endDateFilter" />
       </div>
 
       <!-- Search on Button click & Reset (User Request 3) -->
       <div class="col-md-2 d-flex gap-2">
-        <button type="button" class="btn-erp-primary flex-grow-1" (click)="onSearch()">
+        <button
+          type="button"
+          class="btn-erp-primary flex-grow-1"
+          (click)="onSearch()"
+        >
           <i class="fa-solid fa-magnifying-glass me-1"></i> Search
         </button>
         @if (showReset) {
-        <button type="button" class="btn-erp-outline px-3" (click)="resetFilters()" title="Reset Filters">
-          <i class="fa-solid fa-rotate-left me-1"></i> Reset
-        </button>
+          <button
+            type="button"
+            class="btn-erp-outline px-3"
+            (click)="resetFilters()"
+            title="Reset Filters"
+          >
+            <i class="fa-solid fa-rotate-left me-1"></i> Reset
+          </button>
         }
       </div>
     </div>
@@ -124,57 +160,94 @@
       <table class="erp-table">
         <thead>
           <tr>
-            <th style="width: 110px;">DATE</th>
+            <th style="width: 110px">DATE</th>
             <th>VOUCHER DETAILS</th>
             <th>PARTY</th>
-            <th class="text-end text-success" style="width: 140px;">RECEIVED (₹)</th>
-            <th class="text-end text-danger" style="width: 140px;">PAYMENT (₹)</th>
-            <th class="text-end text-primary" style="width: 160px;">AUTOMATIC BALANCE (₹)</th>
+            <th class="text-end text-success" style="width: 140px">
+              RECEIVED (₹)
+            </th>
+            <th class="text-end text-danger" style="width: 140px">
+              PAYMENT (₹)
+            </th>
+            <th class="text-end text-primary" style="width: 160px">
+              AUTOMATIC BALANCE (₹)
+            </th>
             <th>NARRATION</th>
           </tr>
         </thead>
         <tbody>
-          @for (e of filteredEntries | paginate: { itemsPerPage: pageSize, currentPage: page }; track e.id) {
-          <tr>
-            <td class="text-muted small">{{ e.entryDate }}</td>
-            <td class="fw-bold font-monospace text-dark">{{ e.voucherDetails }}</td>
-            <td>
-              <span class="fw-semibold text-dark">
-                <i class="fa-solid fa-user-group me-1 text-primary"></i>{{ e.partyName || e.accountName }}
-              </span>
-            </td>
-            <td class="text-end fw-bold text-success">
-              {{ e.receivedAmount > 0 ? (e.receivedAmount | number: '1.2-2') : '—' }}
-            </td>
-            <td class="text-end fw-bold text-danger">
-              {{ e.paymentAmount > 0 ? (e.paymentAmount | number: '1.2-2') : '—' }}
-            </td>
-            <td class="text-end fw-bold fs-6" [class.text-primary]="e.balanceAfter >= 0"
-              [class.text-danger]="e.balanceAfter < 0">
-              ₹{{ e.balanceAfter | number: '1.2-2' }}
-            </td>
-            <td class="small text-muted text-truncate" style="max-width: 260px;" [title]="e.narration">
-              {{ e.narration }}
-            </td>
-          </tr>
+          @for (
+            e of filteredEntries
+              | paginate: { itemsPerPage: pageSize, currentPage: page };
+            track e.id
+          ) {
+            <tr>
+              <td class="text-muted small">{{ e.entryDate }}</td>
+              <td class="fw-bold font-monospace text-dark">
+                {{ e.voucherDetails }}
+              </td>
+              <td>
+                <span class="fw-semibold text-dark">
+                  <i class="fa-solid fa-user-group me-1 text-primary"></i
+                  >{{ e.partyName || e.accountName }}
+                </span>
+              </td>
+              <td class="text-end fw-bold text-success">
+                {{
+                  e.receivedAmount > 0
+                    ? (e.receivedAmount | number: "1.2-2")
+                    : "—"
+                }}
+              </td>
+              <td class="text-end fw-bold text-danger">
+                {{
+                  e.paymentAmount > 0
+                    ? (e.paymentAmount | number: "1.2-2")
+                    : "—"
+                }}
+              </td>
+              <td
+                class="text-end fw-bold fs-6"
+                [class.text-primary]="e.balanceAfter >= 0"
+                [class.text-danger]="e.balanceAfter < 0"
+              >
+                ₹{{ e.balanceAfter | number: "1.2-2" }}
+              </td>
+              <td
+                class="small text-muted text-truncate"
+                style="max-width: 260px"
+                [title]="e.narration"
+              >
+                {{ e.narration }}
+              </td>
+            </tr>
           } @empty {
-          <tr>
-            <td colspan="7" class="erp-table-empty">
-              <i class="fa-solid fa-receipt"></i>
-              <p>No payment entries found matching your filters.</p>
-            </td>
-          </tr>
+            <tr>
+              <td colspan="7" class="erp-table-empty">
+                <i class="fa-solid fa-receipt"></i>
+                <p>No payment entries found matching your filters.</p>
+              </td>
+            </tr>
           }
         </tbody>
       </table>
     </div>
 
     <!-- Table Pagination & Client Sheet note: Report generation outside -->
-    <div class="table-footer p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <div
+      class="table-footer p-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+    >
       <div class="d-flex align-items-center gap-3">
-        <span class="text-muted small">Showing {{ filteredEntries.length }} entries</span>
-        <button type="button" class="btn-erp-outline btn-sm py-1 px-3" (click)="exportReportToCsv()">
-          <i class="fa-solid fa-file-csv me-1 text-primary"></i> Generate Report Outside
+        <span class="text-muted small"
+          >Showing {{ filteredEntries.length }} entries</span
+        >
+        <button
+          type="button"
+          class="btn-erp-outline btn-sm py-1 px-3"
+          (click)="exportReportToCsv()"
+        >
+          <i class="fa-solid fa-file-csv me-1 text-primary"></i> Generate Report
+          Outside
         </button>
       </div>
 
@@ -186,212 +259,301 @@
   <!-- MODAL: UPLOAD EXCEL (Client Image: UPLOAD EXCEL)                     -->
   <!-- ==================================================================== -->
   @if (showExcelUploadModal) {
-  <div class="modal-backdrop-erp" (click)="closeExcelUploadModal()">
-    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
-      <div class="modal-header-erp">
-        <div class="d-flex align-items-center gap-3">
-          <div class="modal-icon-wrap bg-green-subtle">
-            <i class="fa-solid fa-file-excel text-success fs-5"></i>
+    <div class="modal-backdrop-erp" (click)="closeExcelUploadModal()">
+      <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+        <div class="modal-header-erp">
+          <div class="d-flex align-items-center gap-3">
+            <div class="modal-icon-wrap bg-green-subtle">
+              <i class="fa-solid fa-file-excel text-success fs-5"></i>
+            </div>
+            <div>
+              <h3 class="modal-title-erp">
+                UPLOAD EXCEL &bull; Batch Payment Entry
+              </h3>
+              <p class="modal-sub-erp">
+                Import multiple payment and receipt vouchers from spreadsheet
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 class="modal-title-erp">UPLOAD EXCEL &bull; Batch Payment Entry</h3>
-            <p class="modal-sub-erp">Import multiple payment and receipt vouchers from spreadsheet</p>
-          </div>
-        </div>
-        <button type="button" class="close-btn" (click)="closeExcelUploadModal()">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-
-      <div class="modal-body-erp">
-        <!-- Template Download Banner -->
-        <div
-          class="template-download-box p-3 mb-4 rounded d-flex justify-content-between align-items-center flex-wrap gap-2">
-          <div>
-            <h6 class="mb-1 fw-bold text-dark">Need the format template?</h6>
-            <small class="text-muted">Columns: DATE, VOUCHER DETAILS, RECEIVED, PAYMENT, A/C, NARRATION</small>
-          </div>
-          <button type="button" class="btn-erp-outline btn-sm px-3 text-success fw-bold"
-            (click)="downloadSampleExcel()">
-            <i class="fa-solid fa-download me-1"></i> Download Sample Excel / CSV
+          <button
+            type="button"
+            class="close-btn"
+            (click)="closeExcelUploadModal()"
+          >
+            <i class="fa-solid fa-xmark"></i>
           </button>
         </div>
 
-        <!-- File Upload Dropzone -->
-        <div class="upload-dropzone p-4 rounded text-center mb-4">
-          <i class="fa-solid fa-cloud-arrow-up fs-2 text-primary mb-2"></i>
-          <h6 class="fw-bold mb-1">Select Excel or CSV File to Upload</h6>
-          <p class="text-muted small mb-3">Supports .csv, .txt, .xls, .xlsx</p>
-          <input type="file" accept=".csv, .txt, .xls, .xlsx" (change)="onFileSelected($event)" class="erp-input"
-            style="max-width: 400px; margin: 0 auto;">
+        <div class="modal-body-erp">
+          <!-- Template Download Banner -->
+          <div
+            class="template-download-box p-3 mb-4 rounded d-flex justify-content-between align-items-center flex-wrap gap-2"
+          >
+            <div>
+              <h6 class="mb-1 fw-bold text-dark">Need the format template?</h6>
+              <small class="text-muted"
+                >Columns: DATE, VOUCHER DETAILS, RECEIVED, PAYMENT, A/C,
+                NARRATION</small
+              >
+            </div>
+            <button
+              type="button"
+              class="btn-erp-outline btn-sm px-3 text-success fw-bold"
+              (click)="downloadSampleExcel()"
+            >
+              <i class="fa-solid fa-download me-1"></i> Download Sample Excel /
+              CSV
+            </button>
+          </div>
+
+          <!-- File Upload Dropzone -->
+          <div class="upload-dropzone p-4 rounded text-center mb-4">
+            <i class="fa-solid fa-cloud-arrow-up fs-2 text-primary mb-2"></i>
+            <h6 class="fw-bold mb-1">Select Excel or CSV File to Upload</h6>
+            <p class="text-muted small mb-3">
+              Supports .csv, .txt, .xls, .xlsx
+            </p>
+            <input
+              type="file"
+              accept=".csv, .txt, .xls, .xlsx"
+              (change)="onFileSelected($event)"
+              class="erp-input"
+              style="max-width: 400px; margin: 0 auto"
+            />
+          </div>
+
+          <!-- Parsed Rows Preview -->
+          @if (excelParsedRows.length > 0) {
+            <div class="border rounded p-3 mb-3">
+              <div
+                class="d-flex justify-content-between align-items-center mb-2"
+              >
+                <h6 class="fw-bold text-success mb-0">
+                  <i class="fa-solid fa-check-circle me-1"></i> Ready to Import:
+                  {{ excelParsedRows.length }} Entries
+                </h6>
+              </div>
+              <div
+                class="table-responsive"
+                style="max-height: 220px; overflow-y: auto"
+              >
+                <table class="erp-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Voucher Details</th>
+                      <th class="text-end text-success">Received</th>
+                      <th class="text-end text-danger">Payment</th>
+                      <th>A/C</th>
+                      <th>Narration</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (r of excelParsedRows; track $index) {
+                      <tr>
+                        <td>{{ r.date }}</td>
+                        <td class="font-monospace fw-semibold">
+                          {{ r.voucherDetails }}
+                        </td>
+                        <td class="text-end text-success">
+                          {{ r.received | number: "1.2-2" }}
+                        </td>
+                        <td class="text-end text-danger">
+                          {{ r.payment | number: "1.2-2" }}
+                        </td>
+                        <td>{{ r.account }}</td>
+                        <td class="small">{{ r.narration }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
         </div>
 
-        <!-- Parsed Rows Preview -->
-        @if (excelParsedRows.length > 0) {
-        <div class="border rounded p-3 mb-3">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h6 class="fw-bold text-success mb-0">
-              <i class="fa-solid fa-check-circle me-1"></i> Ready to Import: {{ excelParsedRows.length }} Entries
-            </h6>
-          </div>
-          <div class="table-responsive" style="max-height: 220px; overflow-y: auto;">
-            <table class="erp-table">
-              <thead>
-                <tr>
-                  <th>Date</th>
-                  <th>Voucher Details</th>
-                  <th class="text-end text-success">Received</th>
-                  <th class="text-end text-danger">Payment</th>
-                  <th>A/C</th>
-                  <th>Narration</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (r of excelParsedRows; track $index) {
-                <tr>
-                  <td>{{ r.date }}</td>
-                  <td class="font-monospace fw-semibold">{{ r.voucherDetails }}</td>
-                  <td class="text-end text-success">{{ r.received | number: '1.2-2' }}</td>
-                  <td class="text-end text-danger">{{ r.payment | number: '1.2-2' }}</td>
-                  <td>{{ r.account }}</td>
-                  <td class="small">{{ r.narration }}</td>
-                </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+        <div class="modal-footer-erp">
+          <button
+            type="button"
+            class="btn-erp-ghost"
+            (click)="closeExcelUploadModal()"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn-erp-success px-4"
+            [disabled]="excelParsedRows.length === 0"
+            (click)="confirmExcelImport()"
+          >
+            <i class="fa-solid fa-file-import me-1"></i> Import
+            {{ excelParsedRows.length }} Entries
+          </button>
         </div>
-        }
-      </div>
-
-      <div class="modal-footer-erp">
-        <button type="button" class="btn-erp-ghost" (click)="closeExcelUploadModal()">Cancel</button>
-        <button type="button" class="btn-erp-success px-4" [disabled]="excelParsedRows.length === 0"
-          (click)="confirmExcelImport()">
-          <i class="fa-solid fa-file-import me-1"></i> Import {{ excelParsedRows.length }} Entries
-        </button>
       </div>
     </div>
-  </div>
   }
 
   <!-- ==================================================================== -->
   <!-- MODAL: CREATE PAYMENT ENTRY (User Request 4, 5, 6)                  -->
   <!-- ==================================================================== -->
   @if (showCreateModal) {
-  <div class="modal-backdrop-erp" (click)="closeCreateModal()">
-    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
-      <div class="modal-header-erp">
-        <div class="d-flex align-items-center gap-3">
-          <div class="modal-icon-wrap bg-primary-subtle">
-            <i class="fa-solid fa-receipt text-primary fs-5"></i>
+    <div class="modal-backdrop-erp" (click)="closeCreateModal()">
+      <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+        <div class="modal-header-erp">
+          <div class="d-flex align-items-center gap-3">
+            <div class="modal-icon-wrap bg-primary-subtle">
+              <i class="fa-solid fa-receipt text-primary fs-5"></i>
+            </div>
+            <div>
+              <h3 class="modal-title-erp">Create Payment Entry</h3>
+              <p class="modal-sub-erp">
+                Enter Voucher Details &amp; select Party to record payment
+              </p>
+            </div>
           </div>
-          <div>
-            <h3 class="modal-title-erp">Create Payment Entry</h3>
-            <p class="modal-sub-erp">Select Junral Adjustment Voucher &amp; Party to record payment</p>
-          </div>
-        </div>
-        <button type="button" class="close-btn" (click)="closeCreateModal()">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-
-      <div class="modal-body-erp p-4">
-        <div class="row g-3 mb-3">
-          <!-- DATE -->
-          <div class="col-md-3">
-            <label class="erp-field-label">DATE <span class="text-danger">*</span></label>
-            <input type="date" class="erp-input" [(ngModel)]="entryForm.date">
-          </div>
-
-          <!-- VOUCHER DETAILS: Dropdown of Journal Adjustment Vouchers (User Request 4) -->
-          <div class="col-md-5">
-            <label class="erp-field-label">
-              VOUCHER DETAILS <span class="text-danger">*</span>
-            </label>
-            <select class="erp-input fw-semibold font-monospace" [(ngModel)]="entryForm.voucherDetails"
-              (ngModelChange)="onJournalVoucherChange()">
-              <option value="">-- Select Junral Voucher --</option>
-              @for (jrn of journalVouchers; track jrn.id) {
-              <option [value]="jrn.voucherNo">
-                {{ jrn.voucherNo }} &bull; Inv #{{ jrn.invoiceNo }} ({{ jrn.buyerName || jrn.sellerName }})
-              </option>
-              }
-            </select>
-            <span class="field-hint">Select from Junral Adjustment Vouchers</span>
-          </div>
-
-          <!-- PARTY (User Request 5: A/C ki jagah Party select) -->
-          <div class="col-md-4">
-            <label class="erp-field-label">
-              PARTY <span class="text-danger">*</span>
-            </label>
-            <select class="erp-input fw-semibold" [(ngModel)]="entryForm.party">
-              <option value="">-- Select Party --</option>
-              @for (party of allParties; track party) {
-              <option [value]="party">{{ party }}</option>
-              }
-            </select>
-            <span class="field-hint">Party name / ledger</span>
-          </div>
+          <button type="button" class="close-btn" (click)="closeCreateModal()">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
         </div>
 
-        <div class="row g-3 mb-3">
-          <!-- RECEIVED -->
-          <div class="col-md-6">
-            <label class="erp-field-label text-success">
-              <i class="fa-solid fa-circle-arrow-down me-1"></i> RECEIVED (₹)
-            </label>
-            <input type="number" min="0" class="erp-input text-success fw-bold" [(ngModel)]="entryForm.received"
-              placeholder="0.00">
-            <span class="field-hint">Credit / Amount received</span>
+        <div class="modal-body-erp p-4">
+          <div class="row g-3 mb-3">
+            <!-- DATE -->
+            <div class="col-md-3">
+              <label class="erp-field-label"
+                >DATE <span class="text-danger">*</span></label
+              >
+              <input
+                type="date"
+                class="erp-input"
+                [(ngModel)]="entryForm.date"
+              />
+            </div>
+
+            <!-- VOUCHER DETAILS -->
+            <div class="col-md-5">
+              <label class="erp-field-label">
+                VOUCHER DETAILS <span class="text-danger">*</span>
+              </label>
+              <input
+                type="text"
+                class="erp-input fw-semibold"
+                [(ngModel)]="entryForm.voucherDetails"
+                placeholder="e.g. VCH-2026-001, NEFT, Cheque No..."
+              />
+            </div>
+
+            <!-- PARTY (User Request 5: A/C ki jagah Party select) -->
+            <div class="col-md-4">
+              <label class="erp-field-label">
+                PARTY <span class="text-danger">*</span>
+              </label>
+              <ng-select
+                class="erp-ng-select-single fw-semibold"
+                [(ngModel)]="entryForm.party"
+                [items]="allParties"
+                [multiple]="false"
+                [searchable]="true"
+                [clearable]="true"
+                placeholder="-- Select Party --"
+                notFoundText="No party found"
+                appendTo="body"
+              >
+              </ng-select>
+            </div>
           </div>
 
-          <!-- PAYMENT -->
-          <div class="col-md-6">
-            <label class="erp-field-label text-danger">
-              <i class="fa-solid fa-circle-arrow-up me-1"></i> PAYMENT (₹)
-            </label>
-            <input type="number" min="0" class="erp-input text-danger fw-bold" [(ngModel)]="entryForm.payment"
-              placeholder="0.00">
-            <span class="field-hint">Debit / Amount paid</span>
-          </div>
-        </div>
+          <div class="row g-3 mb-3">
+            <!-- RECEIVED -->
+            <div class="col-md-6">
+              <label class="erp-field-label text-success">
+                <i class="fa-solid fa-circle-arrow-down me-1"></i> RECEIVED (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                class="erp-input text-success fw-bold"
+                [(ngModel)]="entryForm.received"
+                placeholder="0.00"
+              />
+              <span class="field-hint">Credit / Amount received</span>
+            </div>
 
-        <!-- NARRATION & AUTOMATIC BALANCE -->
-        <div class="row g-3 mb-2">
-          <div class="col-md-7">
-            <label class="erp-field-label">NARRATION</label>
-            <input type="text" class="erp-input" [(ngModel)]="entryForm.narration"
-              placeholder="Enter payment description, party remarks, or deal settlement reference...">
+            <!-- PAYMENT -->
+            <div class="col-md-6">
+              <label class="erp-field-label text-danger">
+                <i class="fa-solid fa-circle-arrow-up me-1"></i> PAYMENT (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                class="erp-input text-danger fw-bold"
+                [(ngModel)]="entryForm.payment"
+                placeholder="0.00"
+              />
+              <span class="field-hint">Debit / Amount paid</span>
+            </div>
           </div>
 
-          <div class="col-md-5">
-            <label class="erp-field-label text-primary">
-              <i class="fa-solid fa-calculator me-1"></i> AUTOMATIC BALANCE (AFTER ENTRY)
-            </label>
-            <div class="p-2 border rounded bg-light d-flex justify-content-between align-items-center"
-              style="height: 42px;">
-              <span class="text-muted small">Projected:</span>
-              <span class="fs-5 fw-bold" [class.text-primary]="projectedNewBalance >= 0"
-                [class.text-danger]="projectedNewBalance < 0">
-                ₹{{ projectedNewBalance | number: '1.2-2' }}
-              </span>
+          <!-- NARRATION & AUTOMATIC BALANCE -->
+          <div class="row g-3 mb-2">
+            <div class="col-md-7">
+              <label class="erp-field-label">NARRATION</label>
+              <input
+                type="text"
+                class="erp-input"
+                [(ngModel)]="entryForm.narration"
+                placeholder="Enter payment description, party remarks, or deal settlement reference..."
+              />
+            </div>
+
+            <div class="col-md-5">
+              <label class="erp-field-label text-primary">
+                <i class="fa-solid fa-calculator me-1"></i> AUTOMATIC BALANCE
+                (AFTER ENTRY)
+              </label>
+              <div
+                class="p-2 border rounded bg-light d-flex justify-content-between align-items-center"
+                style="height: 42px"
+              >
+                <span class="text-muted small">Projected:</span>
+                <span
+                  class="fs-5 fw-bold"
+                  [class.text-primary]="projectedNewBalance >= 0"
+                  [class.text-danger]="projectedNewBalance < 0"
+                >
+                  ₹{{ projectedNewBalance | number: "1.2-2" }}
+                </span>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <div class="modal-footer-erp">
-        <button type="button" class="btn-erp-ghost" (click)="closeCreateModal()">Cancel</button>
-        <button type="button" class="btn-erp-outline px-3" (click)="resetEntryForm()">
-          <i class="fa-solid fa-rotate-left me-1"></i> Clear
-        </button>
-        <button type="button" class="btn-erp-success px-4" (click)="savePaymentEntry()">
-          <i class="fa-solid fa-floppy-disk me-1"></i> Save Payment Entry
-        </button>
+        <div class="modal-footer-erp">
+          <button
+            type="button"
+            class="btn-erp-ghost"
+            (click)="closeCreateModal()"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="btn-erp-outline px-3"
+            (click)="resetEntryForm()"
+          >
+            <i class="fa-solid fa-rotate-left me-1"></i> Clear
+          </button>
+          <button
+            type="button"
+            class="btn-erp-success px-4"
+            (click)="savePaymentEntry()"
+          >
+            <i class="fa-solid fa-floppy-disk me-1"></i> Save Payment Entry
+          </button>
+        </div>
       </div>
     </div>
-  </div>
   }
 </div>

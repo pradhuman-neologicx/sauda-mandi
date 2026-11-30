@@ -2,6 +2,7 @@ import { CommonModule, DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, inject, OnInit } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
+import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
 import { combineLatest } from 'rxjs';
 import {
@@ -61,7 +62,13 @@ export interface CommodityGroupedRecord {
 @Component({
   selector: 'app-inventory',
   standalone: true,
-  imports: [CommonModule, FormsModule, DecimalPipe, NgxPaginationModule],
+  imports: [
+    CommonModule,
+    FormsModule,
+    DecimalPipe,
+    NgxPaginationModule,
+    NgSelectModule,
+  ],
   templateUrl: './inventory.component.html',
   styleUrl: './inventory.component.scss',
 })
@@ -75,8 +82,9 @@ export class InventoryComponent implements OnInit {
   activeTab: 'current-stock' | 'adjustments' | 'history' = 'current-stock';
 
   // Role Switcher & Access Scope (UC-INV-01, UC-INV-06, Cross-Use-Case Rules)
-  currentActorRole: 'Operations Executive (Maker)' | 'Business Owner / Admin (Checker)' =
-    'Business Owner / Admin (Checker)';
+  currentActorRole:
+    | 'Operations Executive (Maker)'
+    | 'Business Owner / Admin (Checker)' = 'Business Owner / Admin (Checker)';
   currentActorName = 'Rajesh Sharma';
   readonly assignedPrimaryFirm = 'Desert Fresh Traders';
 
@@ -105,17 +113,71 @@ export class InventoryComponent implements OnInit {
   godowns: GodownRecord[] = [];
   parties: string[] = [];
   commodities: CommodityRecord[] = [];
+  commodityFilterOptions: Array<{ label: string; value: string }> = [
+    { label: 'All Commodities', value: 'All' },
+  ];
+  partyFilterOptions: Array<{ label: string; value: string }> = [
+    { label: 'All Parties', value: 'All' },
+  ];
   firms: FirmRecord[] = [];
   products: InvProductRecord[] = [];
   categories: InvCategoryRecord[] = [];
   subCategories: InvSubCategoryRecord[] = [];
   packagingUomRecords: PackagingUomRecord[] = [
-    { id: 'PUOM-001', name: 'Bag', bagQuantity: 50, unit: 'Kg', isActive: true, createdAt: '', updatedAt: '' },
-    { id: 'PUOM-002', name: 'Crate', bagQuantity: 20, unit: 'Kg', isActive: true, createdAt: '', updatedAt: '' },
-    { id: 'PUOM-003', name: 'Box', bagQuantity: 25, unit: 'Kg', isActive: true, createdAt: '', updatedAt: '' },
-    { id: 'PUOM-004', name: 'Carton', bagQuantity: 30, unit: 'Kg', isActive: true, createdAt: '', updatedAt: '' },
-    { id: 'PUOM-005', name: 'Sack', bagQuantity: 100, unit: 'Kg', isActive: true, createdAt: '', updatedAt: '' },
-    { id: 'PUOM-006', name: 'Loose', bagQuantity: 1, unit: 'Kg', isActive: true, createdAt: '', updatedAt: '' },
+    {
+      id: 'PUOM-001',
+      name: 'Bag',
+      bagQuantity: 50,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'PUOM-002',
+      name: 'Crate',
+      bagQuantity: 20,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'PUOM-003',
+      name: 'Box',
+      bagQuantity: 25,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'PUOM-004',
+      name: 'Carton',
+      bagQuantity: 30,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'PUOM-005',
+      name: 'Sack',
+      bagQuantity: 100,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '',
+      updatedAt: '',
+    },
+    {
+      id: 'PUOM-006',
+      name: 'Loose',
+      bagQuantity: 1,
+      unit: 'Kg',
+      isActive: true,
+      createdAt: '',
+      updatedAt: '',
+    },
   ];
 
   readonly packagingUoms: PackagingUom[] = [
@@ -201,7 +263,11 @@ export class InventoryComponent implements OnInit {
   movPartyFilter = 'All';
   movWarehouseFilter = 'All';
   movCommodityFilter = 'All';
-  movTypeFilter: 'All' | 'Purchase Receipt' | 'Sales Dispatch' | 'Stock Adjustment' = 'All';
+  movTypeFilter:
+    | 'All'
+    | 'Purchase Receipt'
+    | 'Sales Dispatch'
+    | 'Stock Adjustment' = 'All';
   movDirectionFilter: 'All' | 'Stock In' | 'Stock Out' = 'All';
   movFromDate = '';
   movToDate = '';
@@ -264,6 +330,10 @@ export class InventoryComponent implements OnInit {
             'Kota Grain Mandi Agency',
           ];
         }
+        this.partyFilterOptions = [
+          { label: 'All Parties', value: 'All' },
+          ...this.parties.map((p) => ({ label: p, value: p })),
+        ];
       });
 
     // Commodities stream
@@ -271,6 +341,10 @@ export class InventoryComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((list) => {
         this.commodities = list.filter((c) => c.isActive);
+        this.commodityFilterOptions = [
+          { label: 'All Commodities', value: 'All' },
+          ...this.commodities.map((c) => ({ label: c.name, value: c.name })),
+        ];
       });
 
     // Firms stream
@@ -308,9 +382,12 @@ export class InventoryComponent implements OnInit {
   }
 
   // ── Actor Role Toggle ──
-  switchActorRole(role: 'Operations Executive (Maker)' | 'Business Owner / Admin (Checker)'): void {
+  switchActorRole(
+    role: 'Operations Executive (Maker)' | 'Business Owner / Admin (Checker)',
+  ): void {
     this.currentActorRole = role;
-    this.isChecker = this.currentActorRole === 'Business Owner / Admin (Checker)';
+    this.isChecker =
+      this.currentActorRole === 'Business Owner / Admin (Checker)';
     this.isMaker = this.currentActorRole === 'Operations Executive (Maker)';
     if (this.isMaker) {
       this.currentActorName = 'Amit Patel';
@@ -369,12 +446,19 @@ export class InventoryComponent implements OnInit {
         group.parties.push(party);
       }
 
-      if (item.warehouseName && !group.warehouses.includes(item.warehouseName)) {
+      if (
+        item.warehouseName &&
+        !group.warehouses.includes(item.warehouseName)
+      ) {
         group.warehouses.push(item.warehouseName);
       }
 
       let loc = item.warehouseName;
-      const subLocs = [item.godownName, item.chamberName, item.stackNumber].filter(Boolean);
+      const subLocs = [
+        item.godownName,
+        item.chamberName,
+        item.stackNumber,
+      ].filter(Boolean);
       if (subLocs.length > 0) {
         loc += ` (${subLocs.join(', ')})`;
       }
@@ -388,7 +472,11 @@ export class InventoryComponent implements OnInit {
       }
 
       group.totalAvailableUnits += item.availableUnits || 0;
-      group.totalAvailableWeightMt = Number((group.totalAvailableWeightMt + (item.availableWeightMt || 0)).toFixed(3));
+      group.totalAvailableWeightMt = Number(
+        (group.totalAvailableWeightMt + (item.availableWeightMt || 0)).toFixed(
+          3,
+        ),
+      );
 
       group.lots.push({
         warehouseId: item.warehouseId,
@@ -408,22 +496,26 @@ export class InventoryComponent implements OnInit {
     }
 
     map.forEach((g) => {
-      g.stockStatus = g.totalAvailableWeightMt > 0 ? 'Available Stock' : 'Zero Stock';
+      g.stockStatus =
+        g.totalAvailableWeightMt > 0 ? 'Available Stock' : 'Zero Stock';
     });
 
     this.filteredCommodities = Array.from(map.values()).sort((a, b) =>
-      a.commodity.localeCompare(b.commodity)
+      a.commodity.localeCompare(b.commodity),
     );
   }
 
   updateStockKpis(): void {
     this.groupInventoryByCommodity();
 
-    this.stockPageSize = this.stockTableSize === 'all'
-      ? Math.max(this.filteredCommodities.length, 1)
-      : this.stockTableSize;
+    this.stockPageSize =
+      this.stockTableSize === 'all'
+        ? Math.max(this.filteredCommodities.length, 1)
+        : this.stockTableSize;
 
-    const unique = new Set(this.filteredInventory.map((i) => i.commodity.trim().toLowerCase()));
+    const unique = new Set(
+      this.filteredInventory.map((i) => i.commodity.trim().toLowerCase()),
+    );
     this.totalCommoditiesCount = unique.size;
 
     this.totalStockWeightMt = Number(
@@ -449,7 +541,9 @@ export class InventoryComponent implements OnInit {
       this.totalUnitsByUomSummary = parts.join(' • ');
     }
 
-    this.zeroStockCount = this.filteredInventory.filter((i) => i.availableUnits <= 0 || i.availableWeightMt <= 0).length;
+    this.zeroStockCount = this.filteredInventory.filter(
+      (i) => i.availableUnits <= 0 || i.availableWeightMt <= 0,
+    ).length;
   }
 
   onStockTableSizeChange(): void {
@@ -457,8 +551,18 @@ export class InventoryComponent implements OnInit {
     this.updateStockKpis();
   }
 
+  onStockFilterSelect(
+    field: 'stockCommodityFilter' | 'stockPartyFilter',
+    value: string | null | undefined,
+  ): void {
+    this[field] = value || 'All';
+    this.onStockSearch();
+  }
+
   onStockSearch(): void {
-    this.appliedStockSearchTerm = (this.stockSearchTerm || '').trim().toLowerCase();
+    this.appliedStockSearchTerm = (this.stockSearchTerm || '')
+      .trim()
+      .toLowerCase();
     this.stockPage = 1;
     this.showStockReset =
       !!this.appliedStockSearchTerm ||
@@ -492,7 +596,11 @@ export class InventoryComponent implements OnInit {
       if (this.isMaker && item.clientFirm !== this.assignedPrimaryFirm) {
         return false;
       }
-      if (this.isChecker && this.stockFirmFilter !== 'All' && item.clientFirm !== this.stockFirmFilter) {
+      if (
+        this.isChecker &&
+        this.stockFirmFilter !== 'All' &&
+        item.clientFirm !== this.stockFirmFilter
+      ) {
         return false;
       }
       if (this.stockPartyFilter !== 'All') {
@@ -513,12 +621,18 @@ export class InventoryComponent implements OnInit {
       }
 
       // Commodity filter
-      if (this.stockCommodityFilter !== 'All' && item.commodity !== this.stockCommodityFilter) {
+      if (
+        this.stockCommodityFilter !== 'All' &&
+        item.commodity !== this.stockCommodityFilter
+      ) {
         return false;
       }
 
       // UOM filter
-      if (this.stockUomFilter !== 'All' && item.packagingUom !== this.stockUomFilter) {
+      if (
+        this.stockUomFilter !== 'All' &&
+        item.packagingUom !== this.stockUomFilter
+      ) {
         return false;
       }
 
@@ -553,10 +667,13 @@ export class InventoryComponent implements OnInit {
   adjPageSize: number = 10;
 
   updateAdjKpis(): void {
-    this.pendingAdjustmentsCount = this.stockAdjustments.filter((a) => a.status === 'Pending Approval').length;
-    this.adjPageSize = this.adjTableSize === 'all'
-      ? Math.max(this.filteredAdjustments.length, 1)
-      : this.adjTableSize;
+    this.pendingAdjustmentsCount = this.stockAdjustments.filter(
+      (a) => a.status === 'Pending Approval',
+    ).length;
+    this.adjPageSize =
+      this.adjTableSize === 'all'
+        ? Math.max(this.filteredAdjustments.length, 1)
+        : this.adjTableSize;
   }
 
   onAdjTableSizeChange(): void {
@@ -607,7 +724,11 @@ export class InventoryComponent implements OnInit {
       if (this.isMaker && adj.clientFirm !== this.assignedPrimaryFirm) {
         return false;
       }
-      if (this.isChecker && this.adjFirmFilter !== 'All' && adj.clientFirm !== this.adjFirmFilter) {
+      if (
+        this.isChecker &&
+        this.adjFirmFilter !== 'All' &&
+        adj.clientFirm !== this.adjFirmFilter
+      ) {
         return false;
       }
       if (this.adjPartyFilter !== 'All') {
@@ -678,7 +799,10 @@ export class InventoryComponent implements OnInit {
     this.commodityModalTab = 'warehouses';
 
     // Calculate Party Shares
-    const partyMap = new Map<string, { warehouses: Set<string>; units: number; weight: number }>();
+    const partyMap = new Map<
+      string,
+      { warehouses: Set<string>; units: number; weight: number }
+    >();
     for (const lot of group.lots) {
       const p = lot.partyName || 'Unknown Party';
       let entry = partyMap.get(p);
@@ -692,19 +816,26 @@ export class InventoryComponent implements OnInit {
     }
 
     const totalWeight = group.totalAvailableWeightMt || 1;
-    this.selectedCommodityParties = Array.from(partyMap.entries()).map(([partyName, data]) => ({
-      partyName,
-      warehouses: Array.from(data.warehouses),
-      totalUnits: data.units,
-      totalWeightMt: data.weight,
-      percentage: group.totalAvailableWeightMt > 0 ? Number(((data.weight / totalWeight) * 100).toFixed(1)) : 0,
-    })).sort((a, b) => b.totalWeightMt - a.totalWeightMt);
+    this.selectedCommodityParties = Array.from(partyMap.entries())
+      .map(([partyName, data]) => ({
+        partyName,
+        warehouses: Array.from(data.warehouses),
+        totalUnits: data.units,
+        totalWeightMt: data.weight,
+        percentage:
+          group.totalAvailableWeightMt > 0
+            ? Number(((data.weight / totalWeight) * 100).toFixed(1))
+            : 0,
+      }))
+      .sort((a, b) => b.totalWeightMt - a.totalWeightMt);
 
     // Get movement history for this commodity
     const commLower = group.commodity.trim().toLowerCase();
-    this.selectedCommodityMovements = this.stockMovements.filter((m) =>
-      (m.commodity || '').trim().toLowerCase() === commLower
-    ).sort((a, b) => (b.movementDate || '').localeCompare(a.movementDate || ''));
+    this.selectedCommodityMovements = this.stockMovements
+      .filter((m) => (m.commodity || '').trim().toLowerCase() === commLower)
+      .sort((a, b) =>
+        (b.movementDate || '').localeCompare(a.movementDate || ''),
+      );
 
     this.showCommodityModal = true;
   }
@@ -722,7 +853,10 @@ export class InventoryComponent implements OnInit {
   }
 
   adjustCommodityFromModal(): void {
-    if (this.selectedCommodityGroup && this.selectedCommodityGroup.rawRecords.length > 0) {
+    if (
+      this.selectedCommodityGroup &&
+      this.selectedCommodityGroup.rawRecords.length > 0
+    ) {
       const raw = this.selectedCommodityGroup.rawRecords[0];
       this.closeCommodityDetailModal();
       this.openCreateAdjModal(raw);
@@ -733,9 +867,14 @@ export class InventoryComponent implements OnInit {
   openCreateAdjModal(preset?: InventoryRecord): void {
     this.createAdjError = '';
     const today = new Date().toISOString().slice(0, 10);
-    const defaultParty = preset?.partyName || preset?.clientFirm || this.parties[0] || 'Sharma Grain Traders';
+    const defaultParty =
+      preset?.partyName ||
+      preset?.clientFirm ||
+      this.parties[0] ||
+      'Sharma Grain Traders';
     const defaultWh = preset?.warehouseId || this.warehouses[0]?.id || '';
-    const defaultComm = preset?.commodity || this.commodities[0]?.name || 'Bajra';
+    const defaultComm =
+      preset?.commodity || this.commodities[0]?.name || 'Bajra';
     const defaultUom = preset?.packagingUom || 'Bag';
 
     this.createAdjForm = {
@@ -755,12 +894,18 @@ export class InventoryComponent implements OnInit {
       adjustmentDate: today,
     };
 
-    this.availableGodowns = this.godowns.filter((g) => g.warehouseId === defaultWh);
+    this.availableGodowns = this.godowns.filter(
+      (g) => g.warehouseId === defaultWh,
+    );
     if (this.createAdjForm.godownId) {
-      const gd = this.availableGodowns.find((g) => g.id === this.createAdjForm.godownId);
+      const gd = this.availableGodowns.find(
+        (g) => g.id === this.createAdjForm.godownId,
+      );
       this.availableChambers = gd?.chambers || [];
       if (this.createAdjForm.chamberId) {
-        const ch = this.availableChambers.find((c) => c.id === this.createAdjForm.chamberId);
+        const ch = this.availableChambers.find(
+          (c) => c.id === this.createAdjForm.chamberId,
+        );
         this.availableStacks = ch?.stackNumbers || [];
       }
     }
@@ -785,7 +930,8 @@ export class InventoryComponent implements OnInit {
     } else {
       this.liveSelectedStock = this.inventoryList.find(
         (i) =>
-          ((i.partyName && i.partyName.toLowerCase() === effectiveParty.toLowerCase()) ||
+          ((i.partyName &&
+            i.partyName.toLowerCase() === effectiveParty.toLowerCase()) ||
             i.clientFirm.toLowerCase() === effectiveParty.toLowerCase()) &&
           (i.warehouseId === form.warehouseId ||
             i.warehouseName.toLowerCase() === form.warehouseId.toLowerCase()) &&
@@ -794,7 +940,9 @@ export class InventoryComponent implements OnInit {
     }
 
     const wt = Number(form.totalWeightMt);
-    const qty = Number(form.quantity) || (wt > 0 ? Math.max(1, Math.round((wt * 1000) / 50)) : 0);
+    const qty =
+      Number(form.quantity) ||
+      (wt > 0 ? Math.max(1, Math.round((wt * 1000) / 50)) : 0);
     if (!qty || qty <= 0 || !wt || wt <= 0) {
       this.computedAverageWeightKg = 0;
     } else {
@@ -812,17 +960,23 @@ export class InventoryComponent implements OnInit {
     }
     const wt = Number(form.totalWeightMt);
     if (!wt || wt <= 0) {
-      this.createAdjError = 'Quantity (MT) must be greater than zero.';
+      this.createAdjError = 'Quantity (QTL) must be greater than zero.';
       return;
     }
-    const qty = Number(form.quantity) || (wt > 0 ? Math.max(1, Math.round((wt * 1000) / 50)) : 1);
+    const qty =
+      Number(form.quantity) ||
+      (wt > 0 ? Math.max(1, Math.round((wt * 1000) / 50)) : 1);
     if (!form.reason?.trim()) {
       this.createAdjError = 'Reason for adjustment is mandatory.';
       return;
     }
 
-    const selectedGodown = this.availableGodowns.find((g) => g.id === form.godownId);
-    const selectedChamber = this.availableChambers.find((c) => c.id === form.chamberId);
+    const selectedGodown = this.availableGodowns.find(
+      (g) => g.id === form.godownId,
+    );
+    const selectedChamber = this.availableChambers.find(
+      (c) => c.id === form.chamberId,
+    );
 
     // Call mock service (UC-INV-04)
     const res = this.erp.createStockAdjustment(
@@ -936,16 +1090,28 @@ export class InventoryComponent implements OnInit {
 
   // ── Tab 3: Stock Movement History (UC-INV-06) ──
   movPageSize: number = 10;
-  totalStockInKpi: { unitsSummary: string; weightMt: number } = { unitsSummary: '0 Units', weightMt: 0 };
-  totalStockOutKpi: { unitsSummary: string; weightMt: number } = { unitsSummary: '0 Units', weightMt: 0 };
-  netStockMovementKpi: { unitsSummary: string; weightMt: number } = { unitsSummary: '0 Units', weightMt: 0 };
+  totalStockInKpi: { unitsSummary: string; weightMt: number } = {
+    unitsSummary: '0 Units',
+    weightMt: 0,
+  };
+  totalStockOutKpi: { unitsSummary: string; weightMt: number } = {
+    unitsSummary: '0 Units',
+    weightMt: 0,
+  };
+  netStockMovementKpi: { unitsSummary: string; weightMt: number } = {
+    unitsSummary: '0 Units',
+    weightMt: 0,
+  };
 
   updateMovKpis(): void {
-    this.movPageSize = this.movTableSize === 'all'
-      ? Math.max(this.filteredMovements.length, 1)
-      : this.movTableSize;
+    this.movPageSize =
+      this.movTableSize === 'all'
+        ? Math.max(this.filteredMovements.length, 1)
+        : this.movTableSize;
 
-    const inMovs = this.filteredMovements.filter((m) => m.movementDirection === 'Stock In');
+    const inMovs = this.filteredMovements.filter(
+      (m) => m.movementDirection === 'Stock In',
+    );
     const inUomMap = new Map<string, number>();
     let inWeight = 0;
     for (const m of inMovs) {
@@ -962,7 +1128,9 @@ export class InventoryComponent implements OnInit {
       weightMt: Number(inWeight.toFixed(2)),
     };
 
-    const outMovs = this.filteredMovements.filter((m) => m.movementDirection === 'Stock Out');
+    const outMovs = this.filteredMovements.filter(
+      (m) => m.movementDirection === 'Stock Out',
+    );
     const outUomMap = new Map<string, number>();
     let outWeight = 0;
     for (const m of outMovs) {
@@ -1042,7 +1210,11 @@ export class InventoryComponent implements OnInit {
       if (this.isMaker && m.clientFirm !== this.assignedPrimaryFirm) {
         return false;
       }
-      if (this.isChecker && this.movFirmFilter !== 'All' && m.clientFirm !== this.movFirmFilter) {
+      if (
+        this.isChecker &&
+        this.movFirmFilter !== 'All' &&
+        m.clientFirm !== this.movFirmFilter
+      ) {
         return false;
       }
       if (this.movPartyFilter !== 'All') {
@@ -1054,22 +1226,34 @@ export class InventoryComponent implements OnInit {
       }
 
       // Warehouse
-      if (this.movWarehouseFilter !== 'All' && m.warehouseName !== this.movWarehouseFilter) {
+      if (
+        this.movWarehouseFilter !== 'All' &&
+        m.warehouseName !== this.movWarehouseFilter
+      ) {
         return false;
       }
 
       // Commodity
-      if (this.movCommodityFilter !== 'All' && m.commodity !== this.movCommodityFilter) {
+      if (
+        this.movCommodityFilter !== 'All' &&
+        m.commodity !== this.movCommodityFilter
+      ) {
         return false;
       }
 
       // Type
-      if (this.movTypeFilter !== 'All' && m.movementType !== this.movTypeFilter) {
+      if (
+        this.movTypeFilter !== 'All' &&
+        m.movementType !== this.movTypeFilter
+      ) {
         return false;
       }
 
       // Direction
-      if (this.movDirectionFilter !== 'All' && m.movementDirection !== this.movDirectionFilter) {
+      if (
+        this.movDirectionFilter !== 'All' &&
+        m.movementDirection !== this.movDirectionFilter
+      ) {
         return false;
       }
 

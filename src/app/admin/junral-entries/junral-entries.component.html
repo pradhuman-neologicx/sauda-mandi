@@ -1,9 +1,12 @@
 <div class="erp-page-wrapper">
   <!-- Page Header -->
-  <div class="erp-header-row mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+  <div
+    class="erp-header-row mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+  >
     <div>
       <h1 class="erp-title">
-        <i class="fa-solid fa-book-journal-whills text-primary me-2"></i>Junral Entries
+        <i class="fa-solid fa-book-journal-whills text-primary me-2"></i>Junral
+        Entries
       </h1>
       <p class="erp-subtitle text-muted">
         Mandi Trade Expense Deductions &amp; Junral Adjustment Vouchers
@@ -11,14 +14,24 @@
     </div>
 
     <div class="d-flex align-items-center gap-2">
-      <button type="button" class="btn-erp-primary" [class.active-btn]="viewMode === 'create'"
-        (click)="viewMode = 'create'">
+      <button
+        type="button"
+        class="btn-erp-primary"
+        [class.active-btn]="viewMode === 'create'"
+        (click)="viewMode = 'create'"
+      >
         <i class="fa-solid fa-pen-nib me-1"></i> New Junral Entry
       </button>
 
-      <button type="button" class="btn-erp-outline" [class.active-btn]="viewMode === 'list'"
-        (click)="viewMode = 'list'">
-        <i class="fa-solid fa-list me-1"></i> Voucher History ({{ journalEntries.length }})
+      <button
+        type="button"
+        class="btn-erp-outline"
+        [class.active-btn]="viewMode === 'list'"
+        (click)="viewMode = 'list'"
+      >
+        <i class="fa-solid fa-list me-1"></i> Voucher History ({{
+          journalEntries.length
+        }})
       </button>
     </div>
   </div>
@@ -26,646 +39,905 @@
   <!-- ==================================================================== -->
   <!-- 1. CREATE JOURNAL ENTRY FORM (Client Image: JUNRAL ENTRY)           -->
   <!-- ==================================================================== -->
-  @if (viewMode === 'create') {
-  <div class="erp-card journal-form-card mb-4">
-    <!-- Header Bar with Toggle (Matching Client Image: SHOW PENDING AMOUNT INVOICE ONLY) -->
-    <div class="card-header-erp d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div class="d-flex align-items-center gap-2">
-        <span class="card-header-title">JUNRAL ENTRY</span>
-      </div>
-
-      <div class="d-flex align-items-center gap-2 pending-switch-wrap">
-        <span class="pending-switch-label">
-          <i class="fa-solid fa-filter me-1 text-primary"></i> SHOW PENDING AMOUNT INVOICE ONLY
-        </span>
-        <div class="form-check form-switch m-0 d-inline-block">
-          <input class="form-check-input cursor-pointer" type="checkbox" role="switch" [(ngModel)]="showPendingOnly"
-            id="pendingInvoiceSwitch">
-        </div>
-      </div>
-    </div>
-
-    <div class="card-body-erp p-4">
-      <!-- Section 1: Header Linking (Flow Requirement: Sauda -> Party -> Invoice) -->
-      <div class="header-linking-box mb-4 p-3 rounded">
-        <div class="row g-3">
-          <!-- Voucher Date -->
-          <div class="col-md-2">
-            <label class="erp-field-label">Voucher Date <span class="text-danger">*</span></label>
-            <input type="date" class="erp-input" [(ngModel)]="form.entryDate">
-          </div>
-
-          <!-- Select Sauda (Flow 1: sbse phle sauda select hoga jisse hme detail mil jaygi) -->
-          <div class="col-md-3">
-            <label class="erp-field-label text-primary">
-              <i class="fa-solid fa-handshake me-1"></i> SELECT SAUDA <span class="text-danger">*</span>
-            </label>
-            <select class="erp-input fw-semibold border-primary" [(ngModel)]="selectedSaudaNo"
-              (change)="onSaudaSelect()">
-              <option value="">-- Select Sauda Deal --</option>
-              @for (s of saudas; track s.id) {
-              <option [value]="s.saudaNo">
-                [{{ s.saudaType }}] {{ s.saudaNo }} &bull; {{ s.partyName }} &bull; {{ s.commodity }} ({{ s.quantityMt
-                }} MT)
-              </option>
-              }
-            </select>
-
-          </div>
-
-          <!-- Invoice No -->
-          <div class="col-md-3">
-            <label class="erp-field-label">
-              Invoice No
-            </label>
-            <input type="text" class="erp-input" [(ngModel)]="form.invoiceNo" (input)="onInvoiceSelect()"
-              list="invoicesList" placeholder="Enter or select Invoice...">
-            <datalist id="invoicesList">
-              @for (inv of eligibleInvoices; track inv.id) {
-              <option [value]="inv.invoiceNo">
-                {{ inv.invoiceNo }} &bull; {{ inv.partyName }} (Bal: ₹{{ inv.finalAmount | number: '1.0-0' }})
-              </option>
-              }
-            </datalist>
-
-          </div>
-
-          <!-- Buyer (Flow 2: purchase/sale/brokerage ke hisab se buyer name) -->
-          <div class="col-md-2">
-            <label class="erp-field-label">BUYER</label>
-            <input type="text" class="erp-input" [(ngModel)]="form.buyer" list="buyersList"
-              placeholder="e.g. City Wholesale Market">
-            <datalist id="buyersList">
-              @for (b of allBuyers; track b) {
-              <option [value]="b"></option>
-              }
-            </datalist>
-          </div>
-
-          <!-- Seller (Flow 2: purchase/sale/brokerage ke hisab se seller name) -->
-          <div class="col-md-2">
-            <label class="erp-field-label">SELLER</label>
-            <input type="text" class="erp-input" [(ngModel)]="form.seller" list="sellersList"
-              placeholder="e.g. Sharma Grain Traders">
-            <datalist id="sellersList">
-              @for (s of allSellers; track s) {
-              <option [value]="s"></option>
-              }
-            </datalist>
-          </div>
-        </div>
-      </div>
-
-
-      <!-- ==================================================================== -->
-      <!-- Section 2: Deductions & Expense Items (SINGLE ROW LAYOUT)            -->
-      <!-- Client Image Formulas: DHARAM KANTA, MUDAT, LABOUR, CLAIM, BROKERAGE -->
-      <!-- ==================================================================== -->
-      <div class="deductions-container mb-4">
-        <div class="d-flex justify-content-between align-items-center mb-3">
-          <div class="section-sub-title">
-            <i class="fa-solid fa-calculator text-primary me-2"></i>Deductions &amp; Expense Items (₹)
-          </div>
-          <span class="text-muted small">
-            Formulas auto-calculated from Sauda parameters
-          </span>
-        </div>
-
-        <div class="deductions-row-table">
-          <!-- Table Header -->
-          <div class="deduction-table-header">
-            <div>Expense / Deduction Head</div>
-            <div>Formula &amp; Calculation Parameters</div>
-            <div class="text-end">Deduction Amount (₹)</div>
-          </div>
-
-          <!-- 1. DHARAM KANTA: Qty (Ton) * 500gm * Rate = Amount -->
-          <div class="deduction-row-item">
-            <div class="deduction-head">
-              <span class="head-title">
-                <i class="fa-solid fa-scale-balanced text-primary"></i> 1. DHARAM KANTA
-              </span>
-              <span class="head-sub">Weighbridge &amp; 500gm tare deduction</span>
-            </div>
-
-            <div class="deduction-controls">
-              <div class="ctrl-group">
-                <span class="ctrl-label">Qty (MT):</span>
-                <input type="number" class="ctrl-input-sm text-end bg-light fw-bold" [value]="dkQtyTon"
-                  [readonly]="true" title="Auto-filled from Sauda (Read-only)">
-              </div>
-
-              <span class="ctrl-op">&times;</span>
-
-              <div class="ctrl-badge" title="500 gm by default readable">
-                500 gm
-              </div>
-
-              <span class="ctrl-op">&times;</span>
-
-              <div class="ctrl-group">
-                <span class="ctrl-label">Rate (₹):</span>
-                <input type="number" min="0" step="0.5" class="ctrl-input-sm text-end" [(ngModel)]="dkRate"
-                  (input)="calcDharamKanta()" placeholder="Rate">
-              </div>
-            </div>
-
-            <div class="deduction-amount-col">
-              <div class="amount-input-box">
-                <span class="currency-symbol">₹</span>
-                <input type="number" class="amount-input bg-light" [value]="form.dharamKanta" [readonly]="true"
-                  [class.highlight-val]="form.dharamKanta > 0" placeholder="0">
-              </div>
-            </div>
-          </div>
-
-          <!-- 2. MUDAT: Qty (Ton) * 5% * Rate = Amount -->
-          <div class="deduction-row-item">
-            <div class="deduction-head">
-              <span class="head-title">
-                <i class="fa-solid fa-clock-rotate-left text-primary"></i> 2. MUDAT
-              </span>
-              <span class="head-sub">Credit days &amp; discount (5%)</span>
-            </div>
-
-            <div class="deduction-controls">
-              <div class="ctrl-group">
-                <span class="ctrl-label">Qty (MT):</span>
-                <input type="number" class="ctrl-input-sm text-end bg-light fw-bold" [value]="mudatQtyTon"
-                  [readonly]="true" title="Auto-filled from Sauda (Read-only)">
-              </div>
-
-              <span class="ctrl-op">&times;</span>
-
-              <div class="ctrl-badge" title="5% by default readable">
-                5%
-              </div>
-
-              <span class="ctrl-op">&times;</span>
-
-              <div class="ctrl-group">
-                <span class="ctrl-label">Rate (₹):</span>
-                <input type="number" min="0" step="0.5" class="ctrl-input-sm text-end" [(ngModel)]="mudatRate"
-                  (input)="calcMudat()" placeholder="Rate">
-              </div>
-            </div>
-
-            <div class="deduction-amount-col">
-              <div class="amount-input-box">
-                <span class="currency-symbol">₹</span>
-                <input type="number" class="amount-input bg-light" [value]="form.mudat" [readonly]="true"
-                  [class.highlight-val]="form.mudat > 0" placeholder="0">
-              </div>
-            </div>
-          </div>
-
-          <!-- 3. LABOUR: Qty (Ton) * 12/15 = Amount -->
-          <div class="deduction-row-item">
-            <div class="deduction-head">
-              <span class="head-title">
-                <i class="fa-solid fa-dolly text-primary"></i> 3. LABOUR
-              </span>
-              <span class="head-sub">Hamali / Unloading charges</span>
-            </div>
-
-            <div class="deduction-controls">
-              <div class="ctrl-group">
-                <span class="ctrl-label">Qty (MT):</span>
-                <input type="number" class="ctrl-input-sm text-end bg-light fw-bold" [value]="labourQtyTon"
-                  [readonly]="true" title="Auto-filled from Sauda (Read-only)">
-              </div>
-
-              <span class="ctrl-op">&times;</span>
-
-              <div class="d-flex align-items-center gap-1">
-                <button type="button" class="quick-chip" [class.active-chip]="labourRate === 12"
-                  (click)="setLabourRate(12)">₹12</button>
-                <button type="button" class="quick-chip" [class.active-chip]="labourRate === 15"
-                  (click)="setLabourRate(15)">₹15</button>
-              </div>
-            </div>
-
-            <div class="deduction-amount-col">
-              <div class="amount-input-box">
-                <span class="currency-symbol">₹</span>
-                <input type="number" class="amount-input bg-light" [value]="form.labour" [readonly]="true"
-                  [class.highlight-val]="form.labour > 0" placeholder="0">
-              </div>
-            </div>
-          </div>
-
-          <!-- 4. CLAIM: -> manual -->
-          <div class="deduction-row-item">
-            <div class="deduction-head">
-              <span class="head-title">
-                <i class="fa-solid fa-circle-exclamation text-primary"></i> 4. CLAIM
-              </span>
-              <span class="head-sub">Quality / moisture / damage deduction</span>
-            </div>
-
-            <div class="deduction-amount-col">
-              <div class="amount-input-box">
-                <span class="currency-symbol">₹</span>
-                <input type="number" min="0" class="amount-input" [(ngModel)]="form.claim"
-                  [class.highlight-val]="form.claim > 0" placeholder="0.00">
-              </div>
-            </div>
-          </div>
-
-          <!-- 5. BROKRAGE: Qty (Ton) * 7/10 = Amount -->
-          <div class="deduction-row-item">
-            <div class="deduction-head">
-              <span class="head-title">
-                <i class="fa-solid fa-hand-holding-dollar text-primary"></i> 5. BROKRAGE
-              </span>
-              <span class="head-sub">Dallali / Broker commission</span>
-            </div>
-
-            <div class="deduction-controls">
-              <div class="ctrl-group">
-                <span class="ctrl-label">Qty (MT):</span>
-                <input type="number" class="ctrl-input-sm text-end bg-light fw-bold" [value]="brokerageQtyTon"
-                  [readonly]="true" title="Auto-filled from Sauda (Read-only)">
-              </div>
-
-              <span class="ctrl-op">&times;</span>
-
-              <div class="d-flex align-items-center gap-1">
-                <button type="button" class="quick-chip" [class.active-chip]="brokerageRate === 7"
-                  (click)="setBrokerageRate(7)">₹7</button>
-                <button type="button" class="quick-chip" [class.active-chip]="brokerageRate === 10"
-                  (click)="setBrokerageRate(10)">₹10</button>
-              </div>
-            </div>
-
-            <div class="deduction-amount-col">
-              <div class="amount-input-box">
-                <span class="currency-symbol">₹</span>
-                <input type="number" class="amount-input bg-light" [value]="form.brokerage" [readonly]="true"
-                  [class.highlight-val]="form.brokerage > 0" placeholder="0">
-              </div>
-            </div>
-          </div>
-
-          <!-- 6. INTEREST: manual -->
-          <div class="deduction-row-item">
-            <div class="deduction-head">
-              <span class="head-title">
-                <i class="fa-solid fa-percent text-primary"></i> 6. INTEREST
-              </span>
-              <span class="head-sub">Late interest / overdue days charges</span>
-            </div>
-
-
-
-            <div class="deduction-amount-col">
-              <div class="amount-input-box">
-                <span class="currency-symbol">₹</span>
-                <input type="number" min="0" class="amount-input" [(ngModel)]="form.interest"
-                  [class.highlight-val]="form.interest > 0" placeholder="0.00">
-              </div>
-            </div>
-          </div>
-
-          <!-- 7. WAREHOUSE RENT: manual -->
-          <div class="deduction-row-item">
-            <div class="deduction-head">
-              <span class="head-title">
-                <i class="fa-solid fa-warehouse text-primary"></i> 7. WAREHOUSE RENT
-              </span>
-              <span class="head-sub">Storage &amp; godown hire charges</span>
-            </div>
-
-
-
-            <div class="deduction-amount-col">
-              <div class="amount-input-box">
-                <span class="currency-symbol">₹</span>
-                <input type="number" min="0" class="amount-input" [(ngModel)]="form.warehouseRent"
-                  [class.highlight-val]="form.warehouseRent > 0" placeholder="0.00">
-              </div>
-            </div>
-          </div>
-
-          <!-- 8. TDS: manual -->
-          <div class="deduction-row-item">
-            <div class="deduction-head">
-              <span class="head-title">
-                <i class="fa-solid fa-receipt text-primary"></i> 8. TDS
-              </span>
-              <span class="head-sub">Income tax withholding (194Q / 206C)</span>
-            </div>
-
-
-
-            <div class="deduction-amount-col">
-              <div class="amount-input-box">
-                <span class="currency-symbol">₹</span>
-                <input type="number" min="0" class="amount-input" [(ngModel)]="form.tds"
-                  [class.highlight-val]="form.tds > 0" placeholder="0.00">
-              </div>
-            </div>
-          </div>
-
-          <!-- 9. OTHER: Details -> -->
-          <div class="deduction-row-item">
-            <div class="deduction-head">
-              <span class="head-title">
-                <i class="fa-solid fa-ellipsis text-primary"></i> 9. OTHER
-              </span>
-              <span class="head-sub">Miscellaneous मंडी charges &amp; adjustments</span>
-            </div>
-
-
-
-            <div class="deduction-amount-col">
-              <div class="amount-input-box">
-                <span class="currency-symbol">₹</span>
-                <input type="number" min="0" class="amount-input" [(ngModel)]="form.other"
-                  [class.highlight-val]="form.other > 0" placeholder="0.00">
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Section 3: Narration (Client Image: NARRATION at the bottom) -->
-      <div class="mb-4">
-        <label class="erp-field-label">NARRATION</label>
-        <textarea class="erp-input" rows="2" [(ngModel)]="form.narration"
-          placeholder="Enter voucher description, remarks, or terms agreed between parties..."></textarea>
-      </div>
-
-      <!-- Calculation Summary Strip -->
+  @if (viewMode === "create") {
+    <div class="erp-card journal-form-card mb-4">
+      <!-- Header Bar with Toggle (Matching Client Image: SHOW PENDING AMOUNT INVOICE ONLY) -->
       <div
-        class="journal-summary-strip p-3 rounded mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
-        <div class="d-flex gap-4 flex-wrap">
-          @if (invoicePendingAmount > 0) {
-          <div>
-            <span class="summary-label">Invoice Pending Before</span>
-            <span class="summary-val text-dark">₹{{ invoicePendingAmount | number: '1.2-2' }}</span>
-          </div>
-
-          <div>
-            <span class="summary-label text-danger">Total Deductions / Adjustments</span>
-            <span class="summary-val text-danger">- ₹{{ totalAdjustments | number: '1.2-2' }}</span>
-          </div>
-
-          <div>
-            <span class="summary-label text-success">Net Pending Balance After</span>
-            <span class="summary-val text-success">₹{{ netPendingAfterAdjustment | number: '1.2-2' }}</span>
-          </div>
-          } @else {
-          <div>
-            <span class="summary-label text-muted">Linked Deal / Invoice</span>
-            <span class="summary-val text-dark font-monospace">{{ form.saudaNo || form.invoiceNo || 'Direct Entry'
-              }}</span>
-          </div>
-
-          <div>
-            <span class="summary-label text-danger">Total Deductions / Adjustments</span>
-            <span class="summary-val text-danger">₹{{ totalAdjustments | number: '1.2-2' }}</span>
-          </div>
-          }
+        class="card-header-erp d-flex justify-content-between align-items-center flex-wrap gap-2"
+      >
+        <div class="d-flex align-items-center gap-2">
+          <span class="card-header-title">JUNRAL ENTRY</span>
         </div>
 
-        <div class="d-flex align-items-center gap-2">
-          <button type="button" class="btn-erp-ghost" (click)="resetForm()">
-            <i class="fa-solid fa-rotate-left me-1"></i> Reset
-          </button>
+        <div class="d-flex align-items-center gap-2 pending-switch-wrap">
+          <span class="pending-switch-label">
+            <i class="fa-solid fa-filter me-1 text-primary"></i> SHOW PENDING
+            AMOUNT INVOICE ONLY
+          </span>
+          <div class="form-check form-switch m-0 d-inline-block">
+            <input
+              class="form-check-input cursor-pointer"
+              type="checkbox"
+              role="switch"
+              [(ngModel)]="showPendingOnly"
+              (ngModelChange)="rebuildInvoiceOptions()"
+              id="pendingInvoiceSwitch"
+            />
+          </div>
+        </div>
+      </div>
 
-          <button type="button" class="btn-erp-primary px-4" (click)="saveJournalEntry()">
-            <i class="fa-solid fa-floppy-disk me-1"></i> Save Junral Entry
-          </button>
+      <div class="card-body-erp p-4">
+        <!-- Section 1: Voucher Details (Date, Truck Invoice Number, Buyer Party) -->
+        <div class="header-linking-box mb-4 p-3 rounded">
+          <div class="row g-3">
+            <!-- Voucher Date -->
+            <div class="col-md-3">
+              <label class="erp-field-label"
+                >Voucher Date <span class="text-danger">*</span></label
+              >
+              <input
+                type="date"
+                class="erp-input"
+                [(ngModel)]="form.entryDate"
+              />
+            </div>
+
+            <!-- Invoice Number (Captured during Truck Entry) -->
+            <div class="col-md-5">
+              <label class="erp-field-label">Invoice Number</label>
+              <ng-select
+                class="erp-ng-select-single"
+                [(ngModel)]="form.invoiceNo"
+                (ngModelChange)="onInvoiceSelect($event)"
+                [items]="invoiceNoOptions"
+                [addTag]="true"
+                [multiple]="false"
+                [searchable]="true"
+                [clearable]="true"
+                placeholder="Select Truck Invoice No..."
+                notFoundText="No invoice found"
+                appendTo="body"
+              >
+              </ng-select>
+            </div>
+
+            <!-- Party Name (Buyer Party only) -->
+            <div class="col-md-4">
+              <label class="erp-field-label">Party Name (Buyer Party)</label>
+              <ng-select
+                class="erp-ng-select-single"
+                [(ngModel)]="form.buyer"
+                [items]="allBuyers"
+                [addTag]="true"
+                [multiple]="false"
+                [searchable]="true"
+                [clearable]="true"
+                placeholder="Select Buyer Party..."
+                notFoundText="No buyer found"
+                appendTo="body"
+              >
+              </ng-select>
+            </div>
+          </div>
+        </div>
+
+        <!-- ==================================================================== -->
+        <!-- Section 2: Deductions & Expense Items (SINGLE ROW LAYOUT)            -->
+        <!-- Client Image Formulas: DHARAM KANTA, MUDAT, LABOUR, CLAIM, BROKERAGE -->
+        <!-- ==================================================================== -->
+        <div class="deductions-container mb-4">
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="section-sub-title">
+              <i class="fa-solid fa-calculator text-primary me-2"></i>Deductions
+              &amp; Expense Items (₹)
+            </div>
+            <span class="text-muted small">
+              Formulas auto-calculated from Sauda parameters
+            </span>
+          </div>
+
+          <div class="deductions-row-table">
+            <!-- Table Header -->
+            <div class="deduction-table-header">
+              <div>Expense / Deduction Head</div>
+              <div>Formula &amp; Calculation Parameters</div>
+              <div class="text-end">Deduction Amount (₹)</div>
+            </div>
+
+            <!-- 1. DHARAM KANTA: Qty (QTL) * (gm / 1000) * Rate = Amount -->
+            <div class="deduction-row-item">
+              <div class="deduction-head">
+                <span class="head-title">
+                  <i class="fa-solid fa-scale-balanced text-primary"></i> 1.
+                  DHARAM KANTA
+                </span>
+                <span class="head-sub">Weighbridge &amp; tare deduction</span>
+              </div>
+
+              <div class="deduction-controls">
+                <div class="ctrl-group">
+                  <span class="ctrl-label">Qty (QTL):</span>
+                  <input
+                    type="number"
+                    class="ctrl-input-sm text-end bg-light fw-bold"
+                    [value]="dkQtyQtl"
+                    [readonly]="true"
+                    title="Prefilled from Sauda / Truck Entry (Read-only)"
+                  />
+                </div>
+
+                <span class="ctrl-op">&times;</span>
+
+                <div class="ctrl-group">
+                  <span class="ctrl-label">Gm:</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="50"
+                    class="ctrl-input-sm text-end"
+                    [(ngModel)]="dkGm"
+                    (input)="calcDharamKanta()"
+                    placeholder="500"
+                  />
+                </div>
+
+                <span class="ctrl-op">&times;</span>
+
+                <div class="ctrl-group">
+                  <span class="ctrl-label">Rate (₹):</span>
+                  <input
+                    type="number"
+                    class="ctrl-input-sm text-end bg-light fw-bold"
+                    [value]="dkRate"
+                    [readonly]="true"
+                    title="Prefilled from Sauda / Truck Entry (Read-only)"
+                  />
+                </div>
+              </div>
+
+              <div class="deduction-amount-col">
+                <div class="amount-input-box">
+                  <span class="currency-symbol">₹</span>
+                  <input
+                    type="number"
+                    class="amount-input bg-light"
+                    [value]="form.dharamKanta"
+                    [readonly]="true"
+                    [class.highlight-val]="form.dharamKanta > 0"
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- 2. MUDAT: Qty (QTL) * % * Rate = Amount -->
+            <div class="deduction-row-item">
+              <div class="deduction-head">
+                <span class="head-title">
+                  <i class="fa-solid fa-clock-rotate-left text-primary"></i> 2.
+                  MUDAT
+                </span>
+                <span class="head-sub">Credit days &amp; discount (%)</span>
+              </div>
+
+              <div class="deduction-controls">
+                <div class="ctrl-group">
+                  <span class="ctrl-label">Qty (QTL):</span>
+                  <input
+                    type="number"
+                    class="ctrl-input-sm text-end bg-light fw-bold"
+                    [value]="mudatQtyQtl"
+                    [readonly]="true"
+                    title="Prefilled from Sauda / Truck Entry (Read-only)"
+                  />
+                </div>
+
+                <span class="ctrl-op">&times;</span>
+
+                <div class="ctrl-group">
+                  <span class="ctrl-label">%:</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    class="ctrl-input-sm text-end"
+                    [(ngModel)]="mudatPercent"
+                    (input)="calcMudat()"
+                    placeholder="5"
+                  />
+                </div>
+
+                <span class="ctrl-op">&times;</span>
+
+                <div class="ctrl-group">
+                  <span class="ctrl-label">Rate (₹):</span>
+                  <input
+                    type="number"
+                    class="ctrl-input-sm text-end bg-light fw-bold"
+                    [value]="mudatRate"
+                    [readonly]="true"
+                    title="Prefilled from Sauda / Truck Entry (Read-only)"
+                  />
+                </div>
+              </div>
+
+              <div class="deduction-amount-col">
+                <div class="amount-input-box">
+                  <span class="currency-symbol">₹</span>
+                  <input
+                    type="number"
+                    class="amount-input bg-light"
+                    [value]="form.mudat"
+                    [readonly]="true"
+                    [class.highlight-val]="form.mudat > 0"
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. LABOUR: Qty (QTL) * Labour Rate (12 / 15 / Custom) = Amount -->
+            <div class="deduction-row-item">
+              <div class="deduction-head">
+                <span class="head-title">
+                  <i class="fa-solid fa-dolly text-primary"></i> 3. LABOUR
+                </span>
+                <span class="head-sub">Hamali / Unloading charges</span>
+              </div>
+
+              <div class="deduction-controls">
+                <div class="ctrl-group">
+                  <span class="ctrl-label">Qty (QTL):</span>
+                  <input
+                    type="number"
+                    class="ctrl-input-sm text-end bg-light fw-bold"
+                    [value]="labourQtyQtl"
+                    [readonly]="true"
+                    title="Prefilled from Sauda / Truck Entry (Read-only)"
+                  />
+                </div>
+
+                <span class="ctrl-op">&times;</span>
+
+                <div class="d-flex align-items-center gap-1 flex-wrap">
+                  <button
+                    type="button"
+                    class="quick-chip"
+                    [class.active-chip]="labourRate === 12"
+                    (click)="setLabourRate(12)"
+                  >
+                    ₹12
+                  </button>
+                  <button
+                    type="button"
+                    class="quick-chip"
+                    [class.active-chip]="labourRate === 15"
+                    (click)="setLabourRate(15)"
+                  >
+                    ₹15
+                  </button>
+                  <div class="ctrl-group ms-1">
+                    <span class="ctrl-label">Custom (₹):</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      class="ctrl-input-sm text-end"
+                      [(ngModel)]="labourRate"
+                      (input)="calcLabour()"
+                      placeholder="Rate"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div class="deduction-amount-col">
+                <div class="amount-input-box">
+                  <span class="currency-symbol">₹</span>
+                  <input
+                    type="number"
+                    class="amount-input bg-light"
+                    [value]="form.labour"
+                    [readonly]="true"
+                    [class.highlight-val]="form.labour > 0"
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. CLAIM: -> manual -->
+            <div class="deduction-row-item">
+              <div class="deduction-head">
+                <span class="head-title">
+                  <i class="fa-solid fa-circle-exclamation text-primary"></i> 4.
+                  CLAIM
+                </span>
+                <span class="head-sub"
+                  >Quality / moisture / damage deduction</span
+                >
+              </div>
+
+              <div class="deduction-amount-col">
+                <div class="amount-input-box">
+                  <span class="currency-symbol">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    class="amount-input"
+                    [(ngModel)]="form.claim"
+                    [class.highlight-val]="form.claim > 0"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- 5. BROKRAGE: Qty (QTL) * Brokrage Rate (7 / 10 / Custom) = Amount -->
+            <div class="deduction-row-item">
+              <div class="deduction-head">
+                <span class="head-title">
+                  <i class="fa-solid fa-hand-holding-dollar text-primary"></i>
+                  5. BROKRAGE
+                </span>
+                <span class="head-sub">Dallali / Broker commission</span>
+              </div>
+
+              <div class="deduction-controls">
+                <div class="ctrl-group">
+                  <span class="ctrl-label">Qty (QTL):</span>
+                  <input
+                    type="number"
+                    class="ctrl-input-sm text-end bg-light fw-bold"
+                    [value]="brokerageQtyQtl"
+                    [readonly]="true"
+                    title="Prefilled from Sauda / Truck Entry (Read-only)"
+                  />
+                </div>
+
+                <span class="ctrl-op">&times;</span>
+
+                <div class="d-flex align-items-center gap-1 flex-wrap">
+                  <button
+                    type="button"
+                    class="quick-chip"
+                    [class.active-chip]="brokerageRate === 7"
+                    (click)="setBrokerageRate(7)"
+                  >
+                    ₹7
+                  </button>
+                  <button
+                    type="button"
+                    class="quick-chip"
+                    [class.active-chip]="brokerageRate === 10"
+                    (click)="setBrokerageRate(10)"
+                  >
+                    ₹10
+                  </button>
+                  <div class="ctrl-group ms-1">
+                    <span class="ctrl-label">Custom (₹):</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.5"
+                      class="ctrl-input-sm text-end"
+                      [(ngModel)]="brokerageRate"
+                      (input)="calcBrokerage()"
+                      placeholder="Rate"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div class="deduction-amount-col">
+                <div class="amount-input-box">
+                  <span class="currency-symbol">₹</span>
+                  <input
+                    type="number"
+                    class="amount-input bg-light"
+                    [value]="form.brokerage"
+                    [readonly]="true"
+                    [class.highlight-val]="form.brokerage > 0"
+                    placeholder="0"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- 6. INTEREST: manual -->
+            <div class="deduction-row-item">
+              <div class="deduction-head">
+                <span class="head-title">
+                  <i class="fa-solid fa-percent text-primary"></i> 6. INTEREST
+                </span>
+                <span class="head-sub"
+                  >Late interest / overdue days charges</span
+                >
+              </div>
+
+              <div class="deduction-amount-col">
+                <div class="amount-input-box">
+                  <span class="currency-symbol">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    class="amount-input"
+                    [(ngModel)]="form.interest"
+                    [class.highlight-val]="form.interest > 0"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- 7. WAREHOUSE RENT: manual -->
+            <div class="deduction-row-item">
+              <div class="deduction-head">
+                <span class="head-title">
+                  <i class="fa-solid fa-warehouse text-primary"></i> 7.
+                  WAREHOUSE RENT
+                </span>
+                <span class="head-sub">Storage &amp; godown hire charges</span>
+              </div>
+
+              <div class="deduction-amount-col">
+                <div class="amount-input-box">
+                  <span class="currency-symbol">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    class="amount-input"
+                    [(ngModel)]="form.warehouseRent"
+                    [class.highlight-val]="form.warehouseRent > 0"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- 8. TDS: manual -->
+            <div class="deduction-row-item">
+              <div class="deduction-head">
+                <span class="head-title">
+                  <i class="fa-solid fa-receipt text-primary"></i> 8. TDS
+                </span>
+                <span class="head-sub"
+                  >Income tax withholding (194Q / 206C)</span
+                >
+              </div>
+
+              <div class="deduction-amount-col">
+                <div class="amount-input-box">
+                  <span class="currency-symbol">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    class="amount-input"
+                    [(ngModel)]="form.tds"
+                    [class.highlight-val]="form.tds > 0"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <!-- 9. OTHER: Details -> -->
+            <div class="deduction-row-item">
+              <div class="deduction-head">
+                <span class="head-title">
+                  <i class="fa-solid fa-ellipsis text-primary"></i> 9. OTHER
+                </span>
+                <span class="head-sub"
+                  >Miscellaneous मंडी charges &amp; adjustments</span
+                >
+              </div>
+
+              <div class="deduction-amount-col">
+                <div class="amount-input-box">
+                  <span class="currency-symbol">₹</span>
+                  <input
+                    type="number"
+                    min="0"
+                    class="amount-input"
+                    [(ngModel)]="form.other"
+                    [class.highlight-val]="form.other > 0"
+                    placeholder="0.00"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Section 3: Narration (Client Image: NARRATION at the bottom) -->
+        <div class="mb-4">
+          <label class="erp-field-label">NARRATION</label>
+          <textarea
+            class="erp-input"
+            rows="2"
+            [(ngModel)]="form.narration"
+            placeholder="Enter voucher description, remarks, or terms agreed between parties..."
+          ></textarea>
+        </div>
+
+        <!-- Calculation Summary Strip -->
+        <div
+          class="journal-summary-strip p-3 rounded mb-4 d-flex justify-content-between align-items-center flex-wrap gap-3"
+        >
+          <div class="d-flex gap-4 flex-wrap">
+            @if (invoicePendingAmount > 0) {
+              <div>
+                <span class="summary-label">Invoice Pending Before</span>
+                <span class="summary-val text-dark"
+                  >₹{{ invoicePendingAmount | number: "1.2-2" }}</span
+                >
+              </div>
+
+              <div>
+                <span class="summary-label text-danger"
+                  >Total Deductions / Adjustments</span
+                >
+                <span class="summary-val text-danger"
+                  >- ₹{{ totalAdjustments | number: "1.2-2" }}</span
+                >
+              </div>
+
+              <div>
+                <span class="summary-label text-success"
+                  >Net Pending Balance After</span
+                >
+                <span class="summary-val text-success"
+                  >₹{{ netPendingAfterAdjustment | number: "1.2-2" }}</span
+                >
+              </div>
+            } @else {
+              <div>
+                <span class="summary-label text-muted"
+                  >Linked Deal / Invoice</span
+                >
+                <span class="summary-val text-dark font-monospace">{{
+                  form.saudaNo || form.invoiceNo || "Direct Entry"
+                }}</span>
+              </div>
+
+              <div>
+                <span class="summary-label text-danger"
+                  >Total Deductions / Adjustments</span
+                >
+                <span class="summary-val text-danger"
+                  >₹{{ totalAdjustments | number: "1.2-2" }}</span
+                >
+              </div>
+            }
+          </div>
+
+          <div class="d-flex align-items-center gap-2">
+            <button type="button" class="btn-erp-ghost" (click)="resetForm()">
+              <i class="fa-solid fa-rotate-left me-1"></i> Reset
+            </button>
+
+            <button
+              type="button"
+              class="btn-erp-primary px-4"
+              (click)="saveJournalEntry()"
+            >
+              <i class="fa-solid fa-floppy-disk me-1"></i> Save Junral Entry
+            </button>
+          </div>
         </div>
       </div>
     </div>
-  </div>
   }
 
   <!-- ==================================================================== -->
   <!-- 2. JOURNAL ENTRIES HISTORY LISTING                                   -->
   <!-- ==================================================================== -->
-  @if (viewMode === 'list') {
-  <div class="erp-card">
-    <!-- Filter bar -->
-    <div class="table-filter-bar p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div class="search-wrap" style="max-width: 380px; width: 100%;">
-        <div class="input-group-search">
-          <i class="fa-solid fa-magnifying-glass search-icon"></i>
-          <input type="text" class="erp-input search-input" [(ngModel)]="searchTerm" (input)="applyFilter()"
-            placeholder="Search by Voucher #, Sauda #, Invoice #, Party...">
+  @if (viewMode === "list") {
+    <div class="erp-card">
+      <!-- Filter bar -->
+      <div
+        class="table-filter-bar p-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+      >
+        <div class="search-wrap" style="max-width: 380px; width: 100%">
+          <div class="input-group-search">
+            <i class="fa-solid fa-magnifying-glass search-icon"></i>
+            <input
+              type="text"
+              class="erp-input search-input"
+              [(ngModel)]="searchTerm"
+              (input)="applyFilter()"
+              placeholder="Search by Voucher #, Invoice #, Party..."
+            />
+          </div>
+        </div>
+
+        <div class="text-muted small">
+          Showing {{ filteredEntries.length }} Junral Vouchers
         </div>
       </div>
 
-      <div class="text-muted small">
-        Showing {{ filteredEntries.length }} Junral Vouchers
+      <!-- Table -->
+      <div class="table-responsive">
+        <table class="erp-table">
+          <thead>
+            <tr>
+              <th>Voucher #</th>
+              <th>Date</th>
+              <th>Invoice No</th>
+              <th>Party Name (Buyer)</th>
+              <th class="text-end">Total Adjustments</th>
+              <th class="text-end">Net Balance</th>
+              <th>Narration</th>
+              <th class="text-center">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (
+              e of filteredEntries
+                | paginate: { itemsPerPage: pageSize, currentPage: page };
+              track e.id
+            ) {
+              <tr>
+                <td class="fw-bold font-monospace text-primary">
+                  {{ e.voucherNo }}
+                </td>
+                <td class="text-muted small">{{ e.entryDate }}</td>
+                <td>
+                  <span class="invoice-tag">{{ e.invoiceNo }}</span>
+                </td>
+                <td>{{ e.buyerName }}</td>
+                <td class="text-end fw-bold text-danger">
+                  ₹{{ e.totalAdjustments | number: "1.2-2" }}
+                </td>
+                <td class="text-end fw-bold text-success">
+                  {{
+                    e.netPendingAmountAfter > 0
+                      ? "₹" + (e.netPendingAmountAfter | number: "1.2-2")
+                      : "Settled"
+                  }}
+                </td>
+                <td
+                  class="small text-muted text-truncate"
+                  style="max-width: 220px"
+                  [title]="e.narration"
+                >
+                  {{ e.narration }}
+                </td>
+                <td class="text-center">
+                  <button
+                    type="button"
+                    class="btn-action-view"
+                    (click)="openViewModal(e)"
+                    title="View Voucher Breakdown"
+                  >
+                    <i class="fa-solid fa-eye me-1"></i> View
+                  </button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="erp-table-empty">
+                  <i class="fa-solid fa-receipt"></i>
+                  <p>No Junral Adjustment Vouchers found.</p>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Pagination -->
+      <div
+        class="table-footer p-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
+      >
+        <div class="text-muted small">Page {{ page }}</div>
+        <pagination-controls (pageChange)="page = $event"></pagination-controls>
       </div>
     </div>
-
-    <!-- Table -->
-    <div class="table-responsive">
-      <table class="erp-table">
-        <thead>
-          <tr>
-            <th>Voucher #</th>
-            <th>Date</th>
-            <th>Sauda #</th>
-            <th>Invoice No</th>
-            <th>Buyer</th>
-            <th>Seller</th>
-            <th class="text-end">Total Adjustments</th>
-            <th class="text-end">Net Balance</th>
-            <th>Narration</th>
-            <th class="text-center">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (e of filteredEntries | paginate: { itemsPerPage: pageSize, currentPage: page }; track e.id) {
-          <tr>
-            <td class="fw-bold font-monospace text-primary">{{ e.voucherNo }}</td>
-            <td class="text-muted small">{{ e.entryDate }}</td>
-            <td>
-              @if (e.saudaNo) {
-              <span class="badge bg-light text-dark border">{{ e.saudaNo }}</span>
-              } @else {
-              <span class="text-muted">—</span>
-              }
-            </td>
-            <td>
-              <span class="invoice-tag">{{ e.invoiceNo }}</span>
-            </td>
-            <td>{{ e.buyerName }}</td>
-            <td>{{ e.sellerName }}</td>
-            <td class="text-end fw-bold text-danger">₹{{ e.totalAdjustments | number: '1.2-2' }}</td>
-            <td class="text-end fw-bold text-success">
-              {{ e.netPendingAmountAfter > 0 ? ('₹' + (e.netPendingAmountAfter | number: '1.2-2')) : 'Settled' }}
-            </td>
-            <td class="small text-muted text-truncate" style="max-width: 220px;" [title]="e.narration">
-              {{ e.narration }}
-            </td>
-            <td class="text-center">
-              <button type="button" class="btn-action-view" (click)="openViewModal(e)" title="View Voucher Breakdown">
-                <i class="fa-solid fa-eye me-1"></i> View
-              </button>
-            </td>
-          </tr>
-          } @empty {
-          <tr>
-            <td colspan="10" class="erp-table-empty">
-              <i class="fa-solid fa-receipt"></i>
-              <p>No Junral Adjustment Vouchers found.</p>
-            </td>
-          </tr>
-          }
-        </tbody>
-      </table>
-    </div>
-
-    <!-- Pagination -->
-    <div class="table-footer p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <div class="text-muted small">Page {{ page }}</div>
-      <pagination-controls (pageChange)="page = $event"></pagination-controls>
-    </div>
-  </div>
   }
 
   <!-- ==================================================================== -->
   <!-- MODAL: VIEW JOURNAL VOUCHER BREAKDOWN (Clean ERP Theme Modal)         -->
   <!-- ==================================================================== -->
   @if (showViewModal && selectedEntryForView) {
-  <div class="modal-backdrop-erp" (click)="closeViewModal()">
-    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
-      <div class="modal-header-erp">
-        <div>
-          <h3 class="modal-title-erp">Junral Voucher: {{ selectedEntryForView.voucherNo }}</h3>
-          <p class="modal-sub-erp">Mandi Expense Deductions &amp; Settlement Breakdown</p>
-        </div>
-        <button type="button" class="close-btn" (click)="closeViewModal()">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
-      </div>
-
-      <div class="modal-body-erp" id="printableVoucher">
-        <!-- Voucher Meta Header -->
-        <div class="view-detail-card mb-4">
-          <div class="view-grid">
-            <div class="view-item">
-              <span class="view-label">Voucher Date</span>
-              <span class="view-val fw-bold">{{ selectedEntryForView.entryDate }}</span>
-            </div>
-            <div class="view-item">
-              <span class="view-label">Linked Sauda</span>
-              <span class="view-val fw-bold text-dark">{{ selectedEntryForView.saudaNo || '—' }}</span>
-            </div>
-            <div class="view-item">
-              <span class="view-label">Linked Invoice</span>
-              <span class="view-val fw-bold text-primary">{{ selectedEntryForView.invoiceNo }}</span>
-            </div>
-            <div class="view-item">
-              <span class="view-label">Buyer</span>
-              <span class="view-val">{{ selectedEntryForView.buyerName }}</span>
-            </div>
-            <div class="view-item">
-              <span class="view-label">Seller</span>
-              <span class="view-val">{{ selectedEntryForView.sellerName }}</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- 9 Deductions Grid Breakdown -->
-        <div class="section-sub-title mb-2">Deduction &amp; Adjustment Breakdown</div>
-        <div class="table-responsive mb-4">
-          <table class="erp-table">
-            <thead>
-              <tr>
-                <th>Expense Head</th>
-                <th>Formula / Remarks</th>
-                <th class="text-end">Amount (₹)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td>1. DHARAM KANTA</td>
-                <td class="text-muted small">Qty (MT) &times; 500gm tare &times; Rate</td>
-                <td class="text-end fw-semibold">₹{{ selectedEntryForView.dharamKanta | number: '1.2-2' }}</td>
-              </tr>
-              <tr>
-                <td>2. MUDAT</td>
-                <td class="text-muted small">Qty (MT) &times; 5% &times; Rate</td>
-                <td class="text-end fw-semibold">₹{{ selectedEntryForView.mudat | number: '1.2-2' }}</td>
-              </tr>
-              <tr>
-                <td>3. LABOUR (Hamali)</td>
-                <td class="text-muted small">Qty (MT) &times; Rate (₹12 or ₹15)</td>
-                <td class="text-end fw-semibold">₹{{ selectedEntryForView.labour | number: '1.2-2' }}</td>
-              </tr>
-              <tr>
-                <td>4. CLAIM</td>
-                <td class="text-muted small">Quality / moisture deduction</td>
-                <td class="text-end fw-semibold">₹{{ selectedEntryForView.claim | number: '1.2-2' }}</td>
-              </tr>
-              <tr>
-                <td>5. BROKRAGE</td>
-                <td class="text-muted small">Qty (MT) &times; Rate (₹7 or ₹10)</td>
-                <td class="text-end fw-semibold">₹{{ selectedEntryForView.brokerage | number: '1.2-2' }}</td>
-              </tr>
-              <tr>
-                <td>6. INTEREST</td>
-                <td class="text-muted small">Late interest charges</td>
-                <td class="text-end fw-semibold">₹{{ selectedEntryForView.interest | number: '1.2-2' }}</td>
-              </tr>
-              <tr>
-                <td>7. WAREHOUSE RENT</td>
-                <td class="text-muted small">Storage / Godown hire charges</td>
-                <td class="text-end fw-semibold">₹{{ selectedEntryForView.warehouseRent | number: '1.2-2' }}</td>
-              </tr>
-              <tr>
-                <td>8. TDS</td>
-                <td class="text-muted small">Income tax TDS (194Q / 206C)</td>
-                <td class="text-end fw-semibold">₹{{ selectedEntryForView.tds | number: '1.2-2' }}</td>
-              </tr>
-              <tr>
-                <td>9. OTHER</td>
-                <td class="text-muted small">{{ selectedEntryForView.otherDetails || 'Miscellaneous adjustments' }}</td>
-                <td class="text-end fw-semibold">₹{{ selectedEntryForView.other | number: '1.2-2' }}</td>
-              </tr>
-              <tr class="table-summary-row fw-bold">
-                <td colspan="2">TOTAL ADJUSTMENTS / DEDUCTIONS</td>
-                <td class="text-end text-danger fs-6">₹{{ selectedEntryForView.totalAdjustments | number: '1.2-2' }}
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Narration & Summary -->
-        <div class="narration-box p-3 rounded mb-3">
-          <strong class="text-secondary small text-uppercase d-block mb-1">NARRATION</strong>
-          <div>{{ selectedEntryForView.narration }}</div>
-        </div>
-
-        <div class="d-flex justify-content-between align-items-center p-3 rounded net-balance-banner">
+    <div class="modal-backdrop-erp" (click)="closeViewModal()">
+      <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+        <div class="modal-header-erp">
           <div>
-            <span class="text-muted small text-uppercase d-block">Original Pending:</span>
-            <span class="fw-bold">₹{{ selectedEntryForView.originalInvoicePendingAmount | number: '1.2-2' }}</span>
+            <h3 class="modal-title-erp">
+              Junral Voucher: {{ selectedEntryForView.voucherNo }}
+            </h3>
+            <p class="modal-sub-erp">
+              Mandi Expense Deductions &amp; Settlement Breakdown
+            </p>
           </div>
-          <div class="text-end">
-            <span class="text-muted small text-uppercase d-block">Net Balance After Adjustment:</span>
-            <span class="fs-5 fw-bold text-success">
-              ₹{{ selectedEntryForView.netPendingAmountAfter | number: '1.2-2' }}
-            </span>
+          <button type="button" class="close-btn" (click)="closeViewModal()">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+
+        <div class="modal-body-erp" id="printableVoucher">
+          <!-- Voucher Meta Header -->
+          <div class="view-detail-card mb-4">
+            <div class="view-grid">
+              <div class="view-item">
+                <span class="view-label">Voucher Date</span>
+                <span class="view-val fw-bold">{{
+                  selectedEntryForView.entryDate
+                }}</span>
+              </div>
+              <div class="view-item">
+                <span class="view-label">Linked Invoice</span>
+                <span class="view-val fw-bold text-primary">{{
+                  selectedEntryForView.invoiceNo
+                }}</span>
+              </div>
+              <div class="view-item">
+                <span class="view-label">Party Name (Buyer)</span>
+                <span class="view-val">{{
+                  selectedEntryForView.buyerName
+                }}</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- 9 Deductions Grid Breakdown -->
+          <div class="section-sub-title mb-2">
+            Deduction &amp; Adjustment Breakdown
+          </div>
+          <div class="table-responsive mb-4">
+            <table class="erp-table">
+              <thead>
+                <tr>
+                  <th>Expense Head</th>
+                  <th>Formula / Remarks</th>
+                  <th class="text-end">Amount (₹)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>1. DHARAM KANTA</td>
+                  <td class="text-muted small">
+                    Qty (QTL) &times; Gm &times; Rate
+                  </td>
+                  <td class="text-end fw-semibold">
+                    ₹{{ selectedEntryForView.dharamKanta | number: "1.2-2" }}
+                  </td>
+                </tr>
+                <tr>
+                  <td>2. MUDAT</td>
+                  <td class="text-muted small">
+                    Qty (QTL) &times; % &times; Rate
+                  </td>
+                  <td class="text-end fw-semibold">
+                    ₹{{ selectedEntryForView.mudat | number: "1.2-2" }}
+                  </td>
+                </tr>
+                <tr>
+                  <td>3. LABOUR (Hamali)</td>
+                  <td class="text-muted small">
+                    Qty (QTL) &times; Labour Rate (₹12 / ₹15 / Custom)
+                  </td>
+                  <td class="text-end fw-semibold">
+                    ₹{{ selectedEntryForView.labour | number: "1.2-2" }}
+                  </td>
+                </tr>
+                <tr>
+                  <td>4. CLAIM</td>
+                  <td class="text-muted small">Quality / moisture deduction</td>
+                  <td class="text-end fw-semibold">
+                    ₹{{ selectedEntryForView.claim | number: "1.2-2" }}
+                  </td>
+                </tr>
+                <tr>
+                  <td>5. BROKRAGE</td>
+                  <td class="text-muted small">
+                    Qty (QTL) &times; Rate (₹7 or ₹10)
+                  </td>
+                  <td class="text-end fw-semibold">
+                    ₹{{ selectedEntryForView.brokerage | number: "1.2-2" }}
+                  </td>
+                </tr>
+                <tr>
+                  <td>6. INTEREST</td>
+                  <td class="text-muted small">Late interest charges</td>
+                  <td class="text-end fw-semibold">
+                    ₹{{ selectedEntryForView.interest | number: "1.2-2" }}
+                  </td>
+                </tr>
+                <tr>
+                  <td>7. WAREHOUSE RENT</td>
+                  <td class="text-muted small">
+                    Storage / Godown hire charges
+                  </td>
+                  <td class="text-end fw-semibold">
+                    ₹{{ selectedEntryForView.warehouseRent | number: "1.2-2" }}
+                  </td>
+                </tr>
+                <tr>
+                  <td>8. TDS</td>
+                  <td class="text-muted small">Income tax TDS (194Q / 206C)</td>
+                  <td class="text-end fw-semibold">
+                    ₹{{ selectedEntryForView.tds | number: "1.2-2" }}
+                  </td>
+                </tr>
+                <tr>
+                  <td>9. OTHER</td>
+                  <td class="text-muted small">
+                    {{
+                      selectedEntryForView.otherDetails ||
+                        "Miscellaneous adjustments"
+                    }}
+                  </td>
+                  <td class="text-end fw-semibold">
+                    ₹{{ selectedEntryForView.other | number: "1.2-2" }}
+                  </td>
+                </tr>
+                <tr class="table-summary-row fw-bold">
+                  <td colspan="2">TOTAL ADJUSTMENTS / DEDUCTIONS</td>
+                  <td class="text-end text-danger fs-6">
+                    ₹{{
+                      selectedEntryForView.totalAdjustments | number: "1.2-2"
+                    }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Narration & Summary -->
+          <div class="narration-box p-3 rounded mb-3">
+            <strong class="text-secondary small text-uppercase d-block mb-1"
+              >NARRATION</strong
+            >
+            <div>{{ selectedEntryForView.narration }}</div>
+          </div>
+
+          <div
+            class="d-flex justify-content-between align-items-center p-3 rounded net-balance-banner"
+          >
+            <div>
+              <span class="text-muted small text-uppercase d-block"
+                >Original Pending:</span
+              >
+              <span class="fw-bold"
+                >₹{{
+                  selectedEntryForView.originalInvoicePendingAmount
+                    | number: "1.2-2"
+                }}</span
+              >
+            </div>
+            <div class="text-end">
+              <span class="text-muted small text-uppercase d-block"
+                >Net Balance After Adjustment:</span
+              >
+              <span class="fs-5 fw-bold text-success">
+                ₹{{
+                  selectedEntryForView.netPendingAmountAfter | number: "1.2-2"
+                }}
+              </span>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="modal-footer-erp">
-        <button type="button" class="btn-erp-ghost" (click)="closeViewModal()">Close</button>
-        <button type="button" class="btn-erp-primary" (click)="printVoucher()">
-          <i class="fa-solid fa-print me-1"></i> Print Voucher
-        </button>
+        <div class="modal-footer-erp">
+          <button
+            type="button"
+            class="btn-erp-ghost"
+            (click)="closeViewModal()"
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            class="btn-erp-primary"
+            (click)="printVoucher()"
+          >
+            <i class="fa-solid fa-print me-1"></i> Print Voucher
+          </button>
+        </div>
       </div>
     </div>
-  </div>
   }
 </div>

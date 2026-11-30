@@ -2,19 +2,22 @@ import { Component, OnInit, inject, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
+import { combineLatest } from 'rxjs';
 import {
   SaudaErpMockService,
   JournalEntryRecord,
   InvoiceRecord,
   SaudaRecord,
+  TruckEntryRecord,
 } from '../../core/services/sauda-erp-mock.service';
 import { NotificationService } from '../../core/services/notificationnew.service';
 
 @Component({
   selector: 'app-junral-entries',
   standalone: true,
-  imports: [CommonModule, FormsModule, NgxPaginationModule],
+  imports: [CommonModule, FormsModule, NgxPaginationModule, NgSelectModule],
   templateUrl: './junral-entries.component.html',
   styleUrl: './junral-entries.component.scss',
 })
@@ -30,10 +33,11 @@ export class JunralEntriesComponent implements OnInit {
   journalEntries: JournalEntryRecord[] = [];
   filteredEntries: JournalEntryRecord[] = [];
   saudas: SaudaRecord[] = [];
+  trucks: TruckEntryRecord[] = [];
   allInvoices: InvoiceRecord[] = [];
   pendingInvoices: InvoiceRecord[] = [];
   allBuyers: string[] = [];
-  allSellers: string[] = [];
+  invoiceNoOptions: string[] = [];
 
   // Filter toggle in form: SHOW PENDING AMOUNT INVOICE ONLY
   showPendingOnly = true;
@@ -47,9 +51,8 @@ export class JunralEntriesComponent implements OnInit {
   form = {
     entryDate: new Date().toISOString().slice(0, 10),
     saudaNo: '',
-    buyer: '',
-    seller: '',
-    invoiceNo: '',
+    buyer: null as string | null,
+    invoiceNo: null as string | null,
     dharamKanta: 0,
     mudat: 0,
     labour: 0,
@@ -63,24 +66,26 @@ export class JunralEntriesComponent implements OnInit {
     narration: '',
   };
 
-  // Detailed Row Calculation State (Qty in Ton, Rate user input - not prefilled)
-  // 1. Dharam Kanta: Qty (Ton) * 500gm * Rate = Amount
-  dkQtyTon = 0;
-  dkRate: number | null = null;
+  // Detailed Row Calculation State (Qty in QTL, Rate prefilled readonly; gm & % editable; custom Labour Rate supported)
+  // 1. Dharam Kanta: Qty (QTL) * (dkGm / 1000) * Rate = Amount
+  dkQtyQtl = 0;
+  dkGm = 500;
+  dkRate = 0;
 
-  // 2. Mudat: Qty (Ton) * 5% * Rate = Amount
-  mudatQtyTon = 0;
-  mudatRate: number | null = null;
+  // 2. Mudat: Qty (QTL) * (mudatPercent / 100) * Rate = Amount
+  mudatQtyQtl = 0;
+  mudatPercent = 5;
+  mudatRate = 0;
 
-  // 3. Labour: Qty (Ton) * 12/15 = Amount
-  labourQtyTon = 0;
+  // 3. Labour: Qty (QTL) * labourRate (12 / 15 / custom) = Amount
+  labourQtyQtl = 0;
   labourRate = 12;
 
   // 4. Claim: manual
   claimRemarks = '';
 
-  // 5. Brokerage: Qty (Ton) * 7/10 = Amount
-  brokerageQtyTon = 0;
+  // 5. Brokerage: Qty (QTL) * brokerageRate (7 / 10 / custom) = Amount
+  brokerageQtyQtl = 0;
   brokerageRate = 7;
 
   // 6. Interest: manual
@@ -127,7 +132,6 @@ export class JunralEntriesComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    // 1. Subscribe to journal entries
     this.erpService.journalEntries$
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((entries) => {
@@ -135,33 +139,31 @@ export class JunralEntriesComponent implements OnInit {
         this.applyFilter();
       });
 
-    // 2. Subscribe to saudas
-    this.erpService.saudas$
+    combineLatest([
+      this.erpService.saudas$,
+      this.erpService.trucks$,
+      this.erpService.invoices$,
+      this.erpService.buyers$,
+    ])
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((saudaList) => {
+      .subscribe(([saudaList, truckList, invs, buyers]) => {
         this.saudas = saudaList;
-      });
-
-    // 3. Subscribe to invoices
-    this.erpService.invoices$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((invs) => {
+        this.trucks = (truckList || []).filter((t) => t.status !== 'Removed');
         this.allInvoices = invs;
         this.pendingInvoices = invs.filter((inv) => inv.status !== 'Paid');
+
+        const buyerSet = new Set<string>();
+        buyers.filter((b) => b.isActive).forEach((b) => buyerSet.add(b.name.trim()));
+        this.saudas.forEach((s) => {
+          if (s.buyerName) buyerSet.add(s.buyerName.trim());
+        });
+        this.trucks.forEach((t) => {
+          if (t.buyerName) buyerSet.add(t.buyerName.trim());
+        });
+        this.allBuyers = Array.from(buyerSet).filter(Boolean).sort();
+
+        this.rebuildInvoiceOptions();
         this.updateInvoiceSelection();
-      });
-
-    // 4. Subscribe to buyers and sellers
-    this.erpService.buyers$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((buyers) => {
-        this.allBuyers = buyers.map((b) => b.name);
-      });
-
-    this.erpService.sellers$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((sellers) => {
-        this.allSellers = sellers.map((s) => s.name);
       });
   }
 
@@ -169,9 +171,44 @@ export class JunralEntriesComponent implements OnInit {
     return this.showPendingOnly ? this.pendingInvoices : this.allInvoices;
   }
 
+  rebuildInvoiceOptions(): void {
+    const invSet = new Set<string>();
+    for (const t of this.trucks) {
+      if (t.invoiceNo && t.invoiceNo.trim()) {
+        invSet.add(t.invoiceNo.trim());
+      }
+    }
+    for (const inv of this.eligibleInvoices) {
+      if (inv.invoiceNo && inv.invoiceNo.trim()) {
+        invSet.add(inv.invoiceNo.trim());
+      }
+    }
+    this.invoiceNoOptions = Array.from(invSet);
+  }
+
+  private applyQtyAndRate(qtyQtl: number, rate: number): void {
+    const cleanQty = Number((qtyQtl || 0).toFixed(3));
+    const cleanRate = Number(rate || 0);
+
+    this.dkQtyQtl = cleanQty;
+    this.dkRate = cleanRate;
+    this.calcDharamKanta();
+
+    this.mudatQtyQtl = cleanQty;
+    this.mudatRate = cleanRate;
+    this.calcMudat();
+
+    this.labourQtyQtl = cleanQty;
+    this.calcLabour();
+
+    this.brokerageQtyQtl = cleanQty;
+    this.calcBrokerage();
+  }
+
   onSaudaSelect(): void {
     if (!this.selectedSaudaNo) {
       this.selectedSauda = null;
+      this.applyQtyAndRate(0, 0);
       return;
     }
 
@@ -184,57 +221,44 @@ export class JunralEntriesComponent implements OnInit {
     this.selectedSauda = s;
     this.form.saudaNo = s.saudaNo;
 
-    // Flow Requirement: Purchase, Sale, Brokerage ke hisab se buyer ya seller ka name aayega
-    if (s.saudaType === 'Purchase') {
-      this.form.seller = s.sellerName || s.partyName || '';
-      this.form.buyer = s.clientFirm || 'Desert Fresh Traders';
-    } else if (s.saudaType === 'Sales') {
-      this.form.buyer = s.buyerName || s.partyName || '';
-      this.form.seller = s.clientFirm || 'Desert Fresh Traders';
-    } else if (s.saudaType === 'Brokerage') {
-      this.form.seller = s.sellerName || '';
-      this.form.buyer = s.buyerName || '';
-    } else {
-      // Forward / other
-      this.form.seller = s.sellerName || s.partyName || '';
-      this.form.buyer = s.buyerName || s.clientFirm || 'Desert Fresh Traders';
-    }
+    // Capture Buyer Party only
+    this.form.buyer =
+      s.buyerName ||
+      (s.saudaType === 'Sales' ? s.partyName : '') ||
+      s.clientFirm ||
+      null;
 
-    // Quantity means kitne ton maal tha (Ton auto-fill)
-    const qtyTon = Number(s.quantityMt || 0);
+    // Check Truck Entry linked to this Sauda with an Invoice Number first
+    const linkedTruckWithInv = this.trucks.find(
+      (t) => (t.saudaId === s.id || t.saudaNo === s.saudaNo) && !!t.invoiceNo?.trim(),
+    );
 
-    // 1. Dharam Kanta: quantity auto fill * 500gm readable * rate user input (prefilled ni hogi)
-    this.dkQtyTon = qtyTon;
-    this.dkRate = null;
-    this.calcDharamKanta();
+    const qtyQtl = linkedTruckWithInv
+      ? Number((Number(linkedTruckWithInv.loadedQtyMt || 0) * 10).toFixed(3))
+      : Number((Number(s.quantityMt || 0) * 10).toFixed(3));
+    const rate = Number(
+      linkedTruckWithInv?.commodityItems?.[0]?.rate ??
+        s.commodityItems?.[0]?.rate ??
+        s.commodityItems?.[0]?.ratePerKg ??
+        0,
+    );
 
-    // 2. Mudat: qty * 5% readable * rate user input (prefilled ni hogi)
-    this.mudatQtyTon = qtyTon;
-    this.mudatRate = null;
-    this.calcMudat();
+    this.applyQtyAndRate(qtyQtl, rate);
 
-    // 3. Labour: Qty * 12/15 rate koi bhi ek select kre
-    this.labourQtyTon = qtyTon;
-    this.labourRate = 12;
-    this.calcLabour();
-
-    // 5. Brokerage: qty * 7/10
-    this.brokerageQtyTon = qtyTon;
-    this.brokerageRate = 7;
-    this.calcBrokerage();
-
-    // Check linked invoice
-    if (s.invoiceNo) {
+    if (linkedTruckWithInv?.invoiceNo) {
+      this.form.invoiceNo = linkedTruckWithInv.invoiceNo.trim();
+      this.updateInvoiceSelection();
+    } else if (s.invoiceNo) {
       this.form.invoiceNo = s.invoiceNo;
-      this.onInvoiceSelect();
+      this.updateInvoiceSelection();
     } else {
-      const party = this.form.buyer || this.form.seller;
+      const party = this.form.buyer || '';
       const match = this.eligibleInvoices.find(
         (inv) => inv.partyName.toLowerCase() === party.toLowerCase(),
       );
       if (match) {
         this.form.invoiceNo = match.invoiceNo;
-        this.onInvoiceSelect();
+        this.updateInvoiceSelection();
       }
     }
 
@@ -243,51 +267,108 @@ export class JunralEntriesComponent implements OnInit {
     }
   }
 
-  onInvoiceSelect(): void {
+  onInvoiceSelect(value?: string | null): void {
+    if (value !== undefined) {
+      this.form.invoiceNo = value || null;
+    }
     if (!this.form.invoiceNo) {
       this.selectedInvoice = null;
       return;
     }
+
     const cleanNo = this.form.invoiceNo.trim().toLowerCase();
-    const inv = this.allInvoices.find(
-      (i) => i.invoiceNo.trim().toLowerCase() === cleanNo,
+
+    // 1. Match against Truck Entry Invoice Number
+    const matchedTruck = this.trucks.find(
+      (t) => t.invoiceNo && t.invoiceNo.trim().toLowerCase() === cleanNo,
     );
-    if (inv) {
-      this.selectedInvoice = inv;
-      if (inv.partyRole === 'Buyer') {
-        if (!this.form.buyer) this.form.buyer = inv.partyName;
-      } else {
-        if (!this.form.seller) this.form.seller = inv.partyName;
+    if (matchedTruck) {
+      const linkedSauda = matchedTruck.saudaId
+        ? this.saudas.find((s) => s.id === matchedTruck.saudaId) || null
+        : null;
+      if (linkedSauda) {
+        this.selectedSaudaNo = linkedSauda.saudaNo;
+        this.selectedSauda = linkedSauda;
+        this.form.saudaNo = linkedSauda.saudaNo;
       }
-    } else {
-      this.selectedInvoice = null;
+
+      const buyerParty =
+        matchedTruck.buyerName ||
+        linkedSauda?.buyerName ||
+        matchedTruck.partyName ||
+        linkedSauda?.partyName ||
+        '';
+      if (buyerParty) {
+        this.form.buyer = buyerParty;
+      }
+
+      const qtyQtl = Number((Number(matchedTruck.loadedQtyMt || 0) * 10).toFixed(3));
+      const rate = Number(
+        matchedTruck.commodityItems?.[0]?.rate ??
+          linkedSauda?.commodityItems?.[0]?.rate ??
+          linkedSauda?.commodityItems?.[0]?.ratePerKg ??
+          0,
+      );
+      this.applyQtyAndRate(qtyQtl, rate);
+
+      if (!this.form.narration) {
+        this.form.narration = `Journal adjustment against Truck ${matchedTruck.entryNo} (Invoice #${matchedTruck.invoiceNo})`;
+      }
+    }
+
+    // 2. Match against System Invoices for pending balance tracking & fallback qty/rate prefill
+    this.updateInvoiceSelection();
+    if (this.selectedInvoice) {
+      if (!this.form.buyer && this.selectedInvoice.partyRole === 'Buyer') {
+        this.form.buyer = this.selectedInvoice.partyName;
+      }
+      if (!matchedTruck && this.selectedInvoice.linkedSaudas?.length) {
+        const firstLinked = this.selectedInvoice.linkedSaudas[0];
+        const linkedSauda = this.saudas.find(
+          (s) => s.id === firstLinked.saudaId || s.saudaNo === firstLinked.saudaNo,
+        );
+        const qtyQtl = Number(
+          (Number(firstLinked.quantityMt || linkedSauda?.quantityMt || 0) * 10).toFixed(3),
+        );
+        const rate = Number(
+          linkedSauda?.commodityItems?.[0]?.rate ??
+            linkedSauda?.commodityItems?.[0]?.ratePerKg ??
+            0,
+        );
+        this.applyQtyAndRate(qtyQtl, rate);
+      }
     }
   }
 
   private updateInvoiceSelection(): void {
     if (this.form.invoiceNo) {
+      const cleanNo = this.form.invoiceNo.trim().toLowerCase();
       this.selectedInvoice =
-        this.allInvoices.find((i) => i.invoiceNo === this.form.invoiceNo) || null;
+        this.allInvoices.find((i) => i.invoiceNo.trim().toLowerCase() === cleanNo) || null;
+    } else {
+      this.selectedInvoice = null;
     }
   }
 
   // ── Calculation Handlers ────────────────────────────────────────────────
   calcDharamKanta(): void {
-    const qty = Number(this.dkQtyTon || 0);
+    const qty = Number(this.dkQtyQtl || 0);
+    const gm = Number(this.dkGm || 0);
     const rate = Number(this.dkRate || 0);
-    this.form.dharamKanta = Math.round(qty * 0.5 * rate);
+    this.form.dharamKanta = Number((qty * (gm / 1000) * rate).toFixed(2));
   }
 
   calcMudat(): void {
-    const qty = Number(this.mudatQtyTon || 0);
+    const qty = Number(this.mudatQtyQtl || 0);
+    const pct = Number(this.mudatPercent || 0);
     const rate = Number(this.mudatRate || 0);
-    this.form.mudat = Number((qty * rate * 0.05).toFixed(2));
+    this.form.mudat = Number((qty * rate * (pct / 100)).toFixed(2));
   }
 
   calcLabour(): void {
-    const qty = Number(this.labourQtyTon || 0);
+    const qty = Number(this.labourQtyQtl || 0);
     const rate = Number(this.labourRate || 0);
-    this.form.labour = Math.round(qty * rate);
+    this.form.labour = Number((qty * rate).toFixed(2));
   }
 
   setLabourRate(rate: number): void {
@@ -296,9 +377,9 @@ export class JunralEntriesComponent implements OnInit {
   }
 
   calcBrokerage(): void {
-    const qty = Number(this.brokerageQtyTon || 0);
+    const qty = Number(this.brokerageQtyQtl || 0);
     const rate = Number(this.brokerageRate || 0);
-    this.form.brokerage = Math.round(qty * rate);
+    this.form.brokerage = Number((qty * rate).toFixed(2));
   }
 
   setBrokerageRate(rate: number): void {
@@ -307,9 +388,9 @@ export class JunralEntriesComponent implements OnInit {
   }
 
   saveJournalEntry(): void {
-    if (!this.form.invoiceNo && !this.form.buyer && !this.form.seller && !this.form.saudaNo) {
+    if (!this.form.invoiceNo && !this.form.buyer && !this.form.saudaNo) {
       this.notificationService.show(
-        'Please select a Sauda or Invoice to record journal adjustments.',
+        'Please select a Sauda, Invoice Number, or Buyer Party to record journal adjustments.',
         'error',
         3500,
       );
@@ -328,9 +409,11 @@ export class JunralEntriesComponent implements OnInit {
     const payload = {
       entryDate: this.form.entryDate,
       saudaNo: this.selectedSauda?.saudaNo || this.form.saudaNo || undefined,
-      buyerName: this.form.buyer || '—',
-      sellerName: this.form.seller || '—',
-      invoiceNo: this.form.invoiceNo || (this.selectedSauda ? `SAU-${this.selectedSauda.saudaNo}` : 'DIRECT-JV'),
+      buyerName: (this.form.buyer || '').trim() || '—',
+      sellerName: '',
+      invoiceNo:
+        (this.form.invoiceNo || '').trim() ||
+        (this.selectedSauda ? `SAU-${this.selectedSauda.saudaNo}` : 'DIRECT-JV'),
       invoiceId: this.selectedInvoice?.id,
       originalInvoicePendingAmount: this.invoicePendingAmount,
       dharamKanta: Number(this.form.dharamKanta || 0),
@@ -367,9 +450,8 @@ export class JunralEntriesComponent implements OnInit {
     this.form = {
       entryDate: new Date().toISOString().slice(0, 10),
       saudaNo: '',
-      buyer: '',
-      seller: '',
-      invoiceNo: '',
+      buyer: null,
+      invoiceNo: null,
       dharamKanta: 0,
       mudat: 0,
       labour: 0,
@@ -383,18 +465,20 @@ export class JunralEntriesComponent implements OnInit {
       narration: '',
     };
 
-    this.dkQtyTon = 0;
-    this.dkRate = null;
+    this.dkQtyQtl = 0;
+    this.dkGm = 500;
+    this.dkRate = 0;
 
-    this.mudatQtyTon = 0;
-    this.mudatRate = null;
+    this.mudatQtyQtl = 0;
+    this.mudatPercent = 5;
+    this.mudatRate = 0;
 
-    this.labourQtyTon = 0;
+    this.labourQtyQtl = 0;
     this.labourRate = 12;
 
     this.claimRemarks = '';
 
-    this.brokerageQtyTon = 0;
+    this.brokerageQtyQtl = 0;
     this.brokerageRate = 7;
 
     this.interestRemarks = '';
@@ -414,7 +498,6 @@ export class JunralEntriesComponent implements OnInit {
           e.invoiceNo.toLowerCase().includes(term) ||
           (e.saudaNo && e.saudaNo.toLowerCase().includes(term)) ||
           e.buyerName.toLowerCase().includes(term) ||
-          e.sellerName.toLowerCase().includes(term) ||
           e.narration.toLowerCase().includes(term),
       );
     }

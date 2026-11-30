@@ -10,7 +10,10 @@ import { CommonModule, DecimalPipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { BsDatepickerConfig, BsDatepickerModule } from 'ngx-bootstrap/datepicker';
+import {
+  BsDatepickerConfig,
+  BsDatepickerModule,
+} from 'ngx-bootstrap/datepicker';
 import {
   FirmRecord,
   SaudaErpMockService,
@@ -57,8 +60,8 @@ interface RecentSaudaItem {
   styleUrl: './dashboard.component.scss',
   templateUrl: './dashboard.component.html',
   host: {
-    '(document:click)': 'onDocumentClick($event)'
-  }
+    '(document:click)': 'onDocumentClick($event)',
+  },
 })
 export class DashboardComponent implements OnInit {
   public erpService = inject(SaudaErpMockService);
@@ -70,9 +73,7 @@ export class DashboardComponent implements OnInit {
   selectedFirm = 'All Firms';
   firmsList: string[] = ['All Firms'];
   selectedPeriod = 'November 2026';
-  periodOptions: string[] = [
-    
-  ];
+  periodOptions: string[] = [];
 
   // Year & Multi-Month Filter State
   availableYears: number[] = [2026, 2025, 2024, 2023];
@@ -193,7 +194,9 @@ export class DashboardComponent implements OnInit {
       return `Select Months (${this.selectedYear})`;
     }
     if (this.selectedMonthIndexes.length === 1) {
-      const m = this.monthsList.find((item) => item.index === this.selectedMonthIndexes[0]);
+      const m = this.monthsList.find(
+        (item) => item.index === this.selectedMonthIndexes[0],
+      );
       return `${m?.name || ''} ${this.selectedYear}`;
     }
     if (this.selectedMonthIndexes.length <= 3) {
@@ -258,19 +261,19 @@ export class DashboardComponent implements OnInit {
     {
       commodity: 'Ground Nut',
       totalQty: 31.2,
-      unit: 'MT',
+      unit: 'QTL',
       iconType: 'groundnut',
     },
     {
       commodity: 'Chana',
       totalQty: 24.8,
-      unit: 'MT',
+      unit: 'QTL',
       iconType: 'chana',
     },
     {
       commodity: 'Guar',
       totalQty: 18.0,
-      unit: 'MT',
+      unit: 'QTL',
       iconType: 'guar',
     },
   ];
@@ -281,19 +284,19 @@ export class DashboardComponent implements OnInit {
       warehouse: 'Desert Mandi Yard A',
       city: 'Jodhpur',
       totalQty: 34.0,
-      unit: 'MT',
+      unit: 'QTL',
     },
     {
       warehouse: 'Kota Grain Silo',
       city: 'Kota',
       totalQty: 24.0,
-      unit: 'MT',
+      unit: 'QTL',
     },
     {
       warehouse: 'Rajasthan Agro Godown 4',
       city: 'Bikaner',
       totalQty: 16.0,
-      unit: 'MT',
+      unit: 'QTL',
     },
   ];
 
@@ -312,7 +315,7 @@ export class DashboardComponent implements OnInit {
       type: 'Sales',
       party: 'M/s Raj Traders',
       commodity: 'Ground Nut',
-      qty: '20 MT',
+      qty: '20 QTL',
       value: '₹4.00 L',
     },
     {
@@ -321,7 +324,7 @@ export class DashboardComponent implements OnInit {
       type: 'Purchase',
       party: 'M/s Shree Agri',
       commodity: 'Chana',
-      qty: '15 MT',
+      qty: '15 QTL',
       value: '₹2.25 L',
     },
     {
@@ -330,7 +333,7 @@ export class DashboardComponent implements OnInit {
       type: 'Direct Sale',
       party: 'M/s Omni Exports',
       commodity: 'Guar',
-      qty: '30 MT',
+      qty: '30 QTL',
       value: '₹0.60 L',
     },
   ];

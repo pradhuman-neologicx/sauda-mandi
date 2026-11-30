@@ -1,11 +1,25 @@
-import { Component, ElementRef, OnInit, ChangeDetectionStrategy, input, output, OnDestroy, inject } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  OnInit,
+  ChangeDetectionStrategy,
+  input,
+  output,
+  OnDestroy,
+  inject,
+} from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { JwtService } from 'src/app/core/services/jwt.service';
 import { ApiService } from 'src/app/core/services/api.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
-import { UpperCasePipe, SlicePipe, DatePipe, NgOptimizedImage } from '@angular/common';
+import {
+  UpperCasePipe,
+  SlicePipe,
+  DatePipe,
+  NgOptimizedImage,
+} from '@angular/common';
 
 export interface Notification {
   id: string;
@@ -26,10 +40,18 @@ export interface Notification {
   templateUrl: './sidenav-header.component.html',
   styleUrl: './sidenav-header.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [MatIconButton, MatIcon, RouterLink, UpperCasePipe, SlicePipe, DatePipe, NgOptimizedImage],
+  imports: [
+    MatIconButton,
+    MatIcon,
+    RouterLink,
+    UpperCasePipe,
+    SlicePipe,
+    DatePipe,
+    NgOptimizedImage,
+  ],
   host: {
-    '(document:click)': 'onClick($event)'
-  }
+    '(document:click)': 'onClick($event)',
+  },
 })
 export class SidenavHeaderComponent implements OnInit, OnDestroy {
   private elementRef = inject(ElementRef);
@@ -62,24 +84,28 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
         data: {
           booking_id: 'SD-2026-004',
           member_name: 'Shree Ganesh Agro Mills',
-          asset_name: '50 MT Wheat (Lokwan)',
+          asset_name: '50 QTL Wheat (Lokwan)',
           message: 'New Sauda contract created',
           type: 'sauda',
         },
         read_at: null,
-        created_at: new Date(new Date().getTime() - 1000 * 60 * 12).toISOString(),
+        created_at: new Date(
+          new Date().getTime() - 1000 * 60 * 12,
+        ).toISOString(),
       },
       {
         id: 'uuid-2',
         data: {
           booking_id: 'TRK-2026-103',
           member_name: 'RJ-14-GH-4821',
-          asset_name: '25 MT Mustard Seed',
+          asset_name: '25 QTL Mustard Seed',
           message: 'Truck dispatched against SD-2026-002',
           type: 'truck',
         },
         read_at: null,
-        created_at: new Date(new Date().getTime() - 1000 * 60 * 60 * 2).toISOString(),
+        created_at: new Date(
+          new Date().getTime() - 1000 * 60 * 60 * 2,
+        ).toISOString(),
       },
     ];
   }
@@ -99,7 +125,11 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
     // Mock Action
     this.notifications = this.notifications.filter((n) => n.id !== uuid);
     if (this.notifications.length === 0) this.isMenuOpen = false;
-    this.notificationService.show('Notification marked as read (Mock)', 'success', 2000);
+    this.notificationService.show(
+      'Notification marked as read (Mock)',
+      'success',
+      2000,
+    );
   }
 
   clearNotifications() {
@@ -116,7 +146,11 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
     // Mock Action
     this.notifications = [];
     this.isMenuOpen = false;
-    this.notificationService.show('All notifications cleared (Mock)', 'success', 2000);
+    this.notificationService.show(
+      'All notifications cleared (Mock)',
+      'success',
+      2000,
+    );
   }
 
   clearSearch(): void {
