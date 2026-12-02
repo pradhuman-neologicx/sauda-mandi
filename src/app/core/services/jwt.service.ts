@@ -1,240 +1,290 @@
-import { HttpClient } from '@angular/common/http';
-import { Injectable, inject } from '@angular/core';
+import { Injectable } from '@angular/core';
+
+export interface SaudaUser {
+  id: number;
+  name: string;
+  email: string;
+  mobile?: string;
+  role: string;
+  status?: string;
+  password_setup_status?: string;
+  firms?: Array<{ id: number; name: string }>;
+  last_login_at?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface SaudaLoginData {
+  token: string;
+  token_type?: string;
+  expires_at?: string;
+  user: SaudaUser;
+}
+
+const SAUDA_KEYS = {
+  isLoggedIn: 'sauda_is_logged_in',
+  token: 'sauda_token',
+  tokenType: 'sauda_token_type',
+  expiresAt: 'sauda_expires_at',
+  user: 'sauda_user',
+  userId: 'sauda_user_id',
+  userName: 'sauda_user_name',
+  userEmail: 'sauda_user_email',
+  userMobile: 'sauda_user_mobile',
+  userRole: 'sauda_user_role',
+  userStatus: 'sauda_user_status',
+  passwordSetupStatus: 'sauda_password_setup_status',
+  userFirms: 'sauda_user_firms',
+  roles: 'sauda_roles',
+  loginAs: 'sauda_login_as',
+  firstLogin: 'sauda_is_first_login',
+  partyId: 'sauda_party_id',
+  type: 'sauda_type',
+  imageUrl: 'sauda_image_url',
+} as const;
 
 @Injectable({
   providedIn: 'root',
 })
 export class JwtService {
-  private http = inject(HttpClient);
+  /** Persist full login response (`data` from `/auth/login`) using `sauda_` keys. */
+  saveLoginSession(loginData: SaudaLoginData): void {
+    if (!loginData) return;
 
+    if (loginData.token) {
+      this.saveToken(loginData.token);
+    }
+    if (loginData.token_type) {
+      window.localStorage.setItem(SAUDA_KEYS.tokenType, loginData.token_type);
+    }
+    if (loginData.expires_at) {
+      window.localStorage.setItem(SAUDA_KEYS.expiresAt, loginData.expires_at);
+    }
+    if (loginData.user) {
+      this.saveUser(loginData.user);
+    }
+    this.isLoggedIn(true);
+  }
 
-  // admin panel
+  /** Persist user object and derived profile fields using `sauda_` keys. */
+  saveUser(user: SaudaUser): void {
+    if (!user) return;
+
+    window.localStorage.setItem(SAUDA_KEYS.user, JSON.stringify(user));
+    if (user.id !== undefined && user.id !== null) {
+      this.savepanelUserId(user.id);
+    }
+    if (user.name) {
+      this.saveadminame(user.name);
+    }
+    if (user.email) {
+      window.localStorage.setItem(SAUDA_KEYS.userEmail, user.email);
+    }
+    if (user.mobile) {
+      window.localStorage.setItem(SAUDA_KEYS.userMobile, user.mobile);
+    }
+    if (user.role) {
+      this.saveAdminRole(user.role);
+    }
+    if (user.status) {
+      window.localStorage.setItem(SAUDA_KEYS.userStatus, user.status);
+    }
+    if (user.password_setup_status) {
+      window.localStorage.setItem(
+        SAUDA_KEYS.passwordSetupStatus,
+        user.password_setup_status,
+      );
+    }
+    if (Array.isArray(user.firms)) {
+      window.localStorage.setItem(
+        SAUDA_KEYS.userFirms,
+        JSON.stringify(user.firms),
+      );
+    }
+  }
+
+  getUser(): SaudaUser | null {
+    const raw = window.localStorage.getItem(SAUDA_KEYS.user);
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as SaudaUser;
+    } catch {
+      return null;
+    }
+  }
 
   getisLoggedIn(): boolean {
-    return window.localStorage.getItem('isloggedIn') === 'true';
-  }
-  isLoggedIn(isloggedIn: boolean) {
-    window.localStorage['isloggedIn'] =
-      isloggedIn !== undefined ? isloggedIn : false;
+    return window.localStorage.getItem(SAUDA_KEYS.isLoggedIn) === 'true';
   }
 
-  getLoginAs(): number {
-    return window.localStorage['LoginAs'];
-  }
-
-  saveLoginAs(LoginAs: number) {
-    window.localStorage['LoginAs'] = LoginAs;
-  }
-
-  saveRoles(roles: any) {
-    localStorage.setItem('roles', JSON.stringify(roles));
-  }
-
-  getRoles() {
-    return JSON.parse(localStorage.getItem('roles') || '[]');
-  }
-
-  getfirstLoggedIn(): boolean {
-    return window.localStorage['isfirstlogin'];
-  }
-  firstLoggedIn(isfirstlogin: boolean) {
-    window.localStorage['isfirstlogin'] =
-      isfirstlogin !== undefined ? isfirstlogin : false;
-  }
-
-  getSession(): string {
-    return window.localStorage['Session'];
-  }
-
-  saveSession(Session: string) {
-    window.localStorage['Session'] = Session;
-  }
-  getName(): string {
-    return window.localStorage['name'];
-  }
-
-  saveName(name: string) {
-    window.localStorage['name'] = name;
-  }
-
-  getSessionStartdate(): string {
-    return window.localStorage['Sessionstartdate'];
-  }
-
-  saveSessionStartdate(Session: string) {
-    window.localStorage['Sessionstartdate'] = Session;
-  }
-
-  getSessionEnddate(): string {
-    return window.localStorage['SessionEnddate'];
-  }
-
-  saveSessionEnddate(Session: string) {
-    window.localStorage['SessionEnddate'] = Session;
-  }
-
-  getpanelUserId(): number {
-    return window.localStorage['panel_user_id'];
-  }
-
-  savepanelUserId(userid: number) {
-    window.localStorage['panel_user_id'] = userid;
-  }
-  getadminame(): string {
-    return window.localStorage['adminname'];
-  }
-
-  saveadminame(adminname: string) {
-    window.localStorage['adminname'] = adminname;
-  }
-
-  saveAdminToken(Token: string) {
-    window.localStorage['Token'] = Token;
-  }
-  saveAdminRole(Role: string) {
-    window.localStorage['Role'] = Role;
-  }
-  getadmiRole(): string {
-    return window.localStorage['Role'];
-  }
-  getpanelPartyId(): number {
-    return window.localStorage['Party_id'];
-  }
-
-  savePartyId(Party_id: number) {
-    window.localStorage['Party_id'] = Party_id;
-  }
-
-  getType(): string {
-    return window.localStorage['Type'];
-  }
-
-  saveType(Type: string) {
-    window.localStorage['Type'] = Type;
+  isLoggedIn(isloggedIn: boolean): void {
+    window.localStorage.setItem(
+      SAUDA_KEYS.isLoggedIn,
+      String(isloggedIn === true),
+    );
   }
 
   getToken(): string {
-    return window.localStorage['Token'];
+    return window.localStorage.getItem(SAUDA_KEYS.token) || '';
   }
 
-  saveToken(Token: string) {
-    window.localStorage['Token'] = Token;
+  saveToken(token: string): void {
+    window.localStorage.setItem(SAUDA_KEYS.token, token);
   }
 
-  // Profile Image of
-  getImageUrl(): string {
-    return window.localStorage['ImageUrl'];
+  saveAdminToken(token: string): void {
+    this.saveToken(token);
   }
 
-  saveImageUrl(ImageUrl: string) {
-    window.localStorage['ImageUrl'] = ImageUrl;
+  getTokenType(): string {
+    return window.localStorage.getItem(SAUDA_KEYS.tokenType) || 'Bearer';
+  }
+
+  getTokenExpiresAt(): string {
+    return window.localStorage.getItem(SAUDA_KEYS.expiresAt) || '';
+  }
+
+  getpanelUserId(): number {
+    const raw = window.localStorage.getItem(SAUDA_KEYS.userId);
+    return raw ? Number(raw) : 0;
+  }
+
+  savepanelUserId(userid: number): void {
+    window.localStorage.setItem(SAUDA_KEYS.userId, String(userid));
   }
 
   getUserId(): string {
-    return window.localStorage['user_id'];
+    return window.localStorage.getItem(SAUDA_KEYS.userId) || '';
   }
 
-  saveUserId(user_id: string) {
-    window.localStorage['user_id'] = user_id;
+  saveUserId(user_id: string): void {
+    window.localStorage.setItem(SAUDA_KEYS.userId, user_id);
   }
 
-  // student panel
-  getstudentLoggedIn(): boolean {
-    return window.localStorage['isloggedStudent'];
-  }
-  isstudentLoggedIn(isloggedStudent: boolean) {
-    window.localStorage['isloggedStudent'] =
-      isloggedStudent !== undefined ? isloggedStudent : false;
+  getadminame(): string {
+    return window.localStorage.getItem(SAUDA_KEYS.userName) || '';
   }
 
-  getSessionStartdateStudent(): string {
-    return window.localStorage['SessionstartdateStudent'];
+  saveadminame(adminname: string): void {
+    window.localStorage.setItem(SAUDA_KEYS.userName, adminname);
   }
 
-  saveSessionStartdateStudent(Session: string) {
-    window.localStorage['SessionstartdateStudent'] = Session;
+  getName(): string {
+    return this.getadminame();
   }
 
-  getSessionEnddateStudent(): string {
-    return window.localStorage['SessionEnddateStudent'];
+  saveName(name: string): void {
+    this.saveadminame(name);
   }
 
-  saveSessionEnddateStudent(Session: string) {
-    window.localStorage['SessionEnddateStudent'] = Session;
+  getUserEmail(): string {
+    return window.localStorage.getItem(SAUDA_KEYS.userEmail) || '';
   }
 
-  getSessionStudent(): string {
-    return window.localStorage['SessionStudent'];
+  getUserMobile(): string {
+    return window.localStorage.getItem(SAUDA_KEYS.userMobile) || '';
   }
 
-  saveSessionStudent(Session: string) {
-    window.localStorage['SessionStudent'] = Session;
+  getUserStatus(): string {
+    return window.localStorage.getItem(SAUDA_KEYS.userStatus) || '';
   }
 
-  getpanelUserIdStudent(): string {
-    return window.localStorage['panel_user_idStudent'];
+  getPasswordSetupStatus(): string {
+    return window.localStorage.getItem(SAUDA_KEYS.passwordSetupStatus) || '';
   }
 
-  savepanelUserIdStudent(userid: string) {
-    window.localStorage['panel_user_idStudent'] = userid;
+  getUserFirms(): Array<{ id: number; name: string }> {
+    const raw = window.localStorage.getItem(SAUDA_KEYS.userFirms);
+    if (!raw) return [];
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return [];
+    }
   }
 
-  getTokenStudent(): string {
-    return window.localStorage['TokenStudent'];
+  saveAdminRole(role: string): void {
+    window.localStorage.setItem(SAUDA_KEYS.userRole, role);
   }
 
-  saveTokenStudent(Token: string) {
-    window.localStorage['TokenStudent'] = Token;
+  getadmiRole(): string {
+    return window.localStorage.getItem(SAUDA_KEYS.userRole) || '';
   }
 
-  // Profile Image of
-  getImageUrlStudent(): string {
-    return window.localStorage['ImageUrlStudent'];
+  saveRoles(roles: any): void {
+    window.localStorage.setItem(SAUDA_KEYS.roles, JSON.stringify(roles));
   }
 
-  saveImageUrlStudent(ImageUrl: string) {
-    window.localStorage['ImageUrlStudent'] = ImageUrl;
+  getRoles(): any {
+    try {
+      return JSON.parse(
+        window.localStorage.getItem(SAUDA_KEYS.roles) || '[]',
+      );
+    } catch {
+      return [];
+    }
   }
 
-  getUserIdStudent(): string {
-    return window.localStorage['user_idStudent'];
+  getLoginAs(): number {
+    const raw = window.localStorage.getItem(SAUDA_KEYS.loginAs);
+    return raw as any;
   }
 
-  saveUserIdStudent(user_id: string) {
-    window.localStorage['user_idStudent'] = user_id;
+  saveLoginAs(loginAs: number): void {
+    window.localStorage.setItem(SAUDA_KEYS.loginAs, String(loginAs));
   }
 
-  getLoginAsStudent(): number {
-    return window.localStorage['LoginAsStudent'];
+  getfirstLoggedIn(): boolean {
+    return window.localStorage.getItem(SAUDA_KEYS.firstLogin) === 'true';
   }
 
-  saveLoginAsStudent(LoginAs: number) {
-    window.localStorage['LoginAsStudent'] = LoginAs;
+  firstLoggedIn(isfirstlogin: boolean): void {
+    window.localStorage.setItem(
+      SAUDA_KEYS.firstLogin,
+      String(isfirstlogin === true),
+    );
   }
 
-  ///call on logout
-  clearStorage() {
-    window.localStorage.removeItem('isloggedIn');
-    window.localStorage.removeItem('panel_user_id');
-
-    window.localStorage.removeItem('Token');
-    window.localStorage.removeItem('Role');
-    window.localStorage.removeItem('adminname');
-    window.localStorage.removeItem('isfirstlogin');
-
-    // window.localStorage.removeItem("isloggedStudent");
+  getpanelPartyId(): number {
+    return Number(window.localStorage.getItem(SAUDA_KEYS.partyId) || 0);
   }
 
-  clearStorageStudent() {
-    window.localStorage.removeItem('isloggedStudent');
-    window.localStorage.removeItem('user_idStudent');
-    window.localStorage.removeItem('panel_user_idStudent');
-    window.localStorage.removeItem('LoginAsStudent');
+  savePartyId(partyId: number): void {
+    window.localStorage.setItem(SAUDA_KEYS.partyId, String(partyId));
+  }
 
-    window.localStorage.removeItem('TokenStudent');
-    window.localStorage.removeItem('SessionStudent');
-    window.localStorage.removeItem('ImageUrlStudent');
-    window.localStorage.removeItem('SessionstartdateStudent');
-    window.localStorage.removeItem('SessionEnddateStudent');
+  getType(): string {
+    return window.localStorage.getItem(SAUDA_KEYS.type) || '';
+  }
+
+  saveType(type: string): void {
+    window.localStorage.setItem(SAUDA_KEYS.type, type);
+  }
+
+  getImageUrl(): string {
+    return window.localStorage.getItem(SAUDA_KEYS.imageUrl) || '';
+  }
+
+  saveImageUrl(imageUrl: string): void {
+    window.localStorage.setItem(SAUDA_KEYS.imageUrl, imageUrl);
+  }
+
+  /** Clear all `sauda_` auth keys (and legacy unprefixed keys) on logout / 401. */
+  clearStorage(): void {
+    Object.values(SAUDA_KEYS).forEach((key) => {
+      window.localStorage.removeItem(key);
+    });
+
+    // Clean up legacy unprefixed keys if present
+    [
+      'isloggedIn',
+      'panel_user_id',
+      'Token',
+      'Role',
+      'adminname',
+      'isfirstlogin',
+      'roles',
+      'LoginAs',
+    ].forEach((legacyKey) => window.localStorage.removeItem(legacyKey));
   }
 }

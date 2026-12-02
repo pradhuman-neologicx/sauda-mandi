@@ -1,4 +1,10 @@
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  OnInit,
+  inject,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   FormBuilder,
@@ -9,21 +15,39 @@ import {
 } from '@angular/forms';
 import { NgxPaginationModule } from 'ngx-pagination';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { combineLatest } from 'rxjs';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs/operators';
 import {
-  InvCategoryRecord,
-  InvProductRecord,
-  InvSubCategoryRecord,
-  PackagingUom,
-  PackagingUomRecord,
-  SaudaErpMockService,
-  WeightUom,
-} from 'src/app/core/services/sauda-erp-mock.service';
+  MastersService,
+  ProductApiItem,
+  ProductPayload,
+} from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export interface PackagingUomOption extends PackagingUomRecord {
-  displayLabel?: string;
+export interface LookupCategory {
+  id: number;
+  name: string;
+}
+
+export interface LookupSubCategory {
+  id: number;
+  name: string;
+  category_id: number;
+}
+
+export interface LookupUom {
+  id: number;
+  name: string;
+}
+
+export interface ProductViewRecord {
+  id: number;
+  name: string;
+  categoryId: number;
+  categoryName: string;
+  subCategoryId: number;
+  subCategoryName: string;
+  uoms: Array<{ id: number; name: string }>;
+  isActive: boolean;
 }
 
 @Component({
@@ -38,31 +62,26 @@ export interface PackagingUomOption extends PackagingUomRecord {
   ],
   templateUrl: './product-master.component.html',
   styleUrl: './product-master.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class ProductMasterComponent implements OnInit {
   private fb = inject(FormBuilder);
-  private erpService = inject(SaudaErpMockService);
+  private mastersService = inject(MastersService);
   private notificationService = inject(NotificationService);
-  private destroyRef = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
 
-  products: InvProductRecord[] = [];
-  filteredProducts: InvProductRecord[] = [];
-  categories: InvCategoryRecord[] = [];
-  subCategories: InvSubCategoryRecord[] = [];
-  dynamicPackagingUoms: PackagingUomOption[] = [];
+  filteredProducts: ProductViewRecord[] = [];
+  totalProducts = 0;
 
-  readonly packagingUoms: PackagingUom[] = [
-    'Bag',
-    'Crate',
-    'Box',
-    'Carton',
-    'Sack',
-    'Loose',
-  ];
+  categories: LookupCategory[] = [];
+  subCategories: LookupSubCategory[] = [];
+  packagingUoms: LookupUom[] = [];
 
-  // Search (on Search button click)
+  // Search & Filters
   searchTerm = '';
   appliedSearchTerm = '';
+  selectedCategoryId: 'All' | number = 'All';
+  selectedSubCategoryId: 'All' | number = 'All';
   showReset = false;
 
   // Pagination
@@ -70,7 +89,6 @@ export class ProductMasterComponent implements OnInit {
   tableSize: number | 'all' = 10;
   tableSizes: (number | 'all')[] = [10, 25, 50, 'all'];
 
-  activeSubCategories: InvSubCategoryRecord[] = [];
   itemsPerPageCount: number = 10;
   showingStart: number = 0;
   showingEnd: number = 0;
@@ -79,162 +97,270 @@ export class ProductMasterComponent implements OnInit {
   isFormOpen = false;
   isViewOpen = false;
   isEditMode = false;
-  selectedProduct: InvProductRecord | null = null;
+  isSubmitting = false;
+  selectedProduct: ProductViewRecord | null = null;
   productForm!: FormGroup;
   formError = '';
 
   ngOnInit(): void {
     this.productForm = this.fb.group({
-      name: ['', [Validators.required, Validators.minLength(2)]],
-      subCategoryId: ['', Validators.required],
-      packagingUoms: [[], [Validators.required]],
+      name: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(2),
+          Validators.maxLength(150),
+          Validators.pattern(/^[^<>]*\S[^<>]*$/),
+        ],
+      ],
+      categoryId: ['', [Validators.required]],
+      subCategoryId: ['', [Validators.required]],
+      uomIds: [[], [Validators.required, Validators.minLength(1)]],
     });
 
-    combineLatest([
-      this.erpService.invProducts$,
-      this.erpService.invCategories$,
-      this.erpService.invSubCategories$,
-      this.erpService.packagingUoms$,
-    ])
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(([products, cats, subs, pkgs]) => {
-        this.products = products;
-        this.categories = cats;
-        this.subCategories = subs;
-        this.dynamicPackagingUoms = pkgs
-          .filter((p) => p.isActive)
-          .map((p) => ({
-            ...p,
-            displayLabel: p.name,
-          }));
-        this.activeSubCategories = this.subCategories.filter((sc) => sc.isActive);
-        this.applyFilters();
+    this.loadLookups();
+    this.loadProducts();
+  }
+
+  private mapProduct(item: ProductApiItem): ProductViewRecord {
+    const categoryId = item.sub_category?.category_id || 0;
+    const categoryName =
+      this.categories.find((c) => c.id === categoryId)?.name || '—';
+    return {
+      id: item.id,
+      name: item.name,
+      categoryId,
+      categoryName,
+      subCategoryId: item.sub_category_id,
+      subCategoryName: item.sub_category?.name || '—',
+      uoms: Array.isArray(item.uoms) ? item.uoms : [],
+      isActive: Boolean(item.is_active),
+    };
+  }
+
+  loadLookups(): void {
+    this.mastersService
+      .getLookups(['categories', 'sub_categories', 'uoms'])
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            this.categories = res.data.categories || [];
+            this.subCategories = res.data.sub_categories || [];
+            this.packagingUoms = res.data.uoms || [];
+            // Refresh categoryName on any already-loaded rows
+            this.filteredProducts = this.filteredProducts.map((p) => ({
+              ...p,
+              categoryName: this.getCategoryName(p.categoryId),
+            }));
+          }
+        },
       });
   }
 
+  loadProducts(): void {
+    const perPage = this.tableSize === 'all' ? 100 : Number(this.tableSize);
+    this.itemsPerPageCount = perPage;
 
-
-  getSubCategoryName(subId: string): string {
-    return this.subCategories.find((s) => s.id === subId)?.name || '—';
+    this.mastersService
+      .getProducts({
+        search: this.appliedSearchTerm,
+        category_id:
+          this.selectedCategoryId === 'All' ? '' : this.selectedCategoryId,
+        sub_category_id:
+          this.selectedSubCategoryId === 'All'
+            ? ''
+            : this.selectedSubCategoryId,
+        page: this.page,
+        per_page: perPage,
+      })
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const items: ProductApiItem[] = res.data.items || [];
+            this.filteredProducts = items.map((p) => this.mapProduct(p));
+            const pagination = res.data.pagination;
+            this.totalProducts =
+              pagination?.total ?? this.filteredProducts.length;
+            this.page = pagination?.current_page ?? this.page;
+            this.itemsPerPageCount = pagination?.per_page ?? perPage;
+            this.updatePaginationCounters();
+          }
+        },
+        error: () => {
+          this.filteredProducts = [];
+          this.totalProducts = 0;
+          this.updatePaginationCounters();
+        },
+      });
   }
 
-  getCategoryNameForSub(subId: string): string {
-    const sub = this.subCategories.find((s) => s.id === subId);
-    if (!sub) return '—';
-    return this.categories.find((c) => c.id === sub.categoryId)?.name || '—';
+  get filterSubCategories(): LookupSubCategory[] {
+    if (this.selectedCategoryId === 'All') {
+      return this.subCategories;
+    }
+    const catId = Number(this.selectedCategoryId);
+    return this.subCategories.filter((sc) => sc.category_id === catId);
+  }
+
+  get formSubCategories(): LookupSubCategory[] {
+    const catId = Number(this.productForm?.get('categoryId')?.value);
+    if (!catId) return [];
+    return this.subCategories.filter((sc) => sc.category_id === catId);
+  }
+
+  getCategoryName(categoryId: number): string {
+    return this.categories.find((c) => c.id === categoryId)?.name || '—';
+  }
+
+  onCategoryFilterChange(): void {
+    if (this.selectedCategoryId !== 'All') {
+      const catId = Number(this.selectedCategoryId);
+      const validSub = this.subCategories.some(
+        (sc) =>
+          sc.id === Number(this.selectedSubCategoryId) &&
+          sc.category_id === catId,
+      );
+      if (!validSub) {
+        this.selectedSubCategoryId = 'All';
+      }
+    }
+    this.page = 1;
+    this.loadProducts();
+  }
+
+  onSubCategoryFilterChange(): void {
+    this.page = 1;
+    this.loadProducts();
+  }
+
+  onFormCategoryChange(): void {
+    const currentSubId = Number(this.productForm.get('subCategoryId')?.value);
+    const catId = Number(this.productForm.get('categoryId')?.value);
+    const stillValid = this.subCategories.some(
+      (sc) => sc.id === currentSubId && sc.category_id === catId,
+    );
+    if (!stillValid) {
+      this.productForm.patchValue({ subCategoryId: '' });
+    }
   }
 
   onSearch(): void {
     this.appliedSearchTerm = this.searchTerm.trim();
-    this.showReset = this.appliedSearchTerm.length > 0;
     this.page = 1;
-    this.applyFilters();
-  }
-
-  applyFilters(): void {
-    const q = this.appliedSearchTerm.toLowerCase();
-    this.filteredProducts = this.products.filter(
-      (p) =>
-        !q ||
-        p.name.toLowerCase().includes(q) ||
-        this.getSubCategoryName(p.subCategoryId).toLowerCase().includes(q) ||
-        this.getCategoryNameForSub(p.subCategoryId).toLowerCase().includes(q),
-    );
-    this.updatePaginationCounters();
+    this.loadProducts();
   }
 
   resetFilters(): void {
     this.searchTerm = '';
     this.appliedSearchTerm = '';
-    this.showReset = false;
+    this.selectedCategoryId = 'All';
+    this.selectedSubCategoryId = 'All';
     this.page = 1;
-    this.applyFilters();
+    this.loadProducts();
   }
 
   updatePaginationCounters(): void {
-    this.itemsPerPageCount =
-      this.tableSize === 'all'
-        ? Math.max(1, this.filteredProducts.length)
-        : Number(this.tableSize);
-    if (this.filteredProducts.length === 0) {
+    this.showReset =
+      this.appliedSearchTerm.length > 0 ||
+      this.selectedCategoryId !== 'All' ||
+      this.selectedSubCategoryId !== 'All';
+
+    if (this.totalProducts === 0 || this.filteredProducts.length === 0) {
       this.showingStart = 0;
       this.showingEnd = 0;
     } else {
       this.showingStart = (this.page - 1) * this.itemsPerPageCount + 1;
       this.showingEnd = Math.min(
-        this.page * this.itemsPerPageCount,
-        this.filteredProducts.length,
+        this.showingStart + this.filteredProducts.length - 1,
+        this.totalProducts,
       );
     }
   }
 
   onTableSizeChange(): void {
     this.page = 1;
-    this.updatePaginationCounters();
+    this.loadProducts();
   }
 
   onTableDataChange(pageNumber: number): void {
     this.page = pageNumber;
-    this.updatePaginationCounters();
-  }
-
-  getProductUoms(prod: InvProductRecord | null | undefined): string[] {
-    if (!prod) return [];
-    if (prod.packagingUoms && prod.packagingUoms.length > 0) {
-      return prod.packagingUoms;
-    }
-    if (prod.packagingUom) {
-      return prod.packagingUom
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-    }
-    return [];
+    this.loadProducts();
   }
 
   selectAllUoms(): void {
-    const allNames = this.dynamicPackagingUoms.map((u) => u.name);
-    this.productForm.get('packagingUoms')?.setValue(allNames);
-    this.productForm.get('packagingUoms')?.markAsDirty();
+    const allIds = this.packagingUoms.map((u) => u.id);
+    this.productForm.get('uomIds')?.setValue(allIds);
+    this.productForm.get('uomIds')?.markAsDirty();
   }
 
   clearAllUoms(): void {
-    this.productForm.get('packagingUoms')?.setValue([]);
-    this.productForm.get('packagingUoms')?.markAsDirty();
+    this.productForm.get('uomIds')?.setValue([]);
+    this.productForm.get('uomIds')?.markAsDirty();
   }
 
   openAddModal(): void {
     this.isEditMode = false;
     this.selectedProduct = null;
     this.formError = '';
-    const defaultUoms =
-      this.dynamicPackagingUoms.length > 0
-        ? [this.dynamicPackagingUoms[0].name]
-        : ['Bag'];
+    this.loadLookups();
     this.productForm.reset({
       name: '',
-      subCategoryId: this.activeSubCategories[0]?.id || '',
-      packagingUoms: defaultUoms,
+      categoryId: '',
+      subCategoryId: '',
+      uomIds: [],
     });
     this.isFormOpen = true;
   }
 
-  openEditModal(prod: InvProductRecord): void {
+  openEditModal(prod: ProductViewRecord): void {
     this.isEditMode = true;
     this.selectedProduct = prod;
     this.formError = '';
-    const uoms = this.getProductUoms(prod);
+    this.loadLookups();
+
     this.productForm.reset({
       name: prod.name,
-      subCategoryId: prod.subCategoryId,
-      packagingUoms: uoms.length > 0 ? uoms : ['Bag'],
+      categoryId: prod.categoryId || '',
+      subCategoryId: prod.subCategoryId || '',
+      uomIds: prod.uoms.map((u) => u.id),
     });
     this.isFormOpen = true;
+
+    this.mastersService
+      .getProductById(prod.id)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const latest = this.mapProduct(res.data);
+            this.selectedProduct = latest;
+            this.productForm.patchValue({
+              name: latest.name,
+              categoryId: latest.categoryId || '',
+              subCategoryId: latest.subCategoryId || '',
+              uomIds: latest.uoms.map((u) => u.id),
+            });
+          }
+        },
+      });
   }
 
-  openViewModal(prod: InvProductRecord): void {
+  openViewModal(prod: ProductViewRecord): void {
     this.selectedProduct = prod;
     this.isViewOpen = true;
+
+    this.mastersService
+      .getProductById(prod.id)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            this.selectedProduct = this.mapProduct(res.data);
+          }
+        },
+      });
   }
 
   closeModals(): void {
@@ -252,45 +378,79 @@ export class ProductMasterComponent implements OnInit {
     }
 
     const v = this.productForm.value;
-    const selectedUoms: string[] = Array.isArray(v.packagingUoms)
-      ? v.packagingUoms
-      : v.packagingUoms
-        ? [v.packagingUoms]
-        : [];
+    const uomIds: number[] = Array.isArray(v.uomIds)
+      ? v.uomIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
+      : [];
 
-    if (selectedUoms.length === 0) {
+    if (uomIds.length === 0) {
+      this.productForm.get('uomIds')?.markAsTouched();
       this.formError = 'Please select at least one Packaging UOM.';
       return;
     }
 
-    const payload = {
-      name: v.name,
-      subCategoryId: v.subCategoryId,
-      packagingUom: selectedUoms.join(', '),
-      packagingUoms: selectedUoms,
-      weightUom: (this.selectedProduct?.weightUom || 'KG') as WeightUom,
-      minStock: 0,
+    const payload: ProductPayload = {
+      name: (v.name || '').trim(),
+      sub_category_id: Number(v.subCategoryId),
+      uom_ids: uomIds,
     };
 
-    const result =
+    this.isSubmitting = true;
+    const request$ =
       this.isEditMode && this.selectedProduct
-        ? this.erpService.updateInvProduct(this.selectedProduct.id, payload)
-        : this.erpService.createInvProduct(payload);
+        ? this.mastersService.updateProduct(this.selectedProduct.id, payload)
+        : this.mastersService.createProduct(payload);
 
-    if (!result.ok) {
-      this.formError = result.message;
-      this.notificationService.show(result.message, 'error', 3000);
-      return;
-    }
-
-    this.notificationService.show(result.message, 'success', 3000);
-    this.closeModals();
+    request$
+      .pipe(
+        finalize(() => {
+          this.isSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.isSubmitting = false;
+          if (res?.status === 200 || res?.status === 201) {
+            this.notificationService.show(
+              res.message ||
+                (this.isEditMode
+                  ? 'Product updated successfully'
+                  : 'Product created successfully'),
+              'success',
+              3000,
+            );
+            this.closeModals();
+            this.cdr.detectChanges();
+            this.loadProducts();
+          } else {
+            this.formError = res?.message || 'Operation failed';
+            this.cdr.detectChanges();
+          }
+        },
+        error: (err: any) => {
+          this.isSubmitting = false;
+          this.formError = err?.message || 'Failed to save product';
+          this.cdr.detectChanges();
+        },
+      });
   }
 
-  toggleStatus(prod: InvProductRecord): void {
-    const result = this.erpService.toggleInvProductStatus(prod.id);
-    if (result.ok) {
-      this.notificationService.show(result.message, 'success', 2500);
-    }
+  toggleStatus(prod: ProductViewRecord): void {
+    const nextStatus = !prod.isActive;
+    this.mastersService
+      .updateProductStatus(prod.id, nextStatus)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200) {
+            this.notificationService.show(
+              res.message || 'Product status updated',
+              'success',
+              2500,
+            );
+            this.loadProducts();
+          }
+        },
+      });
   }
 }

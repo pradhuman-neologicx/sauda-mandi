@@ -40,7 +40,11 @@ export class SidenavComponent implements OnInit {
 
   roles: any;
   ngOnInit(): void {
-    this.roles = this.jwtService.getadmiRole();
+    this.roles =
+      this.jwtService.getadmiRole() || this.jwtService.getUser()?.role || '';
+    const isOperationsExecutive =
+      String(this.roles).trim().toLowerCase() === 'operations executive';
+
     this.menuItems = [
       {
         index: 1,
@@ -48,62 +52,66 @@ export class SidenavComponent implements OnInit {
         label: 'Dashboard',
         route: '/admin/dashboard',
       },
-      {
-        index: 2,
-        icon: 'tune',
-        label: 'Configuration',
-        route: '/admin/configuration',
-        subItems: [
-          {
-            index: 21,
-            icon: 'business',
-            label: 'Firm Management',
-            route: '/admin/firm-management',
-          },
-          {
-            index: 22,
-            icon: 'groups',
-            label: 'Party Management',
-            route: '/admin/party-management',
-          },
-          {
-            index: 23,
-            icon: 'manage_accounts',
-            label: 'User Management',
-            route: '/admin/user-management',
-          },
-          {
-            index: 24,
-            icon: 'category',
-            label: 'Product Categories',
-            route: '/admin/inventory-management/categories',
-          },
-          {
-            index: 25,
-            icon: 'inventory',
-            label: 'Product Master',
-            route: '/admin/inventory-management/product-master',
-          },
-          {
-            index: 26,
-            icon: 'straighten',
-            label: 'UOM Master',
-            route: '/admin/configuration/uom',
-          },
-          {
-            index: 27,
-            icon: 'warehouse',
-            label: 'Warehouse Master',
-            route: '/admin/configuration/warehouse',
-          },
-          {
-            index: 28,
-            icon: 'domain',
-            label: 'Godown Master',
-            route: '/admin/configuration/godown',
-          },
-        ],
-      },
+      ...(isOperationsExecutive
+        ? []
+        : [
+            {
+              index: 2,
+              icon: 'tune',
+              label: 'Configuration',
+              route: '/admin/configuration',
+              subItems: [
+                {
+                  index: 21,
+                  icon: 'business',
+                  label: 'Firm Management',
+                  route: '/admin/firm-management',
+                },
+                {
+                  index: 22,
+                  icon: 'groups',
+                  label: 'Party Management',
+                  route: '/admin/party-management',
+                },
+                {
+                  index: 23,
+                  icon: 'manage_accounts',
+                  label: 'User Management',
+                  route: '/admin/user-management',
+                },
+                {
+                  index: 24,
+                  icon: 'category',
+                  label: 'Product Categories',
+                  route: '/admin/inventory-management/categories',
+                },
+                {
+                  index: 25,
+                  icon: 'inventory',
+                  label: 'Product Master',
+                  route: '/admin/inventory-management/product-master',
+                },
+                {
+                  index: 26,
+                  icon: 'straighten',
+                  label: 'UOM Master',
+                  route: '/admin/configuration/uom',
+                },
+                {
+                  index: 27,
+                  icon: 'warehouse',
+                  label: 'Warehouse Master',
+                  route: '/admin/configuration/warehouse',
+                },
+                {
+                  index: 28,
+                  icon: 'domain',
+                  label: 'Godown Master',
+                  route: '/admin/configuration/godown',
+                },
+              ],
+            },
+          ]),
       {
         index: 3,
         icon: 'inventory_2',
@@ -190,17 +198,15 @@ export class SidenavComponent implements OnInit {
   }
 
   logout() {
-    // Static logout while backend is not ready
-    this.jwtService.clearStorage();
-    this.router.navigate(['/sign_in']);
-    this.notificationService.show('Logged out successfully', 'success', 3000);
-
-    /* Uncomment when backend API is ready:
     this.loginService.Adminlogout().subscribe({
       next: (response: any) => {
         this.jwtService.clearStorage();
         this.router.navigate(['/sign_in']);
-        this.notificationService.show(response.message, 'success', 3000);
+        this.notificationService.show(
+          response.message || 'Logged out successfully',
+          'success',
+          3000,
+        );
       },
       error: (err: any) => {
         this.jwtService.clearStorage();
@@ -208,6 +214,5 @@ export class SidenavComponent implements OnInit {
         this.notificationService.show(err.message, 'error', 3000);
       },
     });
-    */
   }
 }

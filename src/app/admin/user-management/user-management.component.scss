@@ -505,6 +505,24 @@
   &.modal-lg {
     max-width: 820px;
   }
+
+  > form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .modal-body-erp {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .modal-footer-erp {
+    flex-shrink: 0;
+  }
 }
 
 .confirm-message-box {

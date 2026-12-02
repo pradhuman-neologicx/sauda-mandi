@@ -58,7 +58,6 @@
           <tr>
             <th style="width: 80px">S.No.</th>
             <th>Packaging UOM Name</th>
-            <th>Created Date</th>
             <th class="text-center" style="width: 140px">Status</th>
             <th class="text-center" style="width: 150px">Actions</th>
           </tr>
@@ -79,7 +78,7 @@
           id: 'pkgPagination',
           itemsPerPage: itemsPerPageCount,
           currentPage: page,
-          totalItems: filteredPackagingUoms.length,
+          totalItems: totalUoms,
           };
           track uom.id;
           let i = $index
@@ -87,7 +86,6 @@
           <tr [class.inactive-row]="!uom.isActive">
             <td class="num">{{ (page - 1) * itemsPerPageCount + i + 1 }}</td>
             <td class="fw-semibold text-dark">{{ uom.name }}</td>
-            <td class="num">{{ uom.createdAt }}</td>
             <td class="text-center">
               <button type="button" class="status-toggle-btn" [ngClass]="uom.isActive ? 'is-active' : 'is-inactive'"
                 (click)="togglePkgStatus(uom)">
@@ -117,10 +115,12 @@
     <div class="table-footer">
       <div class="pagination-info">
         Showing {{ showingStart }} to {{ showingEnd }} of
-        {{ filteredPackagingUoms.length }} entries
+        {{ totalUoms }} entries
       </div>
+      @if (totalUoms > 0) {
       <pagination-controls id="pkgPagination" (pageChange)="onTableDataChange($event)" previousLabel="Prev"
         nextLabel="Next" class="my-pagination"></pagination-controls>
+      }
     </div>
   </div>
 </div>
@@ -149,8 +149,20 @@
 
         <div class="field-group">
           <label>Packaging UOM Name <span class="req">*</span></label>
-          <input type="text" formControlName="name" class="erp-input"
-            placeholder="e.g. Bag, PP Bori, Jute Sack, Crate, Box" />
+          <input type="text" formControlName="name" class="erp-input" maxlength="50" placeholder="Enter UOM name" />
+          @if (pkgForm.get('name')?.touched && pkgForm.get('name')?.errors) {
+          <span class="field-err">
+            @if (pkgForm.get('name')?.errors?.['required']) {
+            Packaging UOM name is required.
+            } @else if (pkgForm.get('name')?.errors?.['minlength']) {
+            Packaging UOM name must be at least 2 characters.
+            } @else if (pkgForm.get('name')?.errors?.['maxlength']) {
+            Packaging UOM name cannot exceed 50 characters.
+            } @else if (pkgForm.get('name')?.errors?.['pattern']) {
+            Packaging UOM name cannot be blank or contain &lt; or &gt; characters.
+            }
+          </span>
+          }
         </div>
       </div>
 
@@ -158,9 +170,9 @@
         <button type="button" class="btn-erp-ghost" (click)="closePkgModal()">
           Cancel
         </button>
-        <button type="submit" class="btn-erp-primary">
-          <i class="fa-solid fa-check"></i>
-          <span>{{ isPkgEdit ? 'Update UOM' : 'Save UOM' }}</span>
+        <button type="submit" class="btn-erp-primary" [disabled]="isSubmitting">
+          <i class="fa-solid" [ngClass]="isSubmitting ? 'fa-spinner fa-spin' : 'fa-check'"></i>
+          <span>{{ isSubmitting ? 'Saving...' : (isPkgEdit ? 'Update UOM' : 'Save UOM') }}</span>
         </button>
       </div>
     </form>

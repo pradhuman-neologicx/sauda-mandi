@@ -1,4 +1,11 @@
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  OnInit,
+  inject,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   FormBuilder,
@@ -9,15 +16,32 @@ import {
 } from '@angular/forms';
 import { NgxPaginationModule } from 'ngx-pagination';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { combineLatest } from 'rxjs';
 import {
-  FirmRecord,
-  SaudaErpMockService,
-  WarehouseRecord,
-} from 'src/app/core/services/sauda-erp-mock.service';
+  MastersService,
+  WarehouseApiItem,
+  WarehouseListParams,
+  WarehousePayload,
+} from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export type WarehouseSortField = 'id' | 'name' | 'city' | 'status' | 'createdAt';
+export type WarehouseSortField = 'name' | 'city' | 'status' | 'createdAt';
+
+export interface PartyLookupItem {
+  id: number;
+  name: string;
+}
+
+export interface WarehouseViewModel {
+  id: number;
+  partyId: number;
+  partyName: string;
+  name: string;
+  address: string;
+  city: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
 
 @Component({
   selector: 'app-warehouse',
@@ -25,23 +49,25 @@ export type WarehouseSortField = 'id' | 'name' | 'city' | 'status' | 'createdAt'
   imports: [CommonModule, ReactiveFormsModule, FormsModule, NgxPaginationModule],
   templateUrl: './warehouse.component.html',
   styleUrl: './warehouse.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class WarehouseComponent implements OnInit {
   private fb = inject(FormBuilder);
-  private erpService = inject(SaudaErpMockService);
+  private mastersService = inject(MastersService);
   private notificationService = inject(NotificationService);
   private destroyRef = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
 
-  warehouses: WarehouseRecord[] = [];
-  filteredWarehouses: WarehouseRecord[] = [];
-  firms: FirmRecord[] = [];
-  parties: string[] = [];
+  warehouses: WarehouseViewModel[] = [];
+  parties: PartyLookupItem[] = [];
 
-  // Search & Filter controls (UC-WH-02)
+  // Search & Filter controls
   searchTerm = '';
   appliedSearchTerm = '';
-  statusFilter: 'all' | 'Active' | 'Inactive' = 'all';
-  appliedStatusFilter: 'all' | 'Active' | 'Inactive' = 'all';
+  statusFilter: 'all' | 'active' | 'inactive' = 'all';
+  appliedStatusFilter: 'all' | 'active' | 'inactive' = 'all';
+  partyFilter: number | 'all' = 'all';
+  appliedPartyFilter: number | 'all' = 'all';
   showReset = false;
 
   // Sorting
@@ -50,86 +76,178 @@ export class WarehouseComponent implements OnInit {
 
   // Pagination
   page = 1;
-  tableSize: number | 'all' = 10;
-  tableSizes: (number | 'all')[] = [10, 25, 50, 'all'];
+  tableSize = 10;
+  tableSizes: number[] = [10, 15, 25, 50];
+  totalWarehouses = 0;
+  showingStart = 0;
+  showingEnd = 0;
 
-  // Summary & pagination properties
-  totalCount: number = 0;
-  activeCount: number = 0;
-  inactiveCount: number = 0;
-  citiesCount: number = 0;
-  itemsPerPageCount: number = 10;
-  showingStart: number = 0;
-  showingEnd: number = 0;
+  // Loading states
+  isLoading = false;
+  isSubmitting = false;
+  isCheckingDeactivation = false;
+  isStatusSubmitting = false;
 
-  // Modal 1: Add / Edit Warehouse Modal (UC-WH-01 & UC-WH-03)
+  // Modal 1: Add / Edit Warehouse Modal
   isModalOpen = false;
   isEdit = false;
-  selectedWarehouse: WarehouseRecord | null = null;
+  selectedWarehouse: WarehouseViewModel | null = null;
   warehouseForm!: FormGroup;
   formError = '';
 
-  // Modal 2: View Warehouse Details Read-Only Modal (UC-WH-02)
+  // Modal 2: View Warehouse Details Read-Only Modal
   isViewModalOpen = false;
-  viewingWarehouse: WarehouseRecord | null = null;
+  viewingWarehouse: WarehouseViewModel | null = null;
 
-  // Modal 3: Activate / Deactivate Confirmation Modal (UC-WH-03 with Safeguards)
+  // Modal 3: Activate / Deactivate Confirmation Modal
   isStatusModalOpen = false;
-  statusTargetWarehouse: WarehouseRecord | null = null;
+  statusTargetWarehouse: WarehouseViewModel | null = null;
   deactivationCheck: {
     canDeactivate: boolean;
     reasons: string[];
-    stockDetails?: string;
-    pendingTrucks?: string[];
   } | null = null;
   statusModalError = '';
 
   ngOnInit(): void {
     this.initForm();
-
-    combineLatest([this.erpService.sellers$, this.erpService.buyers$])
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(([sellers, buyers]) => {
-        const set = new Set<string>();
-        sellers.filter((s) => s.isActive).forEach((s) => set.add(s.name));
-        buyers.filter((b) => b.isActive).forEach((b) => set.add(b.name));
-        this.parties = Array.from(set).sort();
-        if (this.parties.length === 0) {
-          this.parties = [
-            'Sharma Grain Traders',
-            'Desert Fresh Traders',
-            'Rajasthan Agro Traders',
-            'Kota Grain Mandi Agency',
-          ];
-        }
-      });
-
-    this.erpService.firms$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((firms) => {
-        this.firms = firms.filter((f) => f.isActive);
-      });
-
-    this.erpService.warehouses$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.warehouses = list;
-        this.applyFilters();
-      });
+    this.loadPartyLookups();
+    this.loadWarehouses();
   }
 
   private initForm(): void {
     this.warehouseForm = this.fb.group({
-      clientFirm: ['', Validators.required],
-      name: ['', [Validators.required, Validators.minLength(2)]],
-      address: ['', [Validators.required, Validators.minLength(3)]],
-      city: ['', [Validators.required, Validators.minLength(2)]],
-      contactPerson: [''],
-      contactPhone: [
+      party_id: [null, [Validators.required]],
+      name: [
         '',
-        [Validators.pattern('^[0-9]{10}$')],
+        [
+          Validators.required,
+          Validators.minLength(2),
+          Validators.maxLength(150),
+          Validators.pattern(/^[^<>]*$/),
+        ],
       ],
-      remarks: [''],
+      address: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(3),
+          Validators.maxLength(500),
+        ],
+      ],
+      city: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(2),
+          Validators.maxLength(100),
+          Validators.pattern(/^[^<>]*$/),
+        ],
+      ],
+    });
+  }
+
+  private loadPartyLookups(): void {
+    this.mastersService
+      .getLookups('parties')
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res: any) => {
+          const data = res?.data ?? res ?? {};
+          const list = Array.isArray(data?.parties) ? data.parties : [];
+          this.parties = list.map((p: any) => ({
+            id: Number(p.id),
+            name: p.name ?? '',
+          }));
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.parties = [];
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  loadWarehouses(): void {
+    this.isLoading = true;
+    const params: WarehouseListParams = {
+      page: this.page,
+      per_page: this.tableSize,
+    };
+
+    if (this.appliedSearchTerm) {
+      params.search = this.appliedSearchTerm;
+    }
+    if (this.appliedStatusFilter !== 'all') {
+      params.status = this.appliedStatusFilter;
+    }
+    if (this.appliedPartyFilter !== 'all') {
+      params.party_id = this.appliedPartyFilter;
+    }
+
+    this.mastersService
+      .getWarehouses(params)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res: any) => {
+          const rawList: WarehouseApiItem[] = Array.isArray(res?.data?.items)
+            ? res.data.items
+            : Array.isArray(res?.data)
+              ? res.data
+              : Array.isArray(res?.data?.data)
+                ? res.data.data
+                : [];
+
+          this.warehouses = rawList.map((item) => this.mapWarehouse(item));
+          this.applySorting();
+
+          const pagination = res?.data?.pagination ?? res?.meta ?? res?.data?.meta ?? null;
+          this.totalWarehouses = Number(
+            pagination?.total ?? res?.total ?? this.warehouses.length,
+          );
+          this.updatePaginationInfo();
+          this.isLoading = false;
+          this.cdr.detectChanges();
+        },
+        error: (err: any) => {
+          this.isLoading = false;
+          this.warehouses = [];
+          this.totalWarehouses = 0;
+          this.updatePaginationInfo();
+          const msg = err?.error?.message || 'Failed to load warehouses.';
+          this.notificationService.show(msg, 'error', 3000);
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  private mapWarehouse(item: WarehouseApiItem): WarehouseViewModel {
+    const partyId = Number(item.party_id ?? item.party?.id ?? 0);
+    const partyName =
+      item.party?.name ||
+      this.parties.find((p) => p.id === partyId)?.name ||
+      '—';
+
+    return {
+      id: Number(item.id),
+      partyId,
+      partyName,
+      name: item.name ?? '',
+      address: item.address ?? '',
+      city: item.city ?? '',
+      isActive: Boolean(item.is_active),
+      createdAt: this.formatDate(item.created_at),
+      updatedAt: this.formatDate(item.updated_at),
+    };
+  }
+
+  private formatDate(value?: string): string {
+    if (!value) return '—';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return value;
+    return d.toLocaleDateString('en-IN', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
     });
   }
 
@@ -137,12 +255,20 @@ export class WarehouseComponent implements OnInit {
   onSearch(): void {
     this.appliedSearchTerm = this.searchTerm.trim();
     this.appliedStatusFilter = this.statusFilter;
-    this.showReset = !!this.appliedSearchTerm || this.appliedStatusFilter !== 'all';
+    this.appliedPartyFilter = this.partyFilter;
+    this.showReset =
+      !!this.appliedSearchTerm ||
+      this.appliedStatusFilter !== 'all' ||
+      this.appliedPartyFilter !== 'all';
     this.page = 1;
-    this.applyFilters();
+    this.loadWarehouses();
   }
 
   onStatusFilterChange(): void {
+    this.onSearch();
+  }
+
+  onPartyFilterChange(): void {
     this.onSearch();
   }
 
@@ -151,9 +277,11 @@ export class WarehouseComponent implements OnInit {
     this.appliedSearchTerm = '';
     this.statusFilter = 'all';
     this.appliedStatusFilter = 'all';
+    this.partyFilter = 'all';
+    this.appliedPartyFilter = 'all';
     this.showReset = false;
     this.page = 1;
-    this.applyFilters();
+    this.loadWarehouses();
   }
 
   setSort(field: WarehouseSortField): void {
@@ -163,41 +291,15 @@ export class WarehouseComponent implements OnInit {
       this.sortField = field;
       this.sortAsc = true;
     }
-    this.applyFilters();
+    this.applySorting();
   }
 
-  applyFilters(): void {
-    const q = this.appliedSearchTerm.toLowerCase();
-    const st = this.appliedStatusFilter;
-
-    let result = this.warehouses.filter((w) => {
-      const matchSearch =
-        !q ||
-        w.name.toLowerCase().includes(q) ||
-        w.id.toLowerCase().includes(q) ||
-        w.city.toLowerCase().includes(q) ||
-        (w.partyName && w.partyName.toLowerCase().includes(q)) ||
-        (w.clientFirm && w.clientFirm.toLowerCase().includes(q)) ||
-        (w.contactPerson && w.contactPerson.toLowerCase().includes(q));
-
-      const matchStatus =
-        st === 'all' ||
-        (st === 'Active' && w.isActive) ||
-        (st === 'Inactive' && !w.isActive);
-
-      return matchSearch && matchStatus;
-    });
-
-    // Sort
-    result.sort((a, b) => {
-      let valA: string | boolean = '';
-      let valB: string | boolean = '';
+  private applySorting(): void {
+    this.warehouses = [...this.warehouses].sort((a, b) => {
+      let valA = '';
+      let valB = '';
 
       switch (this.sortField) {
-        case 'id':
-          valA = a.id;
-          valB = b.id;
-          break;
         case 'name':
           valA = a.name.toLowerCase();
           valB = b.name.toLowerCase();
@@ -207,8 +309,8 @@ export class WarehouseComponent implements OnInit {
           valB = b.city.toLowerCase();
           break;
         case 'status':
-          valA = a.isActive ? 'Active' : 'Inactive';
-          valB = b.isActive ? 'Active' : 'Inactive';
+          valA = a.isActive ? 'active' : 'inactive';
+          valB = b.isActive ? 'active' : 'inactive';
           break;
         case 'createdAt':
           valA = a.createdAt;
@@ -220,114 +322,150 @@ export class WarehouseComponent implements OnInit {
       if (valA > valB) return this.sortAsc ? 1 : -1;
       return 0;
     });
-
-    this.filteredWarehouses = result;
-    this.updateSummaryAndPagination();
   }
 
-  updateSummaryAndPagination(): void {
-    this.totalCount = this.warehouses.length;
-    this.activeCount = this.warehouses.filter((w) => w.isActive).length;
-    this.inactiveCount = this.warehouses.filter((w) => !w.isActive).length;
-    this.citiesCount = new Set(
-      this.warehouses.map((w) => w.city.toLowerCase().trim()),
-    ).size;
-    this.itemsPerPageCount =
-      this.tableSize === 'all'
-        ? Math.max(1, this.filteredWarehouses.length)
-        : Number(this.tableSize);
-    if (this.filteredWarehouses.length === 0) {
+  private updatePaginationInfo(): void {
+    if (this.totalWarehouses === 0 || this.warehouses.length === 0) {
       this.showingStart = 0;
       this.showingEnd = 0;
-    } else {
-      this.showingStart = (this.page - 1) * this.itemsPerPageCount + 1;
-      this.showingEnd = Math.min(
-        this.page * this.itemsPerPageCount,
-        this.filteredWarehouses.length,
-      );
+      return;
     }
+    this.showingStart = (this.page - 1) * this.tableSize + 1;
+    this.showingEnd = Math.min(
+      this.showingStart + this.warehouses.length - 1,
+      this.totalWarehouses,
+    );
   }
 
   onTableSizeChange(): void {
     this.page = 1;
-    this.updateSummaryAndPagination();
+    this.loadWarehouses();
   }
 
   onTableDataChange(pageNumber: number): void {
     this.page = pageNumber;
-    this.updateSummaryAndPagination();
+    this.loadWarehouses();
   }
 
-  // ── UC-WH-01 & UC-WH-03: Create & Edit Warehouse ──
+  // ── Create & Edit Warehouse ──
   openAddModal(): void {
     this.isEdit = false;
     this.selectedWarehouse = null;
     this.formError = '';
     this.warehouseForm.reset({
-      clientFirm: this.parties[0] || this.firms[0]?.name || '',
+      party_id: null,
       name: '',
       address: '',
       city: '',
-      contactPerson: '',
-      contactPhone: '',
-      remarks: '',
     });
     this.isModalOpen = true;
   }
 
-  openEditModal(w: WarehouseRecord): void {
+  openEditModal(w: WarehouseViewModel): void {
     this.isEdit = true;
     this.selectedWarehouse = w;
     this.formError = '';
     this.warehouseForm.reset({
-      clientFirm: w.partyName || w.clientFirm || this.parties[0] || '',
+      party_id: w.partyId || null,
       name: w.name,
       address: w.address,
       city: w.city,
-      contactPerson: w.contactPerson || '',
-      contactPhone: w.contactPhone || '',
-      remarks: w.remarks || '',
     });
     this.isModalOpen = true;
+
+    this.mastersService
+      .getWarehouseById(w.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res: any) => {
+          const item: WarehouseApiItem | undefined = res?.data ?? res;
+          if (item && this.isModalOpen && this.isEdit && this.selectedWarehouse?.id === w.id) {
+            const mapped = this.mapWarehouse(item);
+            this.selectedWarehouse = mapped;
+            this.warehouseForm.patchValue({
+              party_id: mapped.partyId || null,
+              name: mapped.name,
+              address: mapped.address,
+              city: mapped.city,
+            });
+            this.cdr.detectChanges();
+          }
+        },
+      });
   }
 
   closeModal(): void {
     this.isModalOpen = false;
     this.formError = '';
+    this.isSubmitting = false;
   }
 
   submitWarehouse(): void {
     this.formError = '';
+
+    const raw = this.warehouseForm.value;
+    this.warehouseForm.patchValue({
+      name: typeof raw.name === 'string' ? raw.name.trim() : raw.name,
+      address: typeof raw.address === 'string' ? raw.address.trim() : raw.address,
+      city: typeof raw.city === 'string' ? raw.city.trim() : raw.city,
+    });
+
     if (this.warehouseForm.invalid) {
       this.warehouseForm.markAllAsTouched();
-      this.formError = 'Please select a Party and fill all mandatory fields (Name, Address, City).';
+      this.formError = 'Please select a Party and fill all mandatory fields correctly.';
       return;
     }
 
     const val = this.warehouseForm.value;
-    const payload = {
-      ...val,
-      partyName: val.clientFirm,
-      clientFirm: val.clientFirm,
+    const payload: WarehousePayload = {
+      party_id: Number(val.party_id),
+      name: val.name,
+      address: val.address,
+      city: val.city,
     };
-    const res =
+
+    this.isSubmitting = true;
+    const request$ =
       this.isEdit && this.selectedWarehouse
-        ? this.erpService.updateWarehouse(this.selectedWarehouse.id, payload)
-        : this.erpService.createWarehouse(payload);
+        ? this.mastersService.updateWarehouse(this.selectedWarehouse.id, payload)
+        : this.mastersService.createWarehouse(payload);
 
-    if (!res.ok) {
-      this.formError = res.message;
-      return;
-    }
-
-    this.notificationService.show(res.message, 'success', 2500);
-    this.closeModal();
+    request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res: any) => {
+        this.isSubmitting = false;
+        const msg =
+          res?.message ||
+          (this.isEdit ? 'Warehouse updated successfully.' : 'Warehouse created successfully.');
+        this.notificationService.show(msg, 'success', 2500);
+        this.closeModal();
+        this.loadWarehouses();
+        this.cdr.detectChanges();
+      },
+      error: (err: any) => {
+        this.isSubmitting = false;
+        this.formError = this.extractApiError(err, 'Failed to save warehouse.');
+        this.cdr.detectChanges();
+      },
+    });
   }
 
-  // ── UC-WH-02: View Warehouse Details ──
-  openViewDetails(w: WarehouseRecord): void {
+  // ── View Warehouse Details ──
+  openViewDetails(w: WarehouseViewModel): void {
     this.viewingWarehouse = w;
     this.isViewModalOpen = true;
+
+    this.mastersService
+      .getWarehouseById(w.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res: any) => {
+          const item: WarehouseApiItem | undefined = res?.data ?? res;
+          if (item && this.isViewModalOpen && this.viewingWarehouse?.id === w.id) {
+            this.viewingWarehouse = this.mapWarehouse(item);
+            this.cdr.detectChanges();
+          }
+        },
+      });
   }
 
   closeViewDetails(): void {
@@ -335,19 +473,35 @@ export class WarehouseComponent implements OnInit {
     this.viewingWarehouse = null;
   }
 
-  // ── UC-WH-03: Status Change Confirmation with Safeguards ──
-  promptStatusToggle(w: WarehouseRecord): void {
+  // ── Status Change Confirmation with Safeguards ──
+  promptStatusToggle(w: WarehouseViewModel): void {
     this.statusTargetWarehouse = w;
     this.statusModalError = '';
+    this.deactivationCheck = null;
+    this.isStatusModalOpen = true;
 
     if (w.isActive) {
-      // Check physical stock & pending fulfilments (BR-WH 8a, 8b, 8c)
-      this.deactivationCheck = this.erpService.canDeactivateWarehouse(w.id);
-    } else {
-      this.deactivationCheck = null; // Activation has no stock block
+      this.isCheckingDeactivation = true;
+      this.mastersService
+        .canDeactivateWarehouse(w.id)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (res: any) => {
+            const data = res?.data ?? res ?? {};
+            this.deactivationCheck = {
+              canDeactivate: Boolean(data?.allowed ?? true),
+              reasons: Array.isArray(data?.reasons) ? data.reasons : [],
+            };
+            this.isCheckingDeactivation = false;
+            this.cdr.detectChanges();
+          },
+          error: () => {
+            this.deactivationCheck = { canDeactivate: true, reasons: [] };
+            this.isCheckingDeactivation = false;
+            this.cdr.detectChanges();
+          },
+        });
     }
-
-    this.isStatusModalOpen = true;
   }
 
   closeStatusModal(): void {
@@ -355,24 +509,57 @@ export class WarehouseComponent implements OnInit {
     this.statusTargetWarehouse = null;
     this.deactivationCheck = null;
     this.statusModalError = '';
+    this.isCheckingDeactivation = false;
+    this.isStatusSubmitting = false;
   }
 
   confirmStatusToggle(): void {
     if (!this.statusTargetWarehouse) return;
 
-    if (this.statusTargetWarehouse.isActive && this.deactivationCheck && !this.deactivationCheck.canDeactivate) {
+    if (
+      this.statusTargetWarehouse.isActive &&
+      this.deactivationCheck &&
+      !this.deactivationCheck.canDeactivate
+    ) {
       this.statusModalError =
         'Deactivation blocked: Clear physical inventory and pending truck fulfilments before deactivating.';
       return;
     }
 
-    const res = this.erpService.toggleWarehouseStatus(this.statusTargetWarehouse.id);
-    if (!res.ok) {
-      this.statusModalError = res.message;
-      return;
-    }
+    const nextState = !this.statusTargetWarehouse.isActive;
+    this.isStatusSubmitting = true;
+    this.statusModalError = '';
 
-    this.notificationService.show(res.message, 'success', 2500);
-    this.closeStatusModal();
+    this.mastersService
+      .updateWarehouseStatus(this.statusTargetWarehouse.id, nextState)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (res: any) => {
+          this.isStatusSubmitting = false;
+          const msg =
+            res?.message ||
+            (nextState ? 'Warehouse activated successfully.' : 'Warehouse deactivated successfully.');
+          this.notificationService.show(msg, 'success', 2500);
+          this.closeStatusModal();
+          this.loadWarehouses();
+          this.cdr.detectChanges();
+        },
+        error: (err: any) => {
+          this.isStatusSubmitting = false;
+          this.statusModalError = this.extractApiError(err, 'Failed to update warehouse status.');
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  private extractApiError(err: any, fallback: string): string {
+    const errors = err?.error?.errors;
+    if (errors && typeof errors === 'object') {
+      const firstKey = Object.keys(errors)[0];
+      if (firstKey && Array.isArray(errors[firstKey]) && errors[firstKey].length > 0) {
+        return errors[firstKey][0];
+      }
+    }
+    return err?.error?.message || fallback;
   }
 }

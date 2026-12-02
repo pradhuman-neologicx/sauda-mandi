@@ -16,12 +16,11 @@ export class StudentAuthGuard implements CanActivate {
   canActivate(
     _next: ActivatedRouteSnapshot,
     _state: RouterStateSnapshot): Observable<boolean> | Promise<boolean> | boolean {
-    // return this.authService.getisLoggedIn();
-    if (this.authService.getstudentLoggedIn()) {
+    if (this.authService.getisLoggedIn()) {
         return true; // User is authenticated, allow access
      } else {
         // User is not authenticated, redirect to the login page or another route
-        this.router.navigate(["/student_sign_in"]); // Adjust the route as needed
+        this.router.navigate(["/sign_in"]); // Adjust the route as needed
         return false;
      }
   }

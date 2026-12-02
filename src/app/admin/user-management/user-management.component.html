@@ -17,39 +17,7 @@
     </div>
   </div>
 
-  <!-- KPI Overview Strip -->
-  <div class="user-kpi-grid mb-4">
-    <div class="user-kpi-card">
-      <div class="kpi-icon-box kpi-blue">
-        <i class="fa-solid fa-users"></i>
-      </div>
-      <div class="kpi-info">
-        <span class="kpi-label">Total Users</span>
-        <span class="kpi-val">{{ totalUsers }}</span>
-      </div>
-    </div>
 
-    <div class="user-kpi-card">
-      <div class="kpi-icon-box kpi-purple">
-        <i class="fa-solid fa-shield-halved"></i>
-      </div>
-      <div class="kpi-info">
-        <span class="kpi-label">Active Admins</span>
-        <span class="kpi-val text-purple">{{ totalAdmins }}</span>
-      </div>
-    </div>
-
-    <div class="user-kpi-card">
-      <div class="kpi-icon-box kpi-cyan">
-        <i class="fa-solid fa-user-tie"></i>
-      </div>
-      <div class="kpi-info">
-        <span class="kpi-label">Operations Executives</span>
-        <span class="kpi-val text-cyan">{{ totalOps }}</span>
-      </div>
-    </div>
-
-  </div>
 
   <!-- Filter & Search Toolbar -->
   <div class="erp-card filter-card mb-4">
@@ -73,17 +41,17 @@
         </div>
 
         <!-- Role Filter -->
-        <select class="filter-select" name="selectedRole" [(ngModel)]="selectedRole" (ngModelChange)="applyFilters()">
+        <select class="filter-select" name="selectedRole" [(ngModel)]="selectedRole" (ngModelChange)="onFilterChange()">
           <option value="All">All Roles</option>
-          <option value="Business Owner / Admin">Admin Only</option>
+          <option value="Admin">Admin Only</option>
           <option value="Operations Executive">Operations Exec Only</option>
         </select>
 
         <!-- Firm Filter -->
-        <select class="filter-select" name="selectedFirm" [(ngModel)]="selectedFirm" (ngModelChange)="applyFilters()">
+        <select class="filter-select" name="selectedFirm" [(ngModel)]="selectedFirm" (ngModelChange)="onFilterChange()">
           <option value="All">All Firms</option>
           @for (f of firmsList; track f.id) {
-          <option [value]="f.name">{{ f.name }}</option>
+          <option [ngValue]="f.id">{{ f.name }}</option>
           }
         </select>
 
@@ -136,7 +104,7 @@
           id: 'userPagination',
           itemsPerPage: itemsPerPageCount,
           currentPage: page,
-          totalItems: filteredUsers.length
+          totalItems: totalUsers
           };
           track u.id;
           let i = $index
@@ -157,7 +125,7 @@
               </div>
             </td>
             <td>
-              @if (u.userType === 'Business Owner / Admin') {
+              @if (u.role === 'Admin') {
               <span class="role-badge role-admin">
                 <i class="fa-solid fa-shield-halved me-1"></i>Admin
               </span>
@@ -169,9 +137,9 @@
             </td>
             <td>
               <div class="firm-tag-list">
-                @for (firm of getFirmList(u.primaryFirm); track firm) {
+                @for (firm of u.firms; track firm.id) {
                 <span class="firm-tag-pill">
-                  <i class="fa-solid fa-building me-1"></i>{{ firm }}
+                  <i class="fa-solid fa-building me-1"></i>{{ firm.name }}
                 </span>
                 }
               </div>
@@ -242,10 +210,12 @@
     <!-- Pagination Footer -->
     <div class="table-footer">
       <div class="pagination-info">
-        Showing {{ showingStart }} to {{ showingEnd }} of {{ filteredUsers.length }} entries
+        Showing {{ showingStart }} to {{ showingEnd }} of {{ totalUsers }} entries
       </div>
+      @if (totalUsers > 0) {
       <pagination-controls id="userPagination" (pageChange)="onTableDataChange($event)" previousLabel="Prev"
         nextLabel="Next" class="my-pagination"></pagination-controls>
+      }
     </div>
   </div>
 </div>
@@ -283,9 +253,19 @@
         <!-- Full Name -->
         <div class="field-group mb-3">
           <label>Full Name <span class="req">*</span></label>
-          <input type="text" formControlName="name" class="erp-input" placeholder="e.g. Ramesh Chandra, Meena Joshi" />
-          @if (userForm.get('name')?.touched && userForm.get('name')?.invalid) {
-          <span class="field-error">Full name is required (minimum 2 characters).</span>
+          <input type="text" formControlName="name" class="erp-input" maxlength="100" placeholder="Enter full name" />
+          @if (userForm.get('name')?.touched && userForm.get('name')?.errors) {
+          <span class="field-error">
+            @if (userForm.get('name')?.errors?.['required']) {
+            Full name is required.
+            } @else if (userForm.get('name')?.errors?.['minlength']) {
+            Full name must be at least 2 characters.
+            } @else if (userForm.get('name')?.errors?.['maxlength']) {
+            Full name cannot exceed 100 characters.
+            } @else if (userForm.get('name')?.errors?.['pattern']) {
+            Full name cannot be blank or contain &lt; or &gt; characters.
+            }
+          </span>
           }
         </div>
 
@@ -293,9 +273,15 @@
         <div class="form-row-2 mb-3">
           <div class="field-group">
             <label>Email Address (Login ID) <span class="req">*</span></label>
-            <input type="email" formControlName="email" class="erp-input" placeholder="name@company.com" />
-            @if (userForm.get('email')?.touched && userForm.get('email')?.invalid) {
-            <span class="field-error">Valid unique email address is required.</span>
+            <input type="email" formControlName="email" class="erp-input" maxlength="191" placeholder="Enter email" />
+            @if (userForm.get('email')?.touched && userForm.get('email')?.errors) {
+            <span class="field-error">
+              @if (userForm.get('email')?.errors?.['required']) {
+              Email address is required.
+              } @else {
+              Please enter a valid email address.
+              }
+            </span>
             }
           </div>
 
@@ -303,11 +289,17 @@
             <label>Mobile Number <span class="req">*</span></label>
             <div class="phone-input-wrap">
               <span class="country-code">+91</span>
-              <input type="text" formControlName="mobile" class="erp-input phone-input" placeholder="9829012345"
-                maxlength="10" />
+              <input type="text" formControlName="mobile" class="erp-input phone-input"
+                placeholder="Enter mobile number" maxlength="10" />
             </div>
-            @if (userForm.get('mobile')?.touched && userForm.get('mobile')?.invalid) {
-            <span class="field-error">Valid 10-digit mobile number required.</span>
+            @if (userForm.get('mobile')?.touched && userForm.get('mobile')?.errors) {
+            <span class="field-error">
+              @if (userForm.get('mobile')?.errors?.['required']) {
+              Mobile number is required.
+              } @else {
+              Valid 10-digit mobile number required.
+              }
+            </span>
             }
           </div>
         </div>
@@ -315,14 +307,14 @@
         <!-- User Type (Role) -->
         <div class="field-group mb-3">
           <label>User Type (Role Access) <span class="req">*</span></label>
-          <select formControlName="userType" class="erp-select">
-            <option value="Business Owner / Admin">Business Owner / Admin (Full Access Across All Firms)</option>
-            <option value="Operations Executive">Operations Executive (Restricted to Assigned Firms)</option>
+          <select formControlName="role" class="erp-select">
+            <option value="Admin">Business Owner / Admin</option>
+            <option value="Operations Executive">Operations Executive</option>
           </select>
           <div class="role-help-text">
-            @if (userForm.get('userType')?.value === 'Business Owner / Admin') {
+            @if (userForm.get('role')?.value === 'Admin') {
             <i class="fa-solid fa-info-circle me-1 text-purple"></i>
-            <span>Admin has administrative & operational access across all configured firms.</span>
+            <span>Admin has administrative &amp; operational access across all configured firms.</span>
             } @else {
             <i class="fa-solid fa-info-circle me-1 text-blue"></i>
             <span>Operations Executive is strictly limited to their assigned firms.</span>
@@ -333,8 +325,8 @@
         <!-- Assigned Firms -->
         <div class="field-group">
           <label>Assigned Firms <span class="req">*</span></label>
-          <ng-select [items]="firmsList" bindLabel="name" bindValue="name" [multiple]="true" [closeOnSelect]="false"
-            [clearable]="true" [searchable]="true" placeholder="Select Firm(s)" formControlName="primaryFirm"
+          <ng-select [items]="firmsList" bindLabel="name" bindValue="id" [multiple]="true" [closeOnSelect]="false"
+            [clearable]="true" [searchable]="true" placeholder="Select Firm(s)" formControlName="firmIds"
             class="erp-ng-select">
             <ng-template ng-header-tmp>
               <div class="d-flex justify-content-between align-items-center px-2 py-1 border-bottom bg-light">
@@ -359,28 +351,21 @@
           <div class="field-note">
             Select one or more firms this user is authorized to operate under.
           </div>
-          @if (userForm.get('primaryFirm')?.touched && userForm.get('primaryFirm')?.invalid) {
+          @if (userForm.get('firmIds')?.touched && userForm.get('firmIds')?.invalid) {
           <span class="field-error">Please select at least one firm.</span>
           }
         </div>
 
-        <!-- Note about password setup -->
-        @if (!isEditMode) {
-        <div class="invite-info-box mt-3">
-          <i class="fa-solid fa-paper-plane text-primary me-2"></i>
-          <span>Upon creation, an invitation email with a secure, expiring password setup link will automatically be
-            sent to the user.</span>
-        </div>
-        }
+
       </div>
 
       <div class="modal-footer-erp">
         <button type="button" class="btn-erp-ghost" (click)="closeFormModal()">
           Cancel
         </button>
-        <button type="submit" class="btn-erp-primary">
-          <i class="fa-solid fa-check"></i>
-          <span>{{ isEditMode ? 'Update User' : 'Create User' }}</span>
+        <button type="submit" class="btn-erp-primary" [disabled]="isSubmitting">
+          <i class="fa-solid" [ngClass]="isSubmitting ? 'fa-spinner fa-spin' : 'fa-check'"></i>
+          <span>{{ isSubmitting ? 'Saving...' : (isEditMode ? 'Update User' : 'Create User') }}</span>
         </button>
       </div>
     </form>
@@ -409,11 +394,7 @@
     </div>
 
     <div class="modal-body-erp">
-      <!-- Security notice banner strictly following spec -->
-      <div class="view-security-banner mb-3">
-        <i class="fa-solid fa-shield-check me-2 text-success"></i>
-        <span>Read-only profile. Access credentials and security secrets are strictly protected.</span>
-      </div>
+
 
       <div class="detail-grid">
         <div class="detail-item">
@@ -429,7 +410,7 @@
         <div class="detail-item">
           <span class="detail-label">User Type / Role</span>
           <div>
-            @if (viewingUser.userType === 'Business Owner / Admin') {
+            @if (viewingUser.role === 'Admin') {
             <span class="role-badge role-admin">
               <i class="fa-solid fa-shield-halved me-1"></i>Business Owner / Admin
             </span>
@@ -444,9 +425,9 @@
         <div class="detail-item">
           <span class="detail-label">Assigned Firms</span>
           <div class="firm-tag-list mt-1">
-            @for (firm of getFirmList(viewingUser.primaryFirm); track firm) {
+            @for (firm of viewingUser.firms; track firm.id) {
             <span class="firm-tag-pill">
-              <i class="fa-solid fa-building me-1"></i>{{ firm }}
+              <i class="fa-solid fa-building me-1"></i>{{ firm.name }}
             </span>
             }
           </div>
@@ -497,11 +478,7 @@
       <button type="button" class="btn-erp-ghost" (click)="closeViewDetails()">
         Close
       </button>
-      <button type="button" class="btn-erp-primary" (click)="closeViewDetails(); openEditUserModal(viewingUser)"
-        [disabled]="viewingUser.id === currentLoggedInUserId">
-        <i class="fa-solid fa-pencil"></i>
-        <span>Edit User</span>
-      </button>
+
     </div>
   </div>
 </div>
@@ -518,7 +495,7 @@
         <h3 class="modal-title-erp">
           {{ statusTargetUser.accountStatus === 'Active' ? 'Deactivate User Account' : 'Activate User Account' }}
         </h3>
-        <p class="modal-sub-erp">{{ statusTargetUser.name }} ({{ statusTargetUser.id }})</p>
+        <p class="modal-sub-erp">{{ statusTargetUser.name }} ({{ statusTargetUser.email }})</p>
       </div>
       <button type="button" class="close-btn" (click)="closeStatusModal()">
         <i class="fa-solid fa-xmark"></i>
@@ -561,8 +538,9 @@
       </button>
       <button type="button" class="btn-erp-primary"
         [ngClass]="statusTargetUser.accountStatus === 'Active' ? 'btn-danger-confirm' : ''"
-        (click)="confirmToggleStatus()">
-        <span>{{ statusTargetUser.accountStatus === 'Active' ? 'Yes, Deactivate' : 'Yes, Activate' }}</span>
+        [disabled]="isTogglingStatus" (click)="confirmToggleStatus()">
+        <span>{{ isTogglingStatus ? 'Updating...' : (statusTargetUser.accountStatus === 'Active' ? 'Yes, Deactivate' :
+          'Yes, Activate') }}</span>
       </button>
     </div>
   </div>

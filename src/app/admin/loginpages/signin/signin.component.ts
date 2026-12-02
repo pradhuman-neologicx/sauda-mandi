@@ -5,7 +5,8 @@ import {
   transition,
   animate,
 } from '@angular/animations';
-import { Component, OnInit, OnDestroy, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectionStrategy, ChangeDetectorRef, inject } from '@angular/core';
+import { finalize } from 'rxjs/operators';
 import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterLink } from '@angular/router';
 import { JwtService } from 'src/app/core/services/jwt.service';
@@ -61,6 +62,7 @@ export class SigninComponent implements OnInit, OnDestroy {
   private jwtService = inject(JwtService);
   private notificationService = inject(NotificationService);
   private loginService = inject(LoginService);
+  private cdr = inject(ChangeDetectorRef);
 
   title = 'Login';
 
@@ -78,75 +80,48 @@ export class SigninComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.signIn = this.formBuilder.group({
-      email: ['', [Validators.required, Validators.email]],
-      password: ['', [Validators.required, Validators.minLength(6)]],
+      email: ['', [Validators.required, Validators.email, Validators.maxLength(191)]],
+      password: ['', [Validators.required, Validators.minLength(6), Validators.maxLength(128)]],
     });
   }
 
   // ══════════════════════════════════════════
-  // Login — Static Mock Login (Backend API commented for now)
+  // Login
   // ══════════════════════════════════════════
-  readonly demoEmail = 'admin@saudamandi.com';
-  readonly demoPassword = 'Password@123';
-
-  fillDemoCredentials() {
-    this.signIn.patchValue({
-      email: this.demoEmail,
-      password: this.demoPassword,
-    });
-    this.errorMessage = '';
-  }
-
   onLogin() {
     this.errorMessage = '';
     if (this.signIn.valid) {
       this.isLoading = true;
       const { email, password } = this.signIn.value;
 
-      // Static login while backend is not ready
-      setTimeout(() => {
-        this.isLoading = false;
-        if (
-          email.trim().toLowerCase() === this.demoEmail &&
-          password === this.demoPassword
-        ) {
-          this.handleLoginSuccess({
-            status: 200,
-            message: 'Logged in successfully (Static Demo)',
-            data: {
-              token: 'static-demo-jwt-token-sauda-mandi',
-              user: {
-                id: 1,
-                name: 'Sauda Admin',
-                email: this.demoEmail,
-                role: 'Super Admin',
-              },
-            },
-          });
-        } else {
-          const msg = `Invalid credentials. Use ${this.demoEmail} / ${this.demoPassword}`;
-          this.notificationService.show(msg, 'error');
-          this.errorMessage = msg;
-        }
-      }, 450);
-
-      /* Uncomment when backend API is ready:
-      this.apiservice.post('auth/login', { email, password }).subscribe({
-        next: (res: any) => {
-          this.isLoading = false;
-          if (res.status === 200) {
-            this.handleLoginSuccess(res);
-          } else {
-            this.notificationService.show(res.message || 'Login failed', 'error');
-            this.errorMessage = res.message || 'Login failed';
-          }
-        },
-        error: (err: any) => {
-          this.isLoading = false;
-          this.errorMessage = err.message || 'Server error occurred';
-        }
-      });
-      */
+      this.loginService
+        .AdminLoginapi({ email: email.trim(), password })
+        .pipe(
+          finalize(() => {
+            this.isLoading = false;
+            this.cdr.detectChanges();
+          }),
+        )
+        .subscribe({
+          next: (res: any) => {
+            this.isLoading = false;
+            if (res.status === 200) {
+              this.handleLoginSuccess(res);
+            } else {
+              this.notificationService.show(
+                res.message || 'Login failed',
+                'error',
+              );
+              this.errorMessage = res.message || 'Login failed';
+            }
+            this.cdr.detectChanges();
+          },
+          error: (err: any) => {
+            this.isLoading = false;
+            this.errorMessage = err?.message || 'Server error occurred';
+            this.cdr.detectChanges();
+          },
+        });
     } else {
       this.notificationService.show('Please fix the errors in the form', 'error');
       this.errorMessage = 'Please fix the errors in the form';
@@ -158,19 +133,17 @@ export class SigninComponent implements OnInit, OnDestroy {
     this.submitted = true;
     this.successName = 'Login';
     const loginData = response.data;
+    this.jwtService.saveLoginSession(loginData);
 
     setTimeout(() => {
       this.openSecondsuccess = true;
+      this.cdr.detectChanges();
       setTimeout(() => {
         this.openSecondsuccess = false;
-        this.jwtService.savepanelUserId(loginData.user.id);
-        this.jwtService.saveadminame(loginData.user.name);
-        this.jwtService.saveAdminToken(loginData.token);
-        this.jwtService.saveAdminRole(loginData.user.role);
-        this.jwtService.isLoggedIn(true);
+        this.cdr.detectChanges();
         this.router.navigate(['/admin/dashboard']);
-      }, 1800);
-    }, 200);
+      }, 1200);
+    }, 100);
   }
 
   // ── Utility ──

@@ -87,7 +87,7 @@
           id: 'firmPagination',
           itemsPerPage: itemsPerPageCount,
           currentPage: page,
-          totalItems: filteredFirms.length,
+          totalItems: totalFirms,
           };
           track firm.id;
           let i = $index
@@ -149,10 +149,12 @@
     <!-- Pagination Footer -->
     <div class="table-footer">
       <div class="pagination-info">
-        Showing {{ showingStart }} to {{ showingEnd }} of {{ filteredFirms.length }} entries
+        Showing {{ showingStart }} to {{ showingEnd }} of {{ totalFirms }} entries
       </div>
+      @if (totalFirms > 0) {
       <pagination-controls id="firmPagination" (pageChange)="onTableDataChange($event)"
         class="my-pagination"></pagination-controls>
+      }
     </div>
   </div>
 </div>
@@ -164,7 +166,7 @@
     <div class="modal-header-erp">
       <div>
         <h3 class="modal-title-erp">
-          {{ isEditMode ? 'Edit Firm — ' + selectedFirm?.id : 'Add New Firm' }}
+          {{ isEditMode ? 'Edit Firm' : 'Add New Firm' }}
         </h3>
         <p class="modal-sub-erp">
           {{
@@ -189,10 +191,18 @@
       <div class="field-group mb-3">
         <label>Firm Name <span class="req">*</span></label>
         <input type="text" formControlName="name" class="erp-input" placeholder="e.g. Shree Ganesh Agro Mills"
-          autofocus />
-        @if (firmForm.get('name')?.touched && firmForm.get('name')?.invalid) {
+          maxlength="150" autofocus />
+        @if (firmForm.get('name')?.touched && firmForm.get('name')?.errors) {
         <span class="field-err">
-          Firm name is required (minimum 2 characters).
+          @if (firmForm.get('name')?.errors?.['required']) {
+          Firm name is required.
+          } @else if (firmForm.get('name')?.errors?.['minlength']) {
+          Firm name must be at least 2 characters.
+          } @else if (firmForm.get('name')?.errors?.['maxlength']) {
+          Firm name cannot exceed 150 characters.
+          } @else if (firmForm.get('name')?.errors?.['pattern']) {
+          Firm name cannot be blank or contain &lt; or &gt; characters.
+          }
         </span>
         }
       </div>
@@ -225,9 +235,9 @@
         <button type="button" class="btn-erp-ghost" (click)="closeModal()">
           Cancel
         </button>
-        <button type="submit" class="btn-erp-primary">
-          <i class="fa-solid fa-check me-1"></i>
-          {{ isEditMode ? 'Update Firm' : 'Add Firm' }}
+        <button type="submit" class="btn-erp-primary" [disabled]="isSubmitting">
+          <i class="fa-solid" [ngClass]="isSubmitting ? 'fa-spinner fa-spin me-1' : 'fa-check me-1'"></i>
+          {{ isSubmitting ? 'Saving...' : (isEditMode ? 'Update Firm' : 'Add Firm') }}
         </button>
       </div>
     </form>
@@ -241,7 +251,6 @@
   <div class="modal-panel modal-md" (click)="$event.stopPropagation()">
     <div class="modal-header-erp">
       <div>
-        <div class="firm-id-badge">{{ viewingFirm.id }}</div>
         <h3 class="modal-title-erp">{{ viewingFirm.name }}</h3>
         <p class="modal-sub-erp">Trading Firm Account Details</p>
       </div>
@@ -252,20 +261,7 @@
 
     <div class="modal-body-erp">
       <div class="firm-view-grid">
-        <div class="view-item">
-          <span class="view-label">Firm ID</span>
-          <span class="view-value fw-bold text-dark">{{ viewingFirm.id }}</span>
-        </div>
 
-        <div class="view-item">
-          <span class="view-label">Account Status</span>
-          <span class="view-value">
-            <span class="status-toggle-btn" [ngClass]="viewingFirm.isActive ? 'is-active' : 'is-inactive'">
-              <span class="dot"></span>
-              <span>{{ viewingFirm.isActive ? 'Active' : 'Inactive' }}</span>
-            </span>
-          </span>
-        </div>
 
         <div class="view-item full-span">
           <span class="view-label">Firm Name</span>

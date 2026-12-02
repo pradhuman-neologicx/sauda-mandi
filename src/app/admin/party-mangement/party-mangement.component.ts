@@ -4,24 +4,34 @@ import {
   inject,
   DestroyRef,
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormsModule } from '@angular/forms';
-import { Router, ActivatedRoute } from '@angular/router';
+import {
+  FormBuilder,
+  FormGroup,
+  FormsModule,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
+import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { combineLatest } from 'rxjs';
+import { finalize } from 'rxjs/operators';
 import { NgxPaginationModule } from 'ngx-pagination';
 import {
   SaudaErpMockService,
-  SellerRecord,
-  BuyerRecord,
   SaudaRecord,
   LedgerSettlementRecord,
 } from 'src/app/core/services/sauda-erp-mock.service';
+import {
+  MastersService,
+  PartyApiItem,
+  PartyPayload,
+} from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
 export interface UnifiedParty {
-  id: string;
+  id: number;
   name: string;
   role: 'Seller' | 'Buyer';
   phone: string;
@@ -35,21 +45,23 @@ export interface UnifiedParty {
 @Component({
   selector: 'app-party-mangement',
   standalone: true,
-  imports: [CommonModule, FormsModule, NgxPaginationModule],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, NgxPaginationModule],
   templateUrl: './party-mangement.component.html',
   styleUrl: './party-mangement.component.scss',
-  changeDetection: ChangeDetectionStrategy.Default,
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class PartyMangementComponent implements OnInit {
+  private fb = inject(FormBuilder);
   private erpService = inject(SaudaErpMockService);
+  private mastersService = inject(MastersService);
   private notificationService = inject(NotificationService);
-  private router = inject(Router);
   private route = inject(ActivatedRoute);
   private destroyRef = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
 
   // Master lists
-  allParties: UnifiedParty[] = [];
   filteredParties: UnifiedParty[] = [];
+  totalParties = 0;
   saudas: SaudaRecord[] = [];
   settlements: LedgerSettlementRecord[] = [];
   partySaudas: SaudaRecord[] = [];
@@ -66,44 +78,25 @@ export class PartyMangementComponent implements OnInit {
   page = 1;
   tableSize: number | 'all' = 10;
   tableSizes: (number | 'all')[] = [10, 25, 50, 'all'];
+  itemsPerPageCount = 10;
 
   // Modal States
   showAddModal = false;
   showEditModal = false;
   showViewModal = false;
   showToggleModal = false;
+  isSubmitting = false;
 
   selectedParty: UnifiedParty | null = null;
   partyToToggle: UnifiedParty | null = null;
 
   modalError = '';
 
-  // Form Models
-  partyForm: {
-    name: string;
-    phone: string;
-    email: string;
-    defaultCreditDays: number | null;
-  } = {
-    name: '',
-    phone: '',
-    email: '',
-    defaultCreditDays: 15,
-  };
-
-  editForm: {
-    id: string;
-    name: string;
-    phone: string;
-    email: string;
-    defaultCreditDays: number | null;
-  } = {
-    id: '',
-    name: '',
-    phone: '',
-    email: '',
-    defaultCreditDays: 15,
-  };
+  // Reactive Forms
+  addPartyForm!: FormGroup;
+  editPartyForm!: FormGroup;
+  editingPartyId = 0;
+  editingPartyName = '';
 
   // KPIs
   totalPartiesCount = 0;
@@ -112,34 +105,51 @@ export class PartyMangementComponent implements OnInit {
   inactivePartiesCount = 0;
 
   get showingStart(): number {
-    if (this.filteredParties.length === 0) return 0;
+    if (this.totalParties === 0 || this.filteredParties.length === 0) return 0;
     return (this.page - 1) * this.itemsPerPageCount + 1;
   }
 
   get showingEnd(): number {
-    if (this.tableSize === 'all') return this.filteredParties.length;
-    return Math.min(this.page * this.itemsPerPageCount, this.filteredParties.length);
+    if (this.totalParties === 0 || this.filteredParties.length === 0) return 0;
+    return Math.min(
+      this.showingStart + this.filteredParties.length - 1,
+      this.totalParties,
+    );
   }
 
-  get itemsPerPageCount(): number {
-    return this.tableSize === 'all'
-      ? this.filteredParties.length || 10
-      : Number(this.tableSize);
+  private buildPartyFormGroup(): FormGroup {
+    return this.fb.group({
+      name: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(2),
+          Validators.maxLength(150),
+          Validators.pattern(/^[^<>]*\S[^<>]*$/),
+        ],
+      ],
+      phone: ['', [Validators.required, Validators.pattern(/^\d{10}$/)]],
+      email: ['', [Validators.email, Validators.maxLength(191)]],
+      defaultCreditDays: [
+        15,
+        [Validators.min(0), Validators.max(365), Validators.pattern(/^\d*$/)],
+      ],
+    });
   }
 
   ngOnInit(): void {
-    combineLatest([
-      this.erpService.sellers$,
-      this.erpService.buyers$,
-      this.erpService.saudas$,
-      this.erpService.ledgerSettlements$,
-    ])
+    this.addPartyForm = this.buildPartyFormGroup();
+    this.editPartyForm = this.buildPartyFormGroup();
+
+    this.loadParties();
+
+    // Keep mock saudas/settlements for view modal until Sauda/Payments APIs are integrated
+    this.erpService.saudas$
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(([sellers, buyers, saudas, settlements]) => {
-        this.saudas = saudas;
-        this.settlements = settlements;
-        this.processParties(sellers, buyers);
-      });
+      .subscribe((saudas) => (this.saudas = saudas));
+    this.erpService.ledgerSettlements$
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((settlements) => (this.settlements = settlements));
 
     this.route.queryParams
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -150,56 +160,76 @@ export class PartyMangementComponent implements OnInit {
       });
   }
 
-  private processParties(sellers: SellerRecord[], buyers: BuyerRecord[]): void {
-    const map = new Map<string, UnifiedParty>();
+  private mapParty(item: PartyApiItem): UnifiedParty {
+    return {
+      id: item.id,
+      name: item.name,
+      role: 'Seller',
+      phone: item.phone || '',
+      email: item.email || '',
+      defaultCreditDays:
+        item.default_credit_days !== undefined ? item.default_credit_days : null,
+      isActive: Boolean(item.is_active),
+      createdAt: item.created_at,
+      updatedAt: item.updated_at,
+    };
+  }
 
-    for (const s of sellers) {
-      map.set(s.name.trim().toLowerCase(), {
-        id: s.id,
-        name: s.name,
-        role: 'Seller',
-        phone: s.phone || '',
-        email: s.email || '',
-        defaultCreditDays: s.defaultCreditDays ?? null,
-        isActive: s.isActive,
-        createdAt: s.createdAt,
-        updatedAt: s.updatedAt,
+  loadParties(): void {
+    const perPage = this.tableSize === 'all' ? 100 : Number(this.tableSize);
+    this.itemsPerPageCount = perPage;
+
+    const statusParam =
+      this.statusFilter === 'Active'
+        ? 'active'
+        : this.statusFilter === 'Inactive'
+          ? 'inactive'
+          : '';
+
+    this.mastersService
+      .getParties({
+        search: this.appliedSearchTerm,
+        status: statusParam,
+        page: this.page,
+        per_page: perPage,
+      })
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const items: PartyApiItem[] = res.data.items || [];
+            this.filteredParties = items.map((item) => this.mapParty(item));
+            const pagination = res.data.pagination;
+            this.totalParties = pagination?.total ?? this.filteredParties.length;
+            this.page = pagination?.current_page ?? this.page;
+            this.itemsPerPageCount = pagination?.per_page ?? perPage;
+            this.updateKPIs();
+          }
+        },
+        error: () => {
+          this.filteredParties = [];
+          this.totalParties = 0;
+          this.updateKPIs();
+        },
       });
-    }
-
-    for (const b of buyers) {
-      const key = b.name.trim().toLowerCase();
-      if (!map.has(key)) {
-        map.set(key, {
-          id: b.id,
-          name: b.name,
-          role: 'Buyer',
-          phone: b.phone || '',
-          email: b.email || '',
-          defaultCreditDays: b.defaultCreditDays ?? null,
-          isActive: b.isActive,
-          createdAt: b.createdAt,
-          updatedAt: b.updatedAt,
-        });
-      }
-    }
-
-    // Sort alphabetically by name
-    const list = Array.from(map.values());
-    list.sort((a, b) => a.name.localeCompare(b.name));
-
-    this.allParties = list;
-    this.updateKPIs();
-    this.applyFilters();
   }
 
   private updateKPIs(): void {
-    this.totalPartiesCount = this.allParties.length;
-    this.activePartiesCount = this.allParties.filter((p) => p.isActive).length;
-    this.creditPartiesCount = this.allParties.filter(
-      (p) => p.isActive && p.defaultCreditDays !== null && p.defaultCreditDays > 0,
+    this.totalPartiesCount = this.totalParties;
+    this.activePartiesCount = this.filteredParties.filter(
+      (p) => p.isActive,
     ).length;
-    this.inactivePartiesCount = this.allParties.filter((p) => !p.isActive).length;
+    this.creditPartiesCount = this.filteredParties.filter(
+      (p) =>
+        p.isActive &&
+        p.defaultCreditDays !== null &&
+        p.defaultCreditDays > 0,
+    ).length;
+    this.inactivePartiesCount = this.filteredParties.filter(
+      (p) => !p.isActive,
+    ).length;
+    this.showReset =
+      Boolean(this.appliedSearchTerm) || this.statusFilter !== 'All';
   }
 
   // ── Filters & Search ──
@@ -207,13 +237,13 @@ export class PartyMangementComponent implements OnInit {
   setStatusFilter(status: 'All' | 'Active' | 'Inactive'): void {
     this.statusFilter = status;
     this.page = 1;
-    this.applyFilters();
+    this.loadParties();
   }
 
   onSearch(): void {
     this.appliedSearchTerm = this.searchTerm.trim();
     this.page = 1;
-    this.applyFilters();
+    this.loadParties();
   }
 
   resetFilters(): void {
@@ -221,54 +251,55 @@ export class PartyMangementComponent implements OnInit {
     this.appliedSearchTerm = '';
     this.statusFilter = 'All';
     this.page = 1;
-    this.applyFilters();
+    this.loadParties();
   }
 
   onTableSizeChange(): void {
     this.page = 1;
+    this.loadParties();
   }
 
   onTableDataChange(event: number): void {
     this.page = event;
+    this.loadParties();
   }
 
-  private applyFilters(): void {
-    let result = [...this.allParties];
+  // ── Validation Helper (matches PartyRequest.php) ──
 
-    // Status filter
-    if (this.statusFilter === 'Active') {
-      result = result.filter((p) => p.isActive);
-    } else if (this.statusFilter === 'Inactive') {
-      result = result.filter((p) => !p.isActive);
+  private buildPayloadFromForm(formGroup: FormGroup): PartyPayload | null {
+    if (formGroup.invalid) {
+      formGroup.markAllAsTouched();
+      this.modalError = 'Please fix the highlighted validation errors.';
+      return null;
     }
 
-    // Search filter
-    if (this.appliedSearchTerm) {
-      const q = this.appliedSearchTerm.toLowerCase();
-      result = result.filter(
-        (p) =>
-          p.name.toLowerCase().includes(q) ||
-          p.phone.toLowerCase().includes(q) ||
-          p.email.toLowerCase().includes(q),
-      );
-    }
+    const { name, phone, email, defaultCreditDays } = formGroup.value;
+    const trimmedEmail = (email || '').trim();
+    const creditDays =
+      defaultCreditDays !== null &&
+      defaultCreditDays !== undefined &&
+      String(defaultCreditDays) !== ''
+        ? Number(defaultCreditDays)
+        : null;
 
-    this.filteredParties = result;
-    this.showReset =
-      Boolean(this.appliedSearchTerm) ||
-      this.statusFilter !== 'All';
+    return {
+      name: (name || '').trim(),
+      phone: (phone || '').trim(),
+      email: trimmedEmail || null,
+      default_credit_days: creditDays,
+    };
   }
 
   // ── Modals & Actions ──
 
   openAddModal(): void {
     this.modalError = '';
-    this.partyForm = {
+    this.addPartyForm.reset({
       name: '',
       phone: '',
       email: '',
       defaultCreditDays: 15,
-    };
+    });
     this.showAddModal = true;
   }
 
@@ -279,38 +310,73 @@ export class PartyMangementComponent implements OnInit {
 
   submitAddParty(): void {
     this.modalError = '';
-    const name = (this.partyForm.name || '').trim();
-    if (name.length < 2) {
-      this.modalError = 'Party name must be at least 2 characters.';
-      return;
-    }
+    const payload = this.buildPayloadFromForm(this.addPartyForm);
+    if (!payload) return;
 
-    const phone = (this.partyForm.phone || '').trim();
-    const email = (this.partyForm.email || '').trim();
-    const creditDays = this.partyForm.defaultCreditDays;
-
-    const resSeller = this.erpService.createSeller(name, phone, email, creditDays);
-    const resBuyer = this.erpService.createBuyer(name, phone, email, creditDays);
-
-    if (!resSeller.ok && !resBuyer.ok) {
-      this.modalError = resSeller.message || resBuyer.message;
-      return;
-    }
-
-    this.closeAddModal();
-    this.notificationService.show(`Party "${name}" added successfully.`, 'success', 3000);
+    this.isSubmitting = true;
+    this.mastersService
+      .createParty(payload)
+      .pipe(
+        finalize(() => {
+          this.isSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.isSubmitting = false;
+          if (res?.status === 200 || res?.status === 201) {
+            this.notificationService.show(
+              res.message || `Party "${payload.name}" added successfully.`,
+              'success',
+              3000,
+            );
+            this.closeAddModal();
+            this.cdr.detectChanges();
+            this.loadParties();
+          } else {
+            this.modalError = res?.message || 'Failed to add party.';
+            this.cdr.detectChanges();
+          }
+        },
+        error: (err: any) => {
+          this.isSubmitting = false;
+          this.modalError = err?.message || 'Failed to add party.';
+          this.cdr.detectChanges();
+        },
+      });
   }
 
   openEditModal(party: UnifiedParty): void {
     this.modalError = '';
-    this.editForm = {
-      id: party.id,
+    this.editingPartyId = party.id;
+    this.editingPartyName = party.name;
+    this.editPartyForm.reset({
       name: party.name,
       phone: party.phone,
       email: party.email,
       defaultCreditDays: party.defaultCreditDays,
-    };
+    });
     this.showEditModal = true;
+
+    // Fetch latest party details by ID to prefill edit form
+    this.mastersService
+      .getPartyById(party.id)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const latest = this.mapParty(res.data);
+            this.editingPartyName = latest.name;
+            this.editPartyForm.patchValue({
+              name: latest.name,
+              phone: latest.phone,
+              email: latest.email,
+              defaultCreditDays: latest.defaultCreditDays,
+            });
+          }
+        },
+      });
   }
 
   closeEditModal(): void {
@@ -320,31 +386,41 @@ export class PartyMangementComponent implements OnInit {
 
   submitEditParty(): void {
     this.modalError = '';
-    const name = (this.editForm.name || '').trim();
-    if (name.length < 2) {
-      this.modalError = 'Party name must be at least 2 characters.';
-      return;
-    }
+    const payload = this.buildPayloadFromForm(this.editPartyForm);
+    if (!payload) return;
 
-    const phone = (this.editForm.phone || '').trim();
-    const email = (this.editForm.email || '').trim();
-    const creditDays = this.editForm.defaultCreditDays;
-
-    if (this.editForm.id.startsWith('SEL-')) {
-      this.erpService.updateSeller(this.editForm.id, name, phone, email, creditDays);
-    } else if (this.editForm.id.startsWith('BUY-')) {
-      this.erpService.updateBuyer(this.editForm.id, name, phone, email, creditDays);
-    } else {
-      this.erpService.updateSeller(this.editForm.id, name, phone, email, creditDays);
-      this.erpService.updateBuyer(this.editForm.id, name, phone, email, creditDays);
-    }
-
-    this.closeEditModal();
-    this.notificationService.show(
-      `Party "${name}" updated successfully.`,
-      'success',
-      3000,
-    );
+    this.isSubmitting = true;
+    this.mastersService
+      .updateParty(this.editingPartyId, payload)
+      .pipe(
+        finalize(() => {
+          this.isSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.isSubmitting = false;
+          if (res?.status === 200) {
+            this.notificationService.show(
+              res.message || `Party "${payload.name}" updated successfully.`,
+              'success',
+              3000,
+            );
+            this.closeEditModal();
+            this.cdr.detectChanges();
+            this.loadParties();
+          } else {
+            this.modalError = res?.message || 'Failed to update party.';
+            this.cdr.detectChanges();
+          }
+        },
+        error: (err: any) => {
+          this.isSubmitting = false;
+          this.modalError = err?.message || 'Failed to update party.';
+          this.cdr.detectChanges();
+        },
+      });
   }
 
   setActiveDetailTab(tab: 'overview' | 'saudas' | 'payments'): void {
@@ -370,7 +446,6 @@ export class PartyMangementComponent implements OnInit {
     this.selectedParty = party;
     const pName = party.name.trim().toLowerCase();
 
-    // 1. All Saudas related to this party
     this.partySaudas = this.saudas.filter(
       (s) =>
         (s.partyName && s.partyName.trim().toLowerCase() === pName) ||
@@ -379,7 +454,6 @@ export class PartyMangementComponent implements OnInit {
         (s.partyName && s.partyName.toLowerCase().includes(pName)),
     );
 
-    // 2. All payments / settlements for this party
     this.partySettlements = this.settlements.filter(
       (st) => st.partyName && st.partyName.trim().toLowerCase() === pName,
     );
@@ -411,30 +485,42 @@ export class PartyMangementComponent implements OnInit {
     if (!this.partyToToggle) return;
 
     const party = this.partyToToggle;
-    const res =
-      party.role === 'Seller'
-        ? this.erpService.toggleSellerStatus(party.id)
-        : this.erpService.toggleBuyerStatus(party.id);
-
+    const nextStatus = !party.isActive;
     this.closeToggleModal();
 
-    if (res.ok) {
-      this.notificationService.show(res.message, 'success', 3000);
-    } else {
-      this.notificationService.show(res.message, 'error', 3500);
-    }
+    this.mastersService
+      .updatePartyStatus(party.id, nextStatus)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200) {
+            this.notificationService.show(
+              res.message || 'Party status updated.',
+              'success',
+              3000,
+            );
+            this.loadParties();
+          }
+        },
+      });
   }
 
   quickToggleStatus(party: UnifiedParty): void {
-    const res =
-      party.role === 'Seller'
-        ? this.erpService.toggleSellerStatus(party.id)
-        : this.erpService.toggleBuyerStatus(party.id);
-
-    if (res.ok) {
-      this.notificationService.show(res.message, 'success', 3000);
-    } else {
-      this.notificationService.show(res.message, 'error', 3500);
-    }
+    const nextStatus = !party.isActive;
+    this.mastersService
+      .updatePartyStatus(party.id, nextStatus)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200) {
+            this.notificationService.show(
+              res.message || 'Party status updated.',
+              'success',
+              3000,
+            );
+            this.loadParties();
+          }
+        },
+      });
   }
 }

@@ -1,23 +1,27 @@
 <section class="login-wrapper">
+  <div class="login-bg-grid"></div>
   <div class="login-overlay"></div>
-  <div class="container-fluid login-container">
-    <div class="row min-vh-100 align-items-center justify-content-center g-0">
-      <!-- Brand Content (Left/Top) -->
-      <div class="col-lg-5 d-none d-lg-flex align-items-center justify-content-center p-5">
-        <div class="brand-image-card">
-          <img ngSrc="assets/login.jpeg" width="600" height="400" alt="Bikaji Banner" class="brand-banner" priority />
-
-          <!-- <div class="brand-badge">
-            <img ngSrc="assets/logo.png" width="300" height="160" alt="Bikaji Logo" />
-          </div> -->
+  <div class="container login-container">
+    <div class="auth-shell">
+      <!-- Brand Header -->
+      <div class="brand-header">
+        <div class="brand-mark">
+          <img src="assets/favicon.png" alt="Sauda Mandi Logo" class="brand-favicon" />
+        </div>
+        <div class="brand-text">
+          <span class="brand-name">SAUDA MANDI</span>
+          <span class="brand-tag">Enterprise Commodity &amp; Brokerage ERP</span>
         </div>
       </div>
 
-      <!-- Auth Content (Right) -->
-      <div class="col-lg-5 col-md-8 col-11 d-flex align-items-center justify-content-center">
-        <div class="auth-card-container">
-          <router-outlet></router-outlet>
-        </div>
+      <!-- Auth Card -->
+      <div class="auth-card-container">
+        <router-outlet></router-outlet>
+      </div>
+
+      <!-- Footer -->
+      <div class="auth-footer">
+        <span><i class="fa-solid fa-shield-halved me-1"></i>Secured Enterprise Portal</span>
       </div>
     </div>
   </div>

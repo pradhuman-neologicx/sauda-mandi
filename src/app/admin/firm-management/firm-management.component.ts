@@ -1,4 +1,4 @@
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   FormBuilder,
@@ -8,12 +8,23 @@ import {
   Validators,
 } from '@angular/forms';
 import { NgxPaginationModule } from 'ngx-pagination';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs/operators';
 import {
-  FirmRecord,
-  SaudaErpMockService,
-} from 'src/app/core/services/sauda-erp-mock.service';
+  FirmApiItem,
+  FirmPayload,
+  MastersService,
+} from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
+
+export interface FirmViewRecord {
+  id: number;
+  name: string;
+  email: string;
+  whatsappNumber: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
 
 @Component({
   standalone: true,
@@ -21,15 +32,16 @@ import { NotificationService } from 'src/app/core/services/notificationnew.servi
   selector: 'app-firm-management',
   styleUrl: './firm-management.component.scss',
   templateUrl: './firm-management.component.html',
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class FirmManagementComponent implements OnInit {
   private fb = inject(FormBuilder);
-  private erpService = inject(SaudaErpMockService);
+  private mastersService = inject(MastersService);
   private notificationService = inject(NotificationService);
-  private destroyRef = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
 
-  allFirms: FirmRecord[] = [];
-  filteredFirms: FirmRecord[] = [];
+  filteredFirms: FirmViewRecord[] = [];
+  totalFirms = 0;
 
   searchTerm = '';
   statusFilter: 'All' | 'Active' | 'Inactive' = 'All';
@@ -45,30 +57,87 @@ export class FirmManagementComponent implements OnInit {
   itemsPerPageCount: number = 10;
   showingStart: number = 0;
   showingEnd: number = 0;
-  activeCount: number = 0;
-  inactiveCount: number = 0;
 
   isFormOpen = false;
   isEditMode = false;
-  selectedFirm: FirmRecord | null = null;
+  isSubmitting = false;
+  selectedFirm: FirmViewRecord | null = null;
   firmForm!: FormGroup;
   formError = '';
 
   isViewOpen = false;
-  viewingFirm: FirmRecord | null = null;
+  viewingFirm: FirmViewRecord | null = null;
 
   ngOnInit(): void {
     this.firmForm = this.fb.group({
-      name: ['', [Validators.required, Validators.minLength(2)]],
-      email: ['', [Validators.email]],
+      name: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(2),
+          Validators.maxLength(150),
+          Validators.pattern(/^[^<>]*\S[^<>]*$/),
+        ],
+      ],
+      email: ['', [Validators.email, Validators.maxLength(191)]],
       whatsappNumber: ['', [Validators.pattern(/^([6-9]\d{9})?$/)]],
     });
 
-    this.erpService.firms$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((firms) => {
-        this.allFirms = firms;
-        this.applyFilters();
+    this.loadFirms();
+  }
+
+  private mapFirm(item: FirmApiItem): FirmViewRecord {
+    return {
+      id: item.id,
+      name: item.name,
+      email: item.email || '',
+      whatsappNumber: item.whatsapp_number || '',
+      isActive: Boolean(item.is_active),
+      createdAt: item.created_at
+        ? new Date(item.created_at).toLocaleString()
+        : '—',
+      updatedAt: item.updated_at
+        ? new Date(item.updated_at).toLocaleString()
+        : '—',
+    };
+  }
+
+  loadFirms(): void {
+    const perPage = this.tableSize === 'all' ? 100 : Number(this.tableSize);
+    this.itemsPerPageCount = perPage;
+
+    const statusParam =
+      this.appliedStatusFilter === 'Active'
+        ? 'active'
+        : this.appliedStatusFilter === 'Inactive'
+          ? 'inactive'
+          : '';
+
+    this.mastersService
+      .getFirms({
+        search: this.appliedSearchTerm,
+        status: statusParam,
+        page: this.page,
+        per_page: perPage,
+      })
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const items: FirmApiItem[] = res.data.items || [];
+            this.filteredFirms = items.map((item) => this.mapFirm(item));
+            const pagination = res.data.pagination;
+            this.totalFirms = pagination?.total ?? this.filteredFirms.length;
+            this.page = pagination?.current_page ?? this.page;
+            this.itemsPerPageCount = pagination?.per_page ?? perPage;
+            this.updatePaginationCounters();
+          }
+        },
+        error: () => {
+          this.filteredFirms = [];
+          this.totalFirms = 0;
+          this.updatePaginationCounters();
+        },
       });
   }
 
@@ -78,23 +147,7 @@ export class FirmManagementComponent implements OnInit {
     this.showReset =
       this.appliedSearchTerm.length > 0 || this.appliedStatusFilter !== 'All';
     this.page = 1;
-    this.applyFilters();
-  }
-
-  applyFilters(): void {
-    const q = this.appliedSearchTerm.toLowerCase();
-    this.filteredFirms = this.allFirms.filter((f) => {
-      const matchesQuery =
-        !q ||
-        f.name.toLowerCase().includes(q) ||
-        (f.email && f.email.toLowerCase().includes(q)) ||
-        (f.whatsappNumber && f.whatsappNumber.includes(q));
-      const matchesStatus =
-        this.appliedStatusFilter === 'All' ||
-        (this.appliedStatusFilter === 'Active' ? f.isActive : !f.isActive);
-      return matchesQuery && matchesStatus;
-    });
-    this.updatePaginationCounters();
+    this.loadFirms();
   }
 
   resetFilters(): void {
@@ -104,38 +157,31 @@ export class FirmManagementComponent implements OnInit {
     this.appliedStatusFilter = 'All';
     this.showReset = false;
     this.page = 1;
-    this.applyFilters();
+    this.loadFirms();
   }
 
   updatePaginationCounters(): void {
-    this.activeCount = this.allFirms.filter((f) => f.isActive).length;
-    this.inactiveCount = this.allFirms.filter((f) => !f.isActive).length;
-    this.itemsPerPageCount =
-      this.tableSize === 'all'
-        ? Math.max(1, this.filteredFirms.length)
-        : Number(this.tableSize);
-    if (this.filteredFirms.length === 0) {
+    if (this.totalFirms === 0 || this.filteredFirms.length === 0) {
       this.showingStart = 0;
       this.showingEnd = 0;
     } else {
       this.showingStart = (this.page - 1) * this.itemsPerPageCount + 1;
       this.showingEnd = Math.min(
-        this.page * this.itemsPerPageCount,
-        this.filteredFirms.length,
+        this.showingStart + this.filteredFirms.length - 1,
+        this.totalFirms,
       );
     }
   }
 
   onTableSizeChange(): void {
     this.page = 1;
-    this.updatePaginationCounters();
+    this.loadFirms();
   }
 
   onTableDataChange(pageNumber: number): void {
     this.page = pageNumber;
-    this.updatePaginationCounters();
+    this.loadFirms();
   }
-  
 
   openAddModal(): void {
     this.isEditMode = false;
@@ -145,7 +191,7 @@ export class FirmManagementComponent implements OnInit {
     this.isFormOpen = true;
   }
 
-  openEditModal(firm: FirmRecord): void {
+  openEditModal(firm: FirmViewRecord): void {
     this.isEditMode = true;
     this.selectedFirm = firm;
     this.formError = '';
@@ -155,11 +201,39 @@ export class FirmManagementComponent implements OnInit {
       whatsappNumber: firm.whatsappNumber || '',
     });
     this.isFormOpen = true;
+
+    this.mastersService
+      .getFirmById(firm.id)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const latest = this.mapFirm(res.data);
+            this.selectedFirm = latest;
+            this.firmForm.patchValue({
+              name: latest.name,
+              email: latest.email || '',
+              whatsappNumber: latest.whatsappNumber || '',
+            });
+          }
+        },
+      });
   }
 
-  openViewModal(firm: FirmRecord): void {
+  openViewModal(firm: FirmViewRecord): void {
     this.viewingFirm = firm;
     this.isViewOpen = true;
+
+    this.mastersService
+      .getFirmById(firm.id)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            this.viewingFirm = this.mapFirm(res.data);
+          }
+        },
+      });
   }
 
   closeViewModal(): void {
@@ -190,34 +264,71 @@ export class FirmManagementComponent implements OnInit {
     }
 
     const { name, email, whatsappNumber } = this.firmForm.value;
-    const payload = {
+    const trimmedEmail = (email || '').trim();
+    const trimmedWhatsapp = (whatsappNumber || '').trim();
+    const payload: FirmPayload = {
       name: (name || '').trim(),
-      email: (email || '').trim(),
-      whatsappNumber: (whatsappNumber || '').trim(),
+      email: trimmedEmail || null,
+      whatsapp_number: trimmedWhatsapp || null,
     };
 
-    const result =
+    this.isSubmitting = true;
+    const request$ =
       this.isEditMode && this.selectedFirm
-        ? this.erpService.updateFirm(this.selectedFirm.id, payload)
-        : this.erpService.createFirm(payload);
+        ? this.mastersService.updateFirm(this.selectedFirm.id, payload)
+        : this.mastersService.createFirm(payload);
 
-    if (!result.ok) {
-      this.formError = result.message;
-      this.notificationService.show(result.message, 'error', 3000);
-      return;
-    }
-
-    this.notificationService.show(result.message, 'success', 3000);
-    this.closeModal();
+    request$
+      .pipe(
+        finalize(() => {
+          this.isSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.isSubmitting = false;
+          if (res?.status === 200 || res?.status === 201) {
+            this.notificationService.show(
+              res.message ||
+                (this.isEditMode
+                  ? 'Firm updated successfully'
+                  : 'Firm created successfully'),
+              'success',
+              3000,
+            );
+            this.closeModal();
+            this.cdr.detectChanges();
+            this.loadFirms();
+          } else {
+            this.formError = res?.message || 'Operation failed';
+            this.cdr.detectChanges();
+          }
+        },
+        error: (err: any) => {
+          this.isSubmitting = false;
+          this.formError = err?.message || 'Failed to save firm';
+          this.cdr.detectChanges();
+        },
+      });
   }
 
-  toggleStatus(firm: FirmRecord): void {
-    // Static mock status toggle (replace with backend API when ready)
-    const result = this.erpService.toggleFirmStatus(firm.id);
-    if (result.ok) {
-      this.notificationService.show(result.message, 'success', 2500);
-    } else {
-      this.notificationService.show(result.message, 'error', 3000);
-    }
+  toggleStatus(firm: FirmViewRecord): void {
+    const nextStatus = !firm.isActive;
+    this.mastersService
+      .updateFirmStatus(firm.id, nextStatus)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200) {
+            this.notificationService.show(
+              res.message || 'Firm status updated',
+              'success',
+              2500,
+            );
+            this.loadFirms();
+          }
+        },
+      });
   }
 }

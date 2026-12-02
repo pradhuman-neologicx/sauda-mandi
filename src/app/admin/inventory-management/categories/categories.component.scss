@@ -1,5 +1,12 @@
 @use '../../firm-management/firm-management.component.scss' as *;
 
+.erp-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .tab-pill-group {
   display: inline-flex;
   background: #e2e8f0;

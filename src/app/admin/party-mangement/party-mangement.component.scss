@@ -473,6 +473,22 @@
       border-color: #cbd5e1;
     }
   }
+
+  &.btn-void {
+    color: #dc2626;
+    &:hover:not(:disabled) {
+      background: #fef2f2;
+      border-color: #f87171;
+    }
+  }
+
+  &.btn-activate {
+    color: #059669;
+    &:hover:not(:disabled) {
+      background: #ecfdf5;
+      border-color: #34d399;
+    }
+  }
 }
 
 .btn-erp-primary {
@@ -842,6 +858,11 @@
       }
     }
   }
+}
+
+.field-err {
+  color: red;
+  font-size: 14px;
 }
 
 // ── 2-Line Header Description ──

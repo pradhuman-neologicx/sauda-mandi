@@ -75,7 +75,10 @@ export class ApiService {
   get(path: string, options: any = {}): Observable<any> {
     return this.http
       .get(`${environment.api_url}${path}`, options)
-      .pipe(catchError(this.formatErrors));
+      .pipe(
+        catchError(this.formatErrors),
+        catchError(this.handleError)
+      );
   }
 
   put(path: string, body: any, options: any = {}): Observable<any> {

@@ -462,3 +462,23 @@
   border-radius: 6px;
   white-space: nowrap;
 }
+
+.modal-panel {
+  > form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .modal-body-erp {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .modal-footer-erp {
+    flex-shrink: 0;
+  }
+}

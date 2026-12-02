@@ -20,8 +20,7 @@ export class LoadingInterceptor implements HttpInterceptor {
     this.loadingService.setLoading(true);
     return next.handle(request).pipe(
       finalize(() => {
-        // this.loadingService.setLoading(false);
-        this.totalRequests--;
+        this.totalRequests = Math.max(0, this.totalRequests - 1);
         if (this.totalRequests === 0) {
           this.loadingService.setLoading(false);
         }

@@ -89,14 +89,12 @@
       @if (isProfileOpen) {
       <div class="header-dropdown">
         <ul>
-          <!-- <li class="dropdown-item">
-            <i class="fa-solid fa-user-gear"></i>
-            <span>My Profile</span>
+          @if (isLoggedIn) {
+          <li class="dropdown-item" (click)="openChangePasswordModal()">
+            <i class="fa-solid fa-key"></i>
+            <span>Change Password</span>
           </li>
-          <li class="dropdown-item">
-            <i class="fa-solid fa-gear"></i>
-            <span>Settings</span>
-          </li> -->
+          }
           <li style="border-top: 1px solid #f1f5f9; margin: 4px 0"></li>
           <li class="dropdown-item logout-item" (click)="logout()">
             <i class="fa-solid fa-arrow-right-from-bracket"></i>
@@ -108,3 +106,108 @@
     </div>
   </div>
 </div>
+
+<!-- Change Password Modal -->
+@if (isChangePasswordOpen) {
+<div class="modal fade show d-block" tabindex="-1" style="background: rgba(15, 23, 42, 0.55); z-index: 1055;"
+  (click)="closeChangePasswordModal()">
+  <div class="modal-dialog modal-dialog-centered" (click)="$event.stopPropagation()">
+    <div class="modal-content border-0 shadow-lg rounded-4">
+      <div class="modal-header border-bottom px-4 py-3">
+        <h5 class="modal-title fw-bold text-dark mb-0">
+          <i class="fa-solid fa-key me-2 text-primary"></i>Change Password
+        </h5>
+        <button type="button" class="btn-close" aria-label="Close" (click)="closeChangePasswordModal()"></button>
+      </div>
+      <form [formGroup]="changePasswordForm" (ngSubmit)="submitChangePassword()">
+        <div class="modal-body p-4">
+          @if (changePasswordError) {
+          <div class="alert alert-danger py-2 px-3 small mb-3">
+            {{ changePasswordError }}
+          </div>
+          }
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">Current Password</label>
+            <div class="input-group">
+              <input [type]="showCurrentPassword ? 'text' : 'password'" class="form-control"
+                formControlName="current_password" placeholder="Enter current password" />
+              <button type="button" class="btn btn-outline-secondary"
+                (click)="showCurrentPassword = !showCurrentPassword" tabindex="-1">
+                <i class="fa-solid" [class.fa-eye]="!showCurrentPassword"
+                  [class.fa-eye-slash]="showCurrentPassword"></i>
+              </button>
+            </div>
+            @if (changePasswordForm.get('current_password')?.touched &&
+            changePasswordForm.get('current_password')?.errors?.['required']) {
+            <div class="text-danger small mt-1">Current password is required</div>
+            }
+          </div>
+
+          <div class="mb-3">
+            <label class="form-label fw-semibold small">New Password</label>
+            <div class="input-group">
+              <input [type]="showNewPassword ? 'text' : 'password'" class="form-control" formControlName="password"
+                placeholder="Min 8 chars (letters & numbers)" />
+              <button type="button" class="btn btn-outline-secondary" (click)="showNewPassword = !showNewPassword"
+                tabindex="-1">
+                <i class="fa-solid" [class.fa-eye]="!showNewPassword" [class.fa-eye-slash]="showNewPassword"></i>
+              </button>
+            </div>
+            @if (changePasswordForm.get('password')?.touched && (changePasswordForm.get('password')?.errors ||
+            changePasswordForm.errors?.['sameAsCurrent'])) {
+            <div class="text-danger small mt-1">
+              @if (changePasswordForm.get('password')?.errors?.['required']) {
+              <span>New password is required</span>
+              } @else if (changePasswordForm.get('password')?.errors?.['minlength']) {
+              <span>Password must be at least 8 characters</span>
+              } @else if (changePasswordForm.get('password')?.errors?.['maxlength']) {
+              <span>Password cannot exceed 64 characters</span>
+              } @else if (changePasswordForm.get('password')?.errors?.['pattern']) {
+              <span>Password must include at least one letter and one number</span>
+              } @else if (changePasswordForm.errors?.['sameAsCurrent']) {
+              <span>New password must be different from current password</span>
+              }
+            </div>
+            }
+          </div>
+
+          <div class="mb-2">
+            <label class="form-label fw-semibold small">Confirm New Password</label>
+            <div class="input-group">
+              <input [type]="showConfirmPassword ? 'text' : 'password'" class="form-control"
+                formControlName="password_confirmation" placeholder="Re-enter new password" />
+              <button type="button" class="btn btn-outline-secondary"
+                (click)="showConfirmPassword = !showConfirmPassword" tabindex="-1">
+                <i class="fa-solid" [class.fa-eye]="!showConfirmPassword"
+                  [class.fa-eye-slash]="showConfirmPassword"></i>
+              </button>
+            </div>
+            @if (changePasswordForm.get('password_confirmation')?.touched) {
+            <div class="text-danger small mt-1">
+              @if (changePasswordForm.get('password_confirmation')?.errors?.['required']) {
+              <span>Please confirm your new password</span>
+              } @else if (changePasswordForm.errors?.['mismatch']) {
+              <span>Passwords do not match</span>
+              }
+            </div>
+            }
+          </div>
+        </div>
+        <div class="modal-footer border-top px-4 py-3">
+          <button type="button" class="btn btn-light" (click)="closeChangePasswordModal()">
+            Cancel
+          </button>
+          <button type="submit" class="btn btn-primary px-4" [disabled]="isChangingPassword">
+            @if (isChangingPassword) {
+            <i class="fa-solid fa-spinner fa-spin me-1"></i>Updating...
+            } @else {
+            Update Password
+            }
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+}

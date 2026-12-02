@@ -1,43 +1,10 @@
-// ── Glassmorphism Sign-in Card ──
-$glass-bg: rgba(255, 255, 255, 0.88);
-$glass-border: rgba(255, 255, 255, 0.4);
-$primary-gradient: linear-gradient(135deg, #012a4a 0%, #2a6f97 100%);
+// ── Enterprise Sign-in Card ──
+$primary-gradient: linear-gradient(135deg, #0f2442 0%, #2563eb 100%);
 $text-main: #0f172a;
-$text-mute: #475569;
-$transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-
-.glass-auth-card {
-  position: relative;
-  background: $glass-bg;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid $glass-border;
-  border-radius: 32px;
-  padding: 48px;
-  box-shadow: 0 25px 50px -12px rgba(1, 42, 74, 0.15);
-  overflow: hidden;
-  animation: cardAppear 0.8s cubic-bezier(0.16, 1, 0.3, 1);
-
-  &::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 6px;
-    background: $primary-gradient;
-  }
-}
+$transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 
 .card-glow {
-  position: absolute;
-  top: -50%;
-  left: -50%;
-  width: 200%;
-  height: 200%;
-  background: radial-gradient(circle at center, rgba(1, 73, 124, 0.08) 0%, transparent 70%);
-  pointer-events: none;
-  animation: rotateGlow 15s linear infinite;
+  display: none;
 }
 
 // ── Form Controls ──
@@ -48,11 +15,10 @@ $transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
 .auth-label {
   display: block;
-  font-size: 14px;
-  font-weight: 700;
-  color: #1e293b;
-  margin-bottom: 8px;
-  margin-left: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 6px;
 }
 
 .input-wrapper {
@@ -62,19 +28,20 @@ $transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
   .input-icon {
     position: absolute;
-    left: 16px;
+    left: 14px;
     color: #64748b;
+    font-size: 14px;
     transition: $transition;
   }
 
   .auth-input {
     width: 100%;
-    height: 52px;
-    background: #fff;
+    height: 46px;
+    background: #f8fafc;
     border: 1.5px solid #e2e8f0;
-    border-radius: 12px;
-    padding: 0 16px 0 44px;
-    font-size: 15px;
+    border-radius: 10px;
+    padding: 0 40px 0 40px;
+    font-size: 14px;
     color: $text-main;
     font-weight: 500;
     transition: $transition;
@@ -83,47 +50,47 @@ $transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 
     &:focus {
       outline: none;
-      border-color: #2a6f97;
-      box-shadow: 0 0 0 4px rgba(42, 111, 151, 0.1);
-      & + .input-icon { color: #2a6f97; }
+      background: #ffffff;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+      & + .input-icon { color: #2563eb; }
     }
 
     &.input-error {
       border-color: #ef4444;
-      &:focus { box-shadow: 0 0 0 4px rgba(239, 68, 68, 0.1); }
+      &:focus { box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.12); }
     }
   }
 }
 
 .error-text {
-  font-size: 12.5px;
+  font-size: 12px;
   color: #ef4444;
-  margin-top: 6px;
-  margin-left: 4px;
+  margin-top: 5px;
   font-weight: 600;
 }
 
 // ── Action Button ──
 .btn-auth-primary {
   width: 100%;
-  height: 54px;
+  height: 48px;
   background: $primary-gradient;
   border: none;
-  border-radius: 12px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px;
   color: #fff;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   transition: $transition;
-  box-shadow: 0 12px 24px -8px rgba(1, 58, 99, 0.3);
+  box-shadow: 0 10px 20px -6px rgba(37, 99, 235, 0.4);
 
   &:hover:not(:disabled) {
-    transform: translateY(-2px);
-    box-shadow: 0 15px 30px -8px rgba(1, 58, 99, 0.4);
+    transform: translateY(-1px);
+    box-shadow: 0 14px 24px -6px rgba(37, 99, 235, 0.5);
   }
 
   &:active:not(:disabled) { transform: translateY(0); }
@@ -131,7 +98,6 @@ $transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   &:disabled {
     opacity: 0.6;
     cursor: not-allowed;
-    background: #cbd5e1;
     box-shadow: none;
   }
 
@@ -140,11 +106,12 @@ $transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .api-error {
-  margin-top: 16px;
+  margin-top: 14px;
   background: #fef2f2;
+  border: 1px solid #fecaca;
   border-radius: 8px;
-  padding: 10px;
-  p { color: #ef4444; font-size: 13px; font-weight: 600; margin: 0; text-align: center; }
+  padding: 10px 12px;
+  p { color: #dc2626; font-size: 13px; font-weight: 600; margin: 0; text-align: center; }
 }
 
 // ── Success Toast ──

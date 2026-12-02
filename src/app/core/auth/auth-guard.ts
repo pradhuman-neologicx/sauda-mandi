@@ -15,7 +15,7 @@ export class AuthGuard implements CanActivate {
   canActivate(
     _next: ActivatedRouteSnapshot,
     _state: RouterStateSnapshot): Observable<boolean | UrlTree> | Promise<boolean | UrlTree> | boolean | UrlTree {
-    if (this.authService.getisLoggedIn()) {
+    if (this.authService.getisLoggedIn() && this.authService.getToken()) {
       return true;
     }
 

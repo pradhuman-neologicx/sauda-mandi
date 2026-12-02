@@ -79,7 +79,7 @@
         <thead>
           <tr>
             <th style="width: 80px">S.No.</th>
-            <th>Product Category Name</th>
+            <th>Name</th>
             <th class="text-center" style="width: 140px">Status</th>
             <th class="text-center" style="width: 150px">Actions</th>
           </tr>
@@ -100,7 +100,7 @@
           id: 'invCatPagination',
           itemsPerPage: itemsPerPageCount,
           currentPage: page,
-          totalItems: filteredCategories.length,
+          totalItems: totalCategories,
           };
           track cat.id;
           let i = $index
@@ -139,7 +139,7 @@
         <thead>
           <tr>
             <th style="width: 80px">S.No.</th>
-            <th>Sub Category Name</th>
+            <th>Name</th>
             <th>Parent Category</th>
             <th class="text-center" style="width: 140px">Status</th>
             <th class="text-center" style="width: 150px">Actions</th>
@@ -161,7 +161,7 @@
           id: 'invCatPagination',
           itemsPerPage: itemsPerPageCount,
           currentPage: page,
-          totalItems: filteredSubCategories.length,
+          totalItems: totalSubCategories,
           };
           track sub.id;
           let i = $index
@@ -169,7 +169,7 @@
           <tr [class.inactive-row]="!sub.isActive">
             <td class="num">{{ (page - 1) * itemsPerPageCount + i + 1 }}</td>
             <td class="fw-semibold text-dark">{{ sub.name }}</td>
-            <td>{{ getCategoryName(sub.categoryId) }}</td>
+            <td>{{ getCategoryName(sub) }}</td>
             <td class="text-center">
               <button type="button" class="status-toggle-btn" [ngClass]="sub.isActive ? 'is-active' : 'is-inactive'"
                 (click)="toggleSubCategoryStatus(sub)">
@@ -201,8 +201,10 @@
       <div class="pagination-info">
         Showing {{ showingStart }} to {{ showingEnd }} of {{ activeListLength }} entries
       </div>
+      @if (activeListLength > 0) {
       <pagination-controls id="invCatPagination" (pageChange)="onTableDataChange($event)"
         class="my-pagination"></pagination-controls>
+      }
     </div>
   </div>
 </div>
@@ -230,17 +232,29 @@
 
       <div class="field-group">
         <label>Category Name <span class="req">*</span></label>
-        <input type="text" formControlName="name" class="erp-input"
-          placeholder="e.g. Millets (Shree Anna), Food Grains" />
+        <input type="text" formControlName="name" class="erp-input" maxlength="100" placeholder="Enter category name" />
+        @if (categoryForm.get('name')?.touched && categoryForm.get('name')?.errors) {
+        <span class="field-err">
+          @if (categoryForm.get('name')?.errors?.['required']) {
+          Category name is required.
+          } @else if (categoryForm.get('name')?.errors?.['minlength']) {
+          Category name must be at least 2 characters.
+          } @else if (categoryForm.get('name')?.errors?.['maxlength']) {
+          Category name cannot exceed 100 characters.
+          } @else if (categoryForm.get('name')?.errors?.['pattern']) {
+          Category name cannot be blank or contain &lt; or &gt; characters.
+          }
+        </span>
+        }
       </div>
 
       <div class="modal-footer-erp">
         <button type="button" class="btn-erp-ghost" (click)="closeModals()">
           Cancel
         </button>
-        <button type="submit" class="btn-erp-primary">
-          <i class="fa-solid fa-check me-1"></i>
-          {{ isCatEdit ? 'Update Category' : 'Add Category' }}
+        <button type="submit" class="btn-erp-primary" [disabled]="isSubmitting">
+          <i class="fa-solid" [ngClass]="isSubmitting ? 'fa-spinner fa-spin me-1' : 'fa-check me-1'"></i>
+          {{ isSubmitting ? 'Saving...' : (isCatEdit ? 'Update Category' : 'Add Category') }}
         </button>
       </div>
     </form>
@@ -274,23 +288,40 @@
         <select formControlName="categoryId" class="erp-input">
           <option value="">Select Category</option>
           @for (cat of activeCategories; track cat.id) {
-          <option [value]="cat.id">{{ cat.name }}</option>
+          <option [ngValue]="cat.id">{{ cat.name }}</option>
           }
         </select>
+        @if (subCategoryForm.get('categoryId')?.touched && subCategoryForm.get('categoryId')?.errors) {
+        <span class="field-err">Parent category is required.</span>
+        }
       </div>
 
       <div class="field-group mt-3">
         <label>Sub Category Name <span class="req">*</span></label>
-        <input type="text" formControlName="name" class="erp-input" placeholder="e.g. Major Millets (Bajra, Jowar)" />
+        <input type="text" formControlName="name" class="erp-input" maxlength="100"
+          placeholder="Enter sub category name" />
+        @if (subCategoryForm.get('name')?.touched && subCategoryForm.get('name')?.errors) {
+        <span class="field-err">
+          @if (subCategoryForm.get('name')?.errors?.['required']) {
+          Sub category name is required.
+          } @else if (subCategoryForm.get('name')?.errors?.['minlength']) {
+          Sub category name must be at least 2 characters.
+          } @else if (subCategoryForm.get('name')?.errors?.['maxlength']) {
+          Sub category name cannot exceed 100 characters.
+          } @else if (subCategoryForm.get('name')?.errors?.['pattern']) {
+          Sub category name cannot be blank or contain &lt; or &gt; characters.
+          }
+        </span>
+        }
       </div>
 
       <div class="modal-footer-erp">
         <button type="button" class="btn-erp-ghost" (click)="closeModals()">
           Cancel
         </button>
-        <button type="submit" class="btn-erp-primary">
-          <i class="fa-solid fa-check me-1"></i>
-          {{ isSubEdit ? 'Update Sub Category' : 'Add Sub Category' }}
+        <button type="submit" class="btn-erp-primary" [disabled]="isSubmitting">
+          <i class="fa-solid" [ngClass]="isSubmitting ? 'fa-spinner fa-spin me-1' : 'fa-check me-1'"></i>
+          {{ isSubmitting ? 'Saving...' : (isSubEdit ? 'Update Sub Category' : 'Add Sub Category') }}
         </button>
       </div>
     </form>

@@ -36,6 +36,22 @@
           <input type="text" name="searchTerm" [(ngModel)]="searchTerm" placeholder="Search Product or Category..." />
         </div>
 
+        <select class="filter-select" name="selectedCategoryId" [(ngModel)]="selectedCategoryId"
+          (ngModelChange)="onCategoryFilterChange()">
+          <option value="All">All Categories</option>
+          @for (cat of categories; track cat.id) {
+          <option [ngValue]="cat.id">{{ cat.name }}</option>
+          }
+        </select>
+
+        <select class="filter-select" name="selectedSubCategoryId" [(ngModel)]="selectedSubCategoryId"
+          (ngModelChange)="onSubCategoryFilterChange()">
+          <option value="All">All Sub Categories</option>
+          @for (sub of filterSubCategories; track sub.id) {
+          <option [ngValue]="sub.id">{{ sub.name }}</option>
+          }
+        </select>
+
         <button type="submit" class="btn-erp-primary">
           <i class="fa-solid fa-magnifying-glass"></i>
           <span>Search</span>
@@ -60,6 +76,7 @@
             <th>Product Name</th>
             <th>Category</th>
             <th>Sub Category</th>
+            <th>Packaging UOM</th>
 
             <th class="text-center" style="width: 130px">Status</th>
             <th class="text-center" style="width: 170px">Actions</th>
@@ -81,7 +98,7 @@
           id: 'invProductPagination',
           itemsPerPage: itemsPerPageCount,
           currentPage: page,
-          totalItems: filteredProducts.length,
+          totalItems: totalProducts,
           };
           track prod.id;
           let i = $index
@@ -89,8 +106,17 @@
           <tr [class.inactive-row]="!prod.isActive">
             <td class="num">{{ (page - 1) * itemsPerPageCount + i + 1 }}</td>
             <td class="fw-semibold text-dark">{{ prod.name }}</td>
-            <td>{{ getCategoryNameForSub(prod.subCategoryId) }}</td>
-            <td>{{ getSubCategoryName(prod.subCategoryId) }}</td>
+            <td>{{ prod.categoryName }}</td>
+            <td>{{ prod.subCategoryName }}</td>
+            <td>
+              <div class="d-flex flex-wrap gap-1">
+                @for (u of prod.uoms; track u.id) {
+                <span class="badge-uom">{{ u.name }}</span>
+                } @empty {
+                <span class="text-muted">—</span>
+                }
+              </div>
+            </td>
 
             <td class="text-center">
               <button type="button" class="status-toggle-btn" [ngClass]="prod.isActive ? 'is-active' : 'is-inactive'"
@@ -122,10 +148,12 @@
 
     <div class="table-footer">
       <div class="pagination-info">
-        Showing {{ showingStart }} to {{ showingEnd }} of {{ filteredProducts.length }} entries
+        Showing {{ showingStart }} to {{ showingEnd }} of {{ totalProducts }} entries
       </div>
+      @if (totalProducts > 0) {
       <pagination-controls id="invProductPagination" (pageChange)="onTableDataChange($event)"
         class="my-pagination"></pagination-controls>
+      }
     </div>
   </div>
 </div>
@@ -153,20 +181,47 @@
 
       <div class="field-group">
         <label>Product Name <span class="req">*</span></label>
-        <input type="text" formControlName="name" class="erp-input"
+        <input type="text" formControlName="name" class="erp-input" maxlength="150"
           placeholder="e.g. Desi Hybrid Bajra, Maldandi Jowar" />
+        @if (productForm.get('name')?.touched && productForm.get('name')?.errors) {
+        <span class="field-err">
+          @if (productForm.get('name')?.errors?.['required']) {
+          Product name is required.
+          } @else if (productForm.get('name')?.errors?.['minlength']) {
+          Product name must be at least 2 characters.
+          } @else if (productForm.get('name')?.errors?.['maxlength']) {
+          Product name cannot exceed 150 characters.
+          } @else if (productForm.get('name')?.errors?.['pattern']) {
+          Product name cannot be blank or contain &lt; or &gt; characters.
+          }
+        </span>
+        }
+      </div>
+
+      <div class="field-group mt-3">
+        <label>Category <span class="req">*</span></label>
+        <select formControlName="categoryId" class="erp-input" (change)="onFormCategoryChange()">
+          <option value="">Select Category</option>
+          @for (cat of categories; track cat.id) {
+          <option [ngValue]="cat.id">{{ cat.name }}</option>
+          }
+        </select>
+        @if (productForm.get('categoryId')?.touched && productForm.get('categoryId')?.errors) {
+        <span class="field-err">Category is required.</span>
+        }
       </div>
 
       <div class="field-group mt-3">
         <label>Sub Category <span class="req">*</span></label>
         <select formControlName="subCategoryId" class="erp-input">
           <option value="">Select Sub Category</option>
-          @for (sub of activeSubCategories; track sub.id) {
-          <option [value]="sub.id">
-            {{ getCategoryNameForSub(sub.id) }} &mdash; {{ sub.name }}
-          </option>
+          @for (sub of formSubCategories; track sub.id) {
+          <option [ngValue]="sub.id">{{ sub.name }}</option>
           }
         </select>
+        @if (productForm.get('subCategoryId')?.touched && productForm.get('subCategoryId')?.errors) {
+        <span class="field-err">Sub category is required.</span>
+        }
       </div>
 
       <div class="field-group mt-3">
@@ -174,9 +229,9 @@
           <label class="mb-0">Packaging UOM <span class="req">*</span></label>
           <span class="text-xs text-muted">Select one or multiple</span>
         </div>
-        <ng-select [items]="dynamicPackagingUoms" bindLabel="displayLabel" bindValue="name" [multiple]="true"
+        <ng-select [items]="packagingUoms" bindLabel="name" bindValue="id" [multiple]="true"
           [closeOnSelect]="false" [clearable]="true" [searchable]="true" placeholder="Select Packaging UOM(s)"
-          formControlName="packagingUoms" class="erp-ng-select">
+          formControlName="uomIds" class="erp-ng-select">
           <ng-template ng-header-tmp>
             <div class="d-flex justify-content-between align-items-center px-2 py-1 border-bottom bg-light">
               <small class="text-muted fw-semibold">Available Packaging UOMs</small>
@@ -197,12 +252,12 @@
             <div class="d-flex align-items-center gap-2">
               <input type="checkbox" [checked]="item$.selected" class="form-check-input m-0 cursor-pointer"
                 tabindex="-1" />
-              <span>{{ item.displayLabel }}</span>
+              <span>{{ item.name }}</span>
             </div>
           </ng-template>
         </ng-select>
-        @if (productForm.get('packagingUoms')?.touched && productForm.get('packagingUoms')?.invalid) {
-        <span class="text-danger text-xs mt-1 d-block">Please select at least one Packaging UOM.</span>
+        @if (productForm.get('uomIds')?.touched && productForm.get('uomIds')?.invalid) {
+        <span class="field-err">Please select at least one Packaging UOM.</span>
         }
       </div>
 
@@ -210,9 +265,9 @@
         <button type="button" class="btn-erp-ghost" (click)="closeModals()">
           Cancel
         </button>
-        <button type="submit" class="btn-erp-primary">
-          <i class="fa-solid fa-check me-1"></i>
-          {{ isEditMode ? 'Update Product' : 'Add Product' }}
+        <button type="submit" class="btn-erp-primary" [disabled]="isSubmitting">
+          <i class="fa-solid" [ngClass]="isSubmitting ? 'fa-spinner fa-spin me-1' : 'fa-check me-1'"></i>
+          {{ isSubmitting ? 'Saving...' : (isEditMode ? 'Update Product' : 'Add Product') }}
         </button>
       </div>
     </form>
@@ -238,17 +293,17 @@
       <div class="detail-grid">
         <div class="detail-item">
           <span class="detail-label">Category</span>
-          <span class="detail-value">{{ getCategoryNameForSub(selectedProduct.subCategoryId) }}</span>
+          <span class="detail-value">{{ selectedProduct.categoryName }}</span>
         </div>
         <div class="detail-item">
           <span class="detail-label">Sub Category</span>
-          <span class="detail-value">{{ getSubCategoryName(selectedProduct.subCategoryId) }}</span>
+          <span class="detail-value">{{ selectedProduct.subCategoryName }}</span>
         </div>
         <div class="detail-item">
           <span class="detail-label">Packaging UOM(s)</span>
           <div class="detail-value d-flex flex-wrap gap-1 mt-1">
-            @for (u of getProductUoms(selectedProduct); track u) {
-            <span class="badge-uom">{{ u }}</span>
+            @for (u of selectedProduct.uoms; track u.id) {
+            <span class="badge-uom">{{ u.name }}</span>
             }
           </div>
         </div>

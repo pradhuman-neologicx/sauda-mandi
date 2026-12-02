@@ -9,8 +9,17 @@ import {
   inject,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import {
+  AbstractControl,
+  FormBuilder,
+  FormGroup,
+  FormsModule,
+  ReactiveFormsModule,
+  Validators,
+} from '@angular/forms';
 import { JwtService } from 'src/app/core/services/jwt.service';
 import { ApiService } from 'src/app/core/services/api.service';
+import { LoginService } from 'src/app/core/services/login.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 import { MatIconButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
@@ -44,6 +53,8 @@ export interface Notification {
     MatIconButton,
     MatIcon,
     RouterLink,
+    FormsModule,
+    ReactiveFormsModule,
     UpperCasePipe,
     SlicePipe,
     DatePipe,
@@ -56,8 +67,10 @@ export interface Notification {
 export class SidenavHeaderComponent implements OnInit, OnDestroy {
   private elementRef = inject(ElementRef);
   private router = inject(Router);
+  private formBuilder = inject(FormBuilder);
   private jwtService = inject(JwtService);
   private apiService = inject(ApiService);
+  private loginService = inject(LoginService);
   private notificationService = inject(NotificationService);
 
   readonly isMobile = input<boolean>(false);
@@ -190,15 +203,110 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
   }
   userId: any;
   adminName: string = '';
+  isLoggedIn: boolean = false;
+
+  isChangePasswordOpen: boolean = false;
+  isChangingPassword: boolean = false;
+  showCurrentPassword: boolean = false;
+  showNewPassword: boolean = false;
+  showConfirmPassword: boolean = false;
+  changePasswordError: string = '';
+  changePasswordForm!: FormGroup;
+
   ngOnInit() {
     this.userId = this.jwtService.getpanelUserId();
     this.adminName = this.jwtService.getadminame() as string;
+    this.isLoggedIn = this.jwtService.getisLoggedIn();
+
+    this.changePasswordForm = this.formBuilder.group(
+      {
+        current_password: ['', [Validators.required, Validators.maxLength(128)]],
+        password: [
+          '',
+          [
+            Validators.required,
+            Validators.minLength(8),
+            Validators.maxLength(64),
+            Validators.pattern(/^(?=.*[A-Za-z])(?=.*\d).+$/),
+          ],
+        ],
+        password_confirmation: ['', [Validators.required]],
+      },
+      { validators: this.passwordMatchValidator },
+    );
 
     this.fetchNotifications();
 
     // this.pollInterval = setInterval(() => {
     //   this.fetchNotifications();
     // }, 300000);
+  }
+
+  passwordMatchValidator(control: AbstractControl) {
+    const current = control.get('current_password')?.value;
+    const password = control.get('password')?.value;
+    const confirmPassword = control.get('password_confirmation')?.value;
+    const errors: Record<string, boolean> = {};
+    if (current && password && current === password) {
+      errors['sameAsCurrent'] = true;
+    }
+    if (password !== confirmPassword) {
+      errors['mismatch'] = true;
+    }
+    return Object.keys(errors).length ? errors : null;
+  }
+
+  openChangePasswordModal() {
+    this.isProfileOpen = false;
+    this.changePasswordError = '';
+    this.changePasswordForm.reset();
+    this.showCurrentPassword = false;
+    this.showNewPassword = false;
+    this.showConfirmPassword = false;
+    this.isChangePasswordOpen = true;
+  }
+
+  closeChangePasswordModal() {
+    this.isChangePasswordOpen = false;
+    this.changePasswordError = '';
+  }
+
+  submitChangePassword() {
+    this.changePasswordError = '';
+    if (this.changePasswordForm.invalid) {
+      this.changePasswordForm.markAllAsTouched();
+      this.changePasswordError = this.changePasswordForm.errors?.['sameAsCurrent']
+        ? 'New password must be different from current password'
+        : this.changePasswordForm.errors?.['mismatch']
+          ? 'Passwords do not match'
+          : 'Please fill all fields correctly';
+      return;
+    }
+
+    this.isChangingPassword = true;
+    this.loginService
+      .changePassword(this.changePasswordForm.value)
+      .subscribe({
+        next: (res: any) => {
+          this.isChangingPassword = false;
+          if (res?.status === 200) {
+            this.notificationService.show(
+              res.message || 'Password changed successfully',
+              'success',
+              3000,
+            );
+            this.closeChangePasswordModal();
+          } else {
+            this.changePasswordError =
+              res?.message || 'Failed to change password';
+          }
+        },
+        error: (err: any) => {
+          this.isChangingPassword = false;
+          this.changePasswordError =
+            err?.error?.message || err?.message || 'Failed to change password';
+        },
+      });
   }
 
   ngOnDestroy() {
@@ -218,18 +326,16 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
   successName: any = '';
 
   logout() {
-    // Static logout while backend is not ready
-    this.jwtService.clearStorage();
-    this.router.navigate(['/sign_in']);
-    this.notificationService.show('Logged out successfully', 'success', 3000);
-
-    /* Uncomment when backend API is ready:
-    this.apiService.post('admin/auth/logout', {}).subscribe({
+    this.apiService.post('auth/logout', {}).subscribe({
       next: (response: any) => {
         if (response.status === 200 || response.status === 204) {
           this.jwtService.clearStorage();
           this.router.navigate(['/sign_in']);
-          this.notificationService.show(response.message, 'success', 3000);
+          this.notificationService.show(
+            response.message || 'Logged out successfully',
+            'success',
+            3000,
+          );
         } else {
           this.errorMessage = response.message || 'Logout failed';
         }
@@ -241,6 +347,5 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
         this.notificationService.show(err.message, 'error', 2000);
       },
     });
-    */
   }
 }

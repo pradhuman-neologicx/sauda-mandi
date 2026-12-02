@@ -1,4 +1,10 @@
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  OnInit,
+  inject,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   FormBuilder,
@@ -8,12 +14,18 @@ import {
   Validators,
 } from '@angular/forms';
 import { NgxPaginationModule } from 'ngx-pagination';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs/operators';
 import {
-  PackagingUomRecord,
-  SaudaErpMockService,
-} from 'src/app/core/services/sauda-erp-mock.service';
+  MastersService,
+  UomApiItem,
+} from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
+
+export interface UomViewRecord {
+  id: number;
+  name: string;
+  isActive: boolean;
+}
 
 @Component({
   selector: 'app-uom',
@@ -21,15 +33,16 @@ import { NotificationService } from 'src/app/core/services/notificationnew.servi
   imports: [CommonModule, ReactiveFormsModule, FormsModule, NgxPaginationModule],
   templateUrl: './uom.component.html',
   styleUrl: './uom.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class UomComponent implements OnInit {
   private fb = inject(FormBuilder);
-  private erpService = inject(SaudaErpMockService);
+  private mastersService = inject(MastersService);
   private notificationService = inject(NotificationService);
-  private destroyRef = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
 
-  packagingUoms: PackagingUomRecord[] = [];
-  filteredPackagingUoms: PackagingUomRecord[] = [];
+  filteredPackagingUoms: UomViewRecord[] = [];
+  totalUoms = 0;
 
   // Search (on Search button click)
   searchTerm = '';
@@ -48,21 +61,65 @@ export class UomComponent implements OnInit {
   // Packaging UOM Modal
   isPkgModalOpen = false;
   isPkgEdit = false;
-  selectedPkgUom: PackagingUomRecord | null = null;
+  isSubmitting = false;
+  selectedPkgUom: UomViewRecord | null = null;
   pkgForm!: FormGroup;
 
   formError = '';
 
   ngOnInit(): void {
     this.pkgForm = this.fb.group({
-      name: ['', [Validators.required, Validators.minLength(2)]],
+      name: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(2),
+          Validators.maxLength(50),
+          Validators.pattern(/^[^<>]*\S[^<>]*$/),
+        ],
+      ],
     });
 
-    this.erpService.packagingUoms$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((pkgList) => {
-        this.packagingUoms = pkgList;
-        this.applyFilters();
+    this.loadUoms();
+  }
+
+  private mapUom(item: UomApiItem): UomViewRecord {
+    return {
+      id: item.id,
+      name: item.name,
+      isActive: Boolean(item.is_active),
+    };
+  }
+
+  loadUoms(): void {
+    const perPage = this.tableSize === 'all' ? 100 : Number(this.tableSize);
+    this.itemsPerPageCount = perPage;
+
+    this.mastersService
+      .getUoms({
+        search: this.appliedSearchTerm,
+        page: this.page,
+        per_page: perPage,
+      })
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const items: UomApiItem[] = res.data.items || [];
+            this.filteredPackagingUoms = items.map((u) => this.mapUom(u));
+            const pagination = res.data.pagination;
+            this.totalUoms =
+              pagination?.total ?? this.filteredPackagingUoms.length;
+            this.page = pagination?.current_page ?? this.page;
+            this.itemsPerPageCount = pagination?.per_page ?? perPage;
+            this.updatePaginationCounters();
+          }
+        },
+        error: () => {
+          this.filteredPackagingUoms = [];
+          this.totalUoms = 0;
+          this.updatePaginationCounters();
+        },
       });
   }
 
@@ -70,7 +127,7 @@ export class UomComponent implements OnInit {
     this.appliedSearchTerm = this.searchTerm.trim();
     this.showReset = !!this.appliedSearchTerm;
     this.page = 1;
-    this.applyFilters();
+    this.loadUoms();
   }
 
   resetFilters(): void {
@@ -78,38 +135,30 @@ export class UomComponent implements OnInit {
     this.appliedSearchTerm = '';
     this.showReset = false;
     this.page = 1;
-    this.applyFilters();
-  }
-
-  applyFilters(): void {
-    const q = this.appliedSearchTerm.toLowerCase();
-    this.filteredPackagingUoms = this.packagingUoms.filter((u) =>
-      !q ? true : u.name.toLowerCase().includes(q),
-    );
-    this.updatePaginationCounters();
+    this.loadUoms();
   }
 
   updatePaginationCounters(): void {
-    const currentLength = this.filteredPackagingUoms.length;
-    this.itemsPerPageCount =
-      this.tableSize === 'all' ? Math.max(1, currentLength) : Number(this.tableSize);
-    if (currentLength === 0) {
+    if (this.totalUoms === 0 || this.filteredPackagingUoms.length === 0) {
       this.showingStart = 0;
       this.showingEnd = 0;
     } else {
       this.showingStart = (this.page - 1) * this.itemsPerPageCount + 1;
-      this.showingEnd = Math.min(this.page * this.itemsPerPageCount, currentLength);
+      this.showingEnd = Math.min(
+        this.showingStart + this.filteredPackagingUoms.length - 1,
+        this.totalUoms,
+      );
     }
   }
 
   onTableSizeChange(): void {
     this.page = 1;
-    this.updatePaginationCounters();
+    this.loadUoms();
   }
 
   onTableDataChange(pageNumber: number): void {
     this.page = pageNumber;
-    this.updatePaginationCounters();
+    this.loadUoms();
   }
 
   // ── Packaging UOM Modal Handlers ──
@@ -122,12 +171,25 @@ export class UomComponent implements OnInit {
     this.isPkgModalOpen = true;
   }
 
-  openEditPackagingModal(uom: PackagingUomRecord): void {
+  openEditPackagingModal(uom: UomViewRecord): void {
     this.isPkgEdit = true;
     this.selectedPkgUom = uom;
     this.formError = '';
     this.pkgForm.reset({ name: uom.name });
     this.isPkgModalOpen = true;
+
+    this.mastersService
+      .getUomById(uom.id)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const latest = this.mapUom(res.data);
+            this.selectedPkgUom = latest;
+            this.pkgForm.patchValue({ name: latest.name });
+          }
+        },
+      });
   }
 
   closePkgModal(): void {
@@ -142,24 +204,65 @@ export class UomComponent implements OnInit {
       this.formError = 'Please enter a valid Packaging UOM name.';
       return;
     }
-    const { name } = this.pkgForm.value;
-    const res =
-      this.isPkgEdit && this.selectedPkgUom
-        ? this.erpService.updatePackagingUom(this.selectedPkgUom.id, name)
-        : this.erpService.createPackagingUom(name);
 
-    if (!res.ok) {
-      this.formError = res.message;
-      return;
-    }
-    this.notificationService.show(res.message, 'success', 2500);
-    this.closePkgModal();
+    const name = (this.pkgForm.value.name || '').trim();
+    this.isSubmitting = true;
+    const request$ =
+      this.isPkgEdit && this.selectedPkgUom
+        ? this.mastersService.updateUom(this.selectedPkgUom.id, { name })
+        : this.mastersService.createUom({ name });
+
+    request$
+      .pipe(
+        finalize(() => {
+          this.isSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.isSubmitting = false;
+          if (res?.status === 200 || res?.status === 201) {
+            this.notificationService.show(
+              res.message ||
+                (this.isPkgEdit
+                  ? 'UOM updated successfully'
+                  : 'UOM created successfully'),
+              'success',
+              2500,
+            );
+            this.closePkgModal();
+            this.cdr.detectChanges();
+            this.loadUoms();
+          } else {
+            this.formError = res?.message || 'Operation failed';
+            this.cdr.detectChanges();
+          }
+        },
+        error: (err: any) => {
+          this.isSubmitting = false;
+          this.formError = err?.message || 'Failed to save UOM';
+          this.cdr.detectChanges();
+        },
+      });
   }
 
-  togglePkgStatus(uom: PackagingUomRecord): void {
-    const res = this.erpService.togglePackagingUomStatus(uom.id);
-    if (res.ok) {
-      this.notificationService.show(res.message, 'success', 2500);
-    }
+  togglePkgStatus(uom: UomViewRecord): void {
+    const nextStatus = !uom.isActive;
+    this.mastersService
+      .updateUomStatus(uom.id, nextStatus)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200) {
+            this.notificationService.show(
+              res.message || 'UOM status updated',
+              'success',
+              2500,
+            );
+            this.loadUoms();
+          }
+        },
+      });
   }
 }

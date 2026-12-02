@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { ApiService } from './api.service';
 import { JwtService } from './jwt.service';
-import { BehaviorSubject, Observable, tap } from 'rxjs';
+import { BehaviorSubject, Observable } from 'rxjs';
 @Injectable({
   providedIn: 'root',
 })
@@ -15,49 +15,54 @@ export class LoginService {
   currentApprovalStageMessage = this.approvalStageMessage.asObservable();
 
   AdminLoginapi(body: any): Observable<any> {
-    return this.apiservice.postWithoutHeader(`login`, body);
+    return this.apiservice.postWithoutHeader(`auth/login`, body);
   }
 
   AdminForgetPasswordApi(body: any): Observable<any> {
-    return this.apiservice.postWithoutHeader(`auth/forgot-password`, body).pipe(
-      tap((error: any) => {
-        console.log('Response received:', error);
-        this.erromessagefunction(error);
-      }),
-    );
+    return this.apiservice.postWithoutHeader(`auth/forgot-password`, body);
+  }
+
+  VerifyOTP(body: any, headers?: any): Observable<any> {
+    if (headers) {
+      return this.apiservice.post(`auth/verify-otp`, body, headers);
+    }
+    return this.apiservice.postWithoutHeader(`auth/verify-otp`, body);
   }
 
   AdminResetPassword(body: any): Observable<any> {
-    return this.apiservice.postWithoutHeader(`auth/reset-password`, body).pipe(
-      tap((error: any) => {
-        console.log('Response received:', error);
-        this.erromessagefunction(error);
-      }),
-    );
+    return this.apiservice.postWithoutHeader(`auth/reset-password`, body);
   }
 
-  Adminlogout(): Observable<any> {
-    // const user = this.jwtService.getpanelUserId();
+  private authHeaders(): HttpHeaders {
     const token = this.jwtService.getToken();
-    // const fcmtoken = this.jwtService.getadminnotficationToken();
-    const headers = new HttpHeaders({
+    return new HttpHeaders({
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     });
-
-    return this.apiservice.post(`admin/auth/logout`, {}, headers).pipe(
-      tap((error: any) => {
-        console.log('Response received:', error);
-        this.erromessagefunction(error);
-      }),
-    );
   }
+
+  Adminlogout(): Observable<any> {
+    return this.apiservice.post(`auth/logout`, {}, { headers: this.authHeaders() });
+  }
+
+  getMe(): Observable<any> {
+    return this.apiservice.get(`auth/me`, { headers: this.authHeaders() });
+  }
+
+  changePassword(body: any): Observable<any> {
+    return this.apiservice.post(`auth/change-password`, body, { headers: this.authHeaders() });
+  }
+
+  showInvite(userId: number | string, token: string): Observable<any> {
+    return this.apiservice.get(`auth/invite/${userId}/${token}`);
+  }
+
+  acceptInvite(body: any): Observable<any> {
+    return this.apiservice.postWithoutHeader(`auth/invite/accept`, body);
+  }
+
   Emailverify(formData: any, headers: any) {
-    return this.apiservice.post('login', formData, headers);
-  }
-
-  VerifyOTP(formData: any, headers: any) {
-    return this.apiservice.post('verifyOtp', formData, headers);
+    return this.apiservice.post('auth/login', formData, headers);
   }
 
   erromessagefunction(error: any) {

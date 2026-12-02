@@ -1,4 +1,10 @@
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  OnInit,
+  inject,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   FormBuilder,
@@ -9,14 +15,35 @@ import {
 } from '@angular/forms';
 import { NgxPaginationModule } from 'ngx-pagination';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import {
-  FirmRecord,
-  SaudaErpMockService,
-  UserRecord,
-  UserType,
-} from 'src/app/core/services/sauda-erp-mock.service';
+import { finalize } from 'rxjs/operators';
+import { JwtService } from 'src/app/core/services/jwt.service';
+import { MastersService } from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
+import {
+  UserApiItem,
+  UserPayload,
+  UsersService,
+} from 'src/app/core/services/users.service';
+
+export interface LookupFirm {
+  id: number;
+  name: string;
+}
+
+export interface UserViewRecord {
+  id: number;
+  name: string;
+  email: string;
+  mobile: string;
+  role: 'Admin' | 'Operations Executive';
+  firms: Array<{ id: number; name: string }>;
+  accountStatus: 'Active' | 'Inactive';
+  passwordSetupStatus: 'Pending' | 'Completed';
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  updatedBy: string;
+}
 
 @Component({
   selector: 'app-user-management',
@@ -30,24 +57,22 @@ import { NotificationService } from 'src/app/core/services/notificationnew.servi
   ],
   templateUrl: './user-management.component.html',
   styleUrl: './user-management.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class UserManagementComponent implements OnInit {
   private fb = inject(FormBuilder);
-  private erpService = inject(SaudaErpMockService);
+  private usersService = inject(UsersService);
+  private mastersService = inject(MastersService);
+  private jwtService = inject(JwtService);
   private notificationService = inject(NotificationService);
-  private destroyRef = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
 
   // Master lists
-  allUsers: UserRecord[] = [];
-  filteredUsers: UserRecord[] = [];
-  firmsList: FirmRecord[] = [];
-  readonly userTypes: UserType[] = [
-    'Business Owner / Admin',
-    'Operations Executive',
-  ];
+  filteredUsers: UserViewRecord[] = [];
+  firmsList: LookupFirm[] = [];
 
-  // Currently logged-in admin (simulated context)
-  readonly currentLoggedInUserId = 'USR-001'; // Rajesh Sharma
+  // Currently logged-in admin ID
+  currentLoggedInUserId = 0;
 
   // KPI Metrics
   totalUsers = 0;
@@ -57,8 +82,9 @@ export class UserManagementComponent implements OnInit {
 
   // Search & Filters
   searchTerm = '';
-  selectedRole: 'All' | UserType = 'All';
-  selectedFirm = 'All';
+  appliedSearchTerm = '';
+  selectedRole: 'All' | 'Admin' | 'Operations Executive' = 'All';
+  selectedFirm: 'All' | number = 'All';
   showReset = false;
 
   // Pagination
@@ -73,156 +99,194 @@ export class UserManagementComponent implements OnInit {
   // Add / Edit Form Modal
   isFormModalOpen = false;
   isEditMode = false;
-  selectedUserId: string | null = null;
+  isSubmitting = false;
+  selectedUserId: number | null = null;
   userForm!: FormGroup;
   formError = '';
 
-  // View User Details Modal (UC-USR-02)
+  // View User Details Modal
   isViewModalOpen = false;
-  viewingUser: UserRecord | null = null;
+  viewingUser: UserViewRecord | null = null;
 
-  // Status Change Confirmation Modal (UC-USR-03)
+  // Status Change Confirmation Modal
   isStatusModalOpen = false;
-  statusTargetUser: UserRecord | null = null;
+  isTogglingStatus = false;
+  statusTargetUser: UserViewRecord | null = null;
   statusModalError = '';
 
   ngOnInit(): void {
+    this.currentLoggedInUserId = this.jwtService.getpanelUserId();
     this.initForm();
-
-    // Subscribe to firms
-    this.erpService.firms$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((firms) => {
-        this.firmsList = firms.filter((f) => f.isActive);
-      });
-
-    // Subscribe to users
-    this.erpService.users$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((users) => {
-        this.allUsers = users;
-        this.computeKpis();
-        this.applyFilters();
-      });
+    this.loadFirmsLookup();
+    this.loadUsers();
   }
 
   private initForm(): void {
     this.userForm = this.fb.group({
-      name: ['', [Validators.required, Validators.minLength(2)]],
-      email: ['', [Validators.required, Validators.email]],
-      mobile: ['', [Validators.required, Validators.pattern(/^[0-9]{10}$/)]],
-      userType: ['Operations Executive', [Validators.required]],
-      primaryFirm: [[], [Validators.required]],
+      name: [
+        '',
+        [
+          Validators.required,
+          Validators.minLength(2),
+          Validators.maxLength(100),
+          Validators.pattern(/^[^<>]*\S[^<>]*$/),
+        ],
+      ],
+      email: [
+        '',
+        [Validators.required, Validators.email, Validators.maxLength(191)],
+      ],
+      mobile: ['', [Validators.required, Validators.pattern(/^\d{10}$/)]],
+      role: ['Operations Executive', [Validators.required]],
+      firmIds: [[], [Validators.required, Validators.minLength(1)]],
     });
   }
 
-  private computeKpis(): void {
-    this.totalUsers = this.allUsers.length;
-    this.totalAdmins = this.allUsers.filter(
-      (u) => u.userType === 'Business Owner / Admin' && u.accountStatus === 'Active',
-    ).length;
-    this.totalOps = this.allUsers.filter(
-      (u) => u.userType === 'Operations Executive' && u.accountStatus === 'Active',
-    ).length;
-    this.totalPendingSetup = this.allUsers.filter(
-      (u) => u.passwordSetupStatus === 'Pending',
-    ).length;
+  private mapUser(item: UserApiItem): UserViewRecord {
+    return {
+      id: item.id,
+      name: item.name,
+      email: item.email,
+      mobile: item.mobile,
+      role: item.role,
+      firms: Array.isArray(item.firms) ? item.firms : [],
+      accountStatus: item.status,
+      passwordSetupStatus: item.password_setup_status,
+      createdAt: item.created_at
+        ? new Date(item.created_at).toLocaleString()
+        : '—',
+      createdBy: item.created_by?.name || 'System',
+      updatedAt: item.updated_at
+        ? new Date(item.updated_at).toLocaleString()
+        : '—',
+      updatedBy: item.updated_by?.name || 'System',
+    };
   }
 
-  // Filter & Search Logic
-  applyFilters(): void {
-    const q = this.searchTerm.trim().toLowerCase();
-    this.filteredUsers = this.allUsers.filter((u) => {
-      // Text search: Name, Email, Mobile, ID
-      const matchesSearch =
-        !q ||
-        u.name.toLowerCase().includes(q) ||
-        u.email.toLowerCase().includes(q) ||
-        u.mobile.includes(q) ||
-        u.id.toLowerCase().includes(q);
+  loadFirmsLookup(): void {
+    this.mastersService
+      .getLookups('firms')
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            this.firmsList = res.data.firms || [];
+          }
+        },
+      });
+  }
 
-      // Role Filter
-      const matchesRole =
-        this.selectedRole === 'All' || u.userType === this.selectedRole;
+  loadUsers(): void {
+    const perPage = this.tableSize === 'all' ? 100 : Number(this.tableSize);
+    this.itemsPerPageCount = perPage;
 
-      // Firm Filter
-      const matchesFirm =
-        this.selectedFirm === 'All' ||
-        u.primaryFirm
-          .split(',')
-          .map((f) => f.trim())
-          .includes(this.selectedFirm);
+    this.usersService
+      .getUsers({
+        search: this.appliedSearchTerm,
+        role: this.selectedRole === 'All' ? '' : this.selectedRole,
+        firm_id: this.selectedFirm === 'All' ? '' : this.selectedFirm,
+        page: this.page,
+        per_page: perPage,
+      })
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const items: UserApiItem[] = res.data.items || [];
+            this.filteredUsers = items.map((u) => this.mapUser(u));
 
-      return matchesSearch && matchesRole && matchesFirm;
-    });
+            const pagination = res.data.pagination;
+            this.totalUsers = pagination?.total ?? this.filteredUsers.length;
+            this.page = pagination?.current_page ?? this.page;
+            this.itemsPerPageCount = pagination?.per_page ?? perPage;
 
-    this.showReset =
-      !!this.searchTerm.trim() ||
-      this.selectedRole !== 'All' ||
-      this.selectedFirm !== 'All';
+            const counters = res.data.counters;
+            if (counters) {
+              this.totalAdmins = counters.admins ?? 0;
+              this.totalOps = counters.ops_executives ?? 0;
+              this.totalPendingSetup = counters.pending_setup ?? 0;
+            }
 
-    this.page = 1;
-    this.updatePaginationCounters();
+            this.updatePaginationCounters();
+          }
+        },
+        error: () => {
+          this.filteredUsers = [];
+          this.totalUsers = 0;
+          this.updatePaginationCounters();
+        },
+      });
   }
 
   updatePaginationCounters(): void {
-    this.itemsPerPageCount =
-      this.tableSize === 'all'
-        ? this.filteredUsers.length || 10
-        : Number(this.tableSize);
-    if (this.filteredUsers.length === 0) {
+    this.showReset =
+      !!this.appliedSearchTerm ||
+      this.selectedRole !== 'All' ||
+      this.selectedFirm !== 'All';
+
+    if (this.totalUsers === 0 || this.filteredUsers.length === 0) {
       this.showingStart = 0;
       this.showingEnd = 0;
     } else {
       this.showingStart = (this.page - 1) * this.itemsPerPageCount + 1;
       this.showingEnd = Math.min(
-        this.page * this.itemsPerPageCount,
-        this.filteredUsers.length,
+        this.showingStart + this.filteredUsers.length - 1,
+        this.totalUsers,
       );
     }
   }
 
   onSearch(): void {
-    this.applyFilters();
+    this.appliedSearchTerm = this.searchTerm.trim();
+    this.page = 1;
+    this.loadUsers();
+  }
+
+  onFilterChange(): void {
+    this.page = 1;
+    this.loadUsers();
   }
 
   resetFilters(): void {
     this.searchTerm = '';
+    this.appliedSearchTerm = '';
     this.selectedRole = 'All';
     this.selectedFirm = 'All';
-    this.applyFilters();
+    this.page = 1;
+    this.loadUsers();
   }
 
   onTableSizeChange(): void {
     this.page = 1;
-    this.updatePaginationCounters();
+    this.loadUsers();
   }
 
   onTableDataChange(pageNumber: number): void {
     this.page = pageNumber;
-    this.updatePaginationCounters();
+    this.loadUsers();
   }
 
   // -------------------------------------------------------------
-  // UC-USR-01 & UC-USR-03: Create & Edit User
+  // Create & Edit User
   // -------------------------------------------------------------
   openAddUserModal(): void {
     this.isEditMode = false;
     this.selectedUserId = null;
     this.formError = '';
+    this.loadFirmsLookup();
 
     this.userForm.reset({
       name: '',
       email: '',
       mobile: '',
-      userType: 'Operations Executive',
-      primaryFirm: [],
+      role: 'Operations Executive',
+      firmIds: [],
     });
 
     this.isFormModalOpen = true;
   }
 
-  openEditUserModal(user: UserRecord): void {
+  openEditUserModal(user: UserViewRecord): void {
     if (user.id === this.currentLoggedInUserId) {
       this.notificationService.show(
         'You cannot modify your own administrator account through User Management.',
@@ -235,26 +299,35 @@ export class UserManagementComponent implements OnInit {
     this.isEditMode = true;
     this.selectedUserId = user.id;
     this.formError = '';
-
-    let initialFirms: string[] = [];
-    if (Array.isArray(user.primaryFirm)) {
-      initialFirms = user.primaryFirm;
-    } else if (typeof user.primaryFirm === 'string' && user.primaryFirm.trim()) {
-      initialFirms = user.primaryFirm
-        .split(',')
-        .map((f) => f.trim())
-        .filter(Boolean);
-    }
+    this.loadFirmsLookup();
 
     this.userForm.reset({
       name: user.name,
       email: user.email,
       mobile: user.mobile,
-      userType: user.userType,
-      primaryFirm: initialFirms,
+      role: user.role,
+      firmIds: user.firms.map((f) => f.id),
     });
-
     this.isFormModalOpen = true;
+
+    // Fetch latest user details by ID to prefill edit form
+    this.usersService
+      .getUserById(user.id)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const latest = this.mapUser(res.data);
+            this.userForm.patchValue({
+              name: latest.name,
+              email: latest.email,
+              mobile: latest.mobile,
+              role: latest.role,
+              firmIds: latest.firms.map((f) => f.id),
+            });
+          }
+        },
+      });
   }
 
   closeFormModal(): void {
@@ -263,73 +336,99 @@ export class UserManagementComponent implements OnInit {
   }
 
   selectAllFirms(): void {
-    const allNames = this.firmsList.map((f) => f.name);
-    this.userForm.patchValue({ primaryFirm: allNames });
+    const allIds = this.firmsList.map((f) => f.id);
+    this.userForm.patchValue({ firmIds: allIds });
   }
 
   clearAllFirms(): void {
-    this.userForm.patchValue({ primaryFirm: [] });
-  }
-
-  getFirmList(firmStr: string | null | undefined): string[] {
-    if (!firmStr) return [];
-    return firmStr
-      .split(',')
-      .map((f) => f.trim())
-      .filter(Boolean);
+    this.userForm.patchValue({ firmIds: [] });
   }
 
   submitUserForm(): void {
+    this.formError = '';
     if (this.userForm.invalid) {
       this.userForm.markAllAsTouched();
-      this.formError = 'Please fill all mandatory fields with valid data.';
+      this.formError = 'Please fix the highlighted validation errors.';
       return;
     }
 
     const formVal = this.userForm.value;
-    const rawFirms = formVal.primaryFirm;
-    let firmStr = '';
-    if (Array.isArray(rawFirms)) {
-      firmStr = rawFirms.join(', ');
-    } else if (typeof rawFirms === 'string') {
-      firmStr = rawFirms.trim();
-    }
+    const firmIds: number[] = Array.isArray(formVal.firmIds)
+      ? formVal.firmIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
+      : [];
 
-    if (!firmStr) {
+    if (firmIds.length === 0) {
+      this.userForm.get('firmIds')?.markAsTouched();
       this.formError = 'Please select at least one firm.';
       return;
     }
 
-    const payload = {
-      ...formVal,
-      primaryFirm: firmStr,
+    const payload: UserPayload = {
+      name: (formVal.name || '').trim(),
+      email: (formVal.email || '').trim().toLowerCase(),
+      mobile: (formVal.mobile || '').trim(),
+      role: formVal.role,
+      firm_ids: firmIds,
     };
 
-    if (this.isEditMode && this.selectedUserId) {
-      const res = this.erpService.updateUser(this.selectedUserId, payload, 'Rajesh Sharma');
-      if (!res.ok) {
-        this.formError = res.message;
-        return;
-      }
-      this.notificationService.show(res.message, 'success', 3000);
-    } else {
-      const res = this.erpService.createUser(payload, 'Rajesh Sharma');
-      if (!res.ok) {
-        this.formError = res.message;
-        return;
-      }
-      this.notificationService.show(res.message, 'success', 3500);
-    }
+    this.isSubmitting = true;
+    const request$ =
+      this.isEditMode && this.selectedUserId
+        ? this.usersService.updateUser(this.selectedUserId, payload)
+        : this.usersService.createUser(payload);
 
-    this.closeFormModal();
+    request$
+      .pipe(
+        finalize(() => {
+          this.isSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.isSubmitting = false;
+          if (res?.status === 200 || res?.status === 201) {
+            this.notificationService.show(
+              res.message ||
+                (this.isEditMode
+                  ? 'User updated successfully'
+                  : 'User created successfully'),
+              'success',
+              3500,
+            );
+            this.closeFormModal();
+            this.cdr.detectChanges();
+            this.loadUsers();
+          } else {
+            this.formError = res?.message || 'Operation failed';
+            this.cdr.detectChanges();
+          }
+        },
+        error: (err: any) => {
+          this.isSubmitting = false;
+          this.formError = err?.message || 'Failed to save user';
+          this.cdr.detectChanges();
+        },
+      });
   }
 
   // -------------------------------------------------------------
-  // UC-USR-02: View User Details (Read-only)
+  // View User Details (Read-only)
   // -------------------------------------------------------------
-  openViewDetails(user: UserRecord): void {
+  openViewDetails(user: UserViewRecord): void {
     this.viewingUser = user;
     this.isViewModalOpen = true;
+
+    this.usersService
+      .getUserById(user.id)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            this.viewingUser = this.mapUser(res.data);
+          }
+        },
+      });
   }
 
   closeViewDetails(): void {
@@ -338,9 +437,9 @@ export class UserManagementComponent implements OnInit {
   }
 
   // -------------------------------------------------------------
-  // UC-USR-03: Manage Account Status (Activate/Deactivate)
+  // Manage Account Status (Activate/Deactivate)
   // -------------------------------------------------------------
-  promptStatusToggle(user: UserRecord): void {
+  promptStatusToggle(user: UserViewRecord): void {
     if (user.id === this.currentLoggedInUserId) {
       this.notificationService.show(
         'You cannot deactivate your own logged-in administrator account.',
@@ -364,28 +463,61 @@ export class UserManagementComponent implements OnInit {
   confirmToggleStatus(): void {
     if (!this.statusTargetUser) return;
 
-    const res = this.erpService.toggleUserStatus(
-      this.statusTargetUser.id,
-      'Rajesh Sharma',
-    );
-    if (!res.ok) {
-      this.statusModalError = res.message;
-      return;
-    }
+    const target = this.statusTargetUser;
+    const nextStatus: 'Active' | 'Inactive' =
+      target.accountStatus === 'Active' ? 'Inactive' : 'Active';
 
-    this.notificationService.show(res.message, 'success', 3000);
-    this.closeStatusModal();
+    this.isTogglingStatus = true;
+    this.usersService
+      .updateUserStatus(target.id, nextStatus)
+      .pipe(
+        finalize(() => {
+          this.isTogglingStatus = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.isTogglingStatus = false;
+          if (res?.status === 200) {
+            this.notificationService.show(
+              res.message || 'User status updated successfully',
+              'success',
+              3000,
+            );
+            this.closeStatusModal();
+            this.cdr.detectChanges();
+            this.loadUsers();
+          } else {
+            this.statusModalError = res?.message || 'Failed to update status';
+            this.cdr.detectChanges();
+          }
+        },
+        error: (err: any) => {
+          this.isTogglingStatus = false;
+          this.statusModalError = err?.message || 'Failed to update status';
+          this.cdr.detectChanges();
+        },
+      });
   }
 
   // -------------------------------------------------------------
   // Resend Password Setup Invitation
   // -------------------------------------------------------------
-  resendInvitation(user: UserRecord): void {
-    const res = this.erpService.resendUserInvite(user.id);
-    if (res.ok) {
-      this.notificationService.show(res.message, 'info', 3500);
-    } else {
-      this.notificationService.show(res.message, 'error', 3000);
-    }
+  resendInvitation(user: UserViewRecord): void {
+    this.usersService
+      .resendInvite(user.id)
+      .pipe(finalize(() => this.cdr.detectChanges()))
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200) {
+            this.notificationService.show(
+              res.message || 'Invitation email sent.',
+              'success',
+              3500,
+            );
+          }
+        },
+      });
   }
 }

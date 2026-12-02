@@ -1,4 +1,5 @@
-import { Component, OnInit, ChangeDetectionStrategy, inject } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef, inject } from '@angular/core';
+import { finalize } from 'rxjs/operators';
 import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../../core/services/api.service';
@@ -24,12 +25,15 @@ export class ForgotPasswordComponent implements OnInit {
   private jwtService = inject(JwtService);
   private loginService = inject(LoginService);
   private notificationService = inject(NotificationService);
+  private cdr = inject(ChangeDetectorRef);
 
   title = 'Forgot Password';
   subtitle = 'Enter your email address to receive a verification OTP';
   Email: string = '';
   activeLink: string = 'Login';
+  step: 'email' | 'otp' | 'reset' = 'email';
   isEmailSent: boolean = false;
+  resetToken: string = '';
   otp: string = '';
   showPassword = false;
   showConfirmPassword = false;
@@ -37,24 +41,30 @@ export class ForgotPasswordComponent implements OnInit {
 
   ForgotForm!: FormGroup;
   loginAS!: number;
-  email_pattern = '^[A-Za-z0-9_.]+@[a-zA-Z]+(\\.[a-zA-Z]{2,4})+$';
 
   ngOnInit() {
     this.ForgotForm = this.formBuilder.group(
       {
         Email: [
           '',
-          [Validators.required, Validators.pattern(this.email_pattern)],
+          [Validators.required, Validators.email, Validators.maxLength(191)],
         ],
         OTP: [
           '',
           [
             Validators.required,
-            Validators.minLength(4),
-            Validators.maxLength(6),
+            Validators.pattern(/^\d{6}$/),
           ],
         ],
-        Password: ['', [Validators.required, Validators.minLength(6)]],
+        Password: [
+          '',
+          [
+            Validators.required,
+            Validators.minLength(8),
+            Validators.maxLength(64),
+            Validators.pattern(/^(?=.*[A-Za-z])(?=.*\d).+$/),
+          ],
+        ],
         ConfirmPassword: ['', [Validators.required]],
       },
       { validator: this.passwordMatchValidator },
@@ -81,44 +91,53 @@ export class ForgotPasswordComponent implements OnInit {
     this.openSecondsuccess = false;
   }
 
+  onSubmit() {
+    if (this.step === 'email') {
+      this.ForgetPasswordfun();
+    } else if (this.step === 'otp') {
+      this.VerifyOtpFun();
+    } else {
+      this.ResetPasswordfun();
+    }
+  }
+
   ForgetPasswordfun() {
     this.errorMessage = '';
     if (this.ForgotForm.get('Email')?.valid) {
       this.isLoading = true;
-      const formData: FormData = new FormData();
-      formData.append('email', this.ForgotForm.get('Email')?.value);
+      const email = this.ForgotForm.get('Email')?.value;
 
-      this.loginService.AdminForgetPasswordApi(formData).subscribe(
-        (response: any) => {
-          this.isLoading = false;
-          this.errorMessage = response.message;
-          if (response.status === 200) {
-            this.notificationService.show(response.message, 'success', 3000);
-            this.isEmailSent = true;
-            this.title = 'Verify OTP';
-            this.subtitle =
-              'We have sent a verification code to ' +
-              this.ForgotForm.get('Email')?.value;
+      this.loginService
+        .AdminForgetPasswordApi({ email })
+        .pipe(
+          finalize(() => {
+            this.isLoading = false;
+            this.cdr.detectChanges();
+          }),
+        )
+        .subscribe(
+          (response: any) => {
+            this.errorMessage = '';
+            if (response.status === 200) {
+              this.notificationService.show(response.message, 'success', 3000);
+              this.isEmailSent = true;
+              this.step = 'otp';
+              this.title = 'Verify OTP';
+              this.subtitle =
+                'We have sent a 6-digit verification code to ' + email;
 
-            // Enable and show other fields
-            this.ForgotForm.get('OTP')?.enable();
-            this.ForgotForm.get('Password')?.enable();
-            this.ForgotForm.get('ConfirmPassword')?.enable();
-          } else {
-            this.notificationService.show(
-              response.message || 'Something went wrong',
-              'error',
-              3000,
-            );
-            this.submitted = false;
-          }
-        },
-        (error) => {
-          this.isLoading = false;
-          this.errorMessage = error.error.message || 'Something went wrong';
-          this.notificationService.show(this.errorMessage, 'error', 3000);
-        },
-      );
+              this.ForgotForm.get('OTP')?.enable();
+            } else {
+              this.errorMessage = response.message || 'Something went wrong';
+              this.notificationService.show(this.errorMessage, 'error', 3000);
+              this.submitted = false;
+            }
+          },
+          (error) => {
+            this.errorMessage =
+              error?.error?.message || error?.message || 'Something went wrong';
+          },
+        );
     } else {
       this.ForgotForm.get('Email')?.markAsTouched();
       this.errorMessage = 'Please enter a valid email address';
@@ -126,41 +145,97 @@ export class ForgotPasswordComponent implements OnInit {
     }
   }
 
+  VerifyOtpFun() {
+    this.errorMessage = '';
+    const otpControl = this.ForgotForm.get('OTP');
+    if (otpControl?.valid) {
+      this.isLoading = true;
+      const email = this.ForgotForm.get('Email')?.value;
+      const otp = otpControl.value;
+
+      this.loginService
+        .VerifyOTP({ email, otp })
+        .pipe(
+          finalize(() => {
+            this.isLoading = false;
+            this.cdr.detectChanges();
+          }),
+        )
+        .subscribe(
+          (verifyRes: any) => {
+            const reset_token = verifyRes?.data?.reset_token;
+            if (verifyRes.status === 200 && reset_token) {
+              this.resetToken = reset_token;
+              this.notificationService.show(
+                verifyRes.message || 'OTP verified successfully',
+                'success',
+                3000,
+              );
+              this.step = 'reset';
+              this.title = 'Reset Password';
+              this.subtitle = 'Create a strong new password for your account';
+
+              otpControl.disable();
+              this.ForgotForm.get('Password')?.enable();
+              this.ForgotForm.get('ConfirmPassword')?.enable();
+            } else {
+              this.errorMessage =
+                verifyRes?.message || 'OTP verification failed';
+              this.notificationService.show(this.errorMessage, 'error', 3000);
+            }
+          },
+          (error) => {
+            this.errorMessage =
+              error?.error?.message ||
+              error?.message ||
+              'OTP verification failed';
+          },
+        );
+    } else {
+      otpControl?.markAsTouched();
+      this.errorMessage = 'Please enter a valid 6-digit OTP';
+      this.notificationService.show(this.errorMessage, 'error', 3000);
+    }
+  }
+
   ResetPasswordfun() {
     this.errorMessage = '';
-    if (this.ForgotForm.valid) {
+    if (this.ForgotForm.valid && this.resetToken) {
       this.isLoading = true;
-      const formData: FormData = new FormData();
-      formData.append('email', this.ForgotForm.get('Email')?.value);
-      formData.append('otp', this.ForgotForm.get('OTP')?.value);
-      formData.append('password', this.ForgotForm.get('Password')?.value);
-      formData.append(
-        'password_confirmation',
-        this.ForgotForm.get('ConfirmPassword')?.value,
-      );
+      const email = this.ForgotForm.get('Email')?.value;
+      const password = this.ForgotForm.get('Password')?.value;
+      const password_confirmation =
+        this.ForgotForm.get('ConfirmPassword')?.value;
 
-      this.loginService.AdminResetPassword(formData).subscribe(
-        (response: any) => {
-          this.isLoading = false;
-          this.errorMessage = response.message;
-          if (response.status === 200) {
-            this.notificationService.show(response.message, 'success', 3000);
-            this.router.navigate(['/sign_in']);
-          } else {
-            this.notificationService.show(
-              response.message || 'Reset failed',
-              'error',
-              3000,
-            );
-            this.submitted = false;
-          }
-        },
-        (error) => {
-          this.isLoading = false;
-          this.errorMessage = error.error.message || 'Reset failed';
-          this.notificationService.show(this.errorMessage, 'error', 3000);
-        },
-      );
+      this.loginService
+        .AdminResetPassword({
+          email,
+          reset_token: this.resetToken,
+          password,
+          password_confirmation,
+        })
+        .pipe(
+          finalize(() => {
+            this.isLoading = false;
+            this.cdr.detectChanges();
+          }),
+        )
+        .subscribe(
+          (response: any) => {
+            if (response.status === 200) {
+              this.notificationService.show(response.message, 'success', 3000);
+              this.router.navigate(['/sign_in']);
+            } else {
+              this.errorMessage = response.message || 'Reset failed';
+              this.notificationService.show(this.errorMessage, 'error', 3000);
+              this.submitted = false;
+            }
+          },
+          (error) => {
+            this.errorMessage =
+              error?.error?.message || error?.message || 'Reset failed';
+          },
+        );
     } else {
       this.ForgotForm.markAllAsTouched();
       if (this.ForgotForm.errors?.['mismatch']) {
