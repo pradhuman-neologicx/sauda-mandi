@@ -1,4 +1,13 @@
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  OnInit,
+  WritableSignal,
+  inject,
+  signal,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
   AbstractControl,
@@ -13,7 +22,8 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
-import { combineLatest } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
+import { catchError, finalize } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   BrokerageBillingMode,
@@ -22,13 +32,13 @@ import {
   CommodityLineItem,
   FirmRecord,
   GodownRecord,
-  InvCategoryRecord,
-  InvProductRecord,
-  InvSubCategoryRecord,
   PackagingUom,
   PackagingUomRecord,
+  RevisionDiff,
+  RevisionEntry,
   SaudaErpMockService,
   SaudaRecord,
+  SaudaStatus,
   SaudaType,
   SellerRecord,
   TruckEntryRecord,
@@ -36,14 +46,68 @@ import {
   WarehouseRecord,
   WeightUom,
 } from 'src/app/core/services/sauda-erp-mock.service';
+import {
+  MastersService,
+  ProductApiItem,
+} from 'src/app/core/services/masters.service';
+import {
+  SaudaApiItem,
+  SaudaApiType,
+  SaudaCreateItemPayload,
+  SaudaCreatePayload,
+  SaudaService,
+  SaudaUpdatePayload,
+} from 'src/app/core/services/sauda.service';
+import { JwtService } from 'src/app/core/services/jwt.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
+export interface SaudaAmendmentHistoryItem {
+  id: number;
+  status: string;
+  reason: string;
+  makerName: string;
+  submittedAt: string;
+  checkerName?: string;
+  decidedAt?: string;
+  rejectionReason?: string;
+  changes: RevisionDiff[];
+}
+
+export interface LookupFirmOption {
+  id: number;
+  name: string;
+}
+
+export interface LookupPartyOption {
+  id: number;
+  name: string;
+  default_credit_days?: number | null;
+}
+
 export interface InventoryCommodityOption {
-  value: string;
+  productId: number;
+  value: number;
+  name: string;
   label: string;
   categoryName: string;
   packagingUom: PackagingUom;
   weightUom: WeightUom;
+}
+
+export interface SaudaCommodityViewItem extends CommodityLineItem {
+  productId?: number | null;
+}
+
+export interface SaudaViewRecord extends SaudaRecord {
+  firmId?: number | null;
+  sellerId?: number | null;
+  buyerId?: number | null;
+  pendingAmendmentId?: number | null;
+  totalWeightQtl?: number;
+  dispatchedQtyQtl?: number;
+  remainingQtyQtl?: number;
+  activeTruckCount?: number;
+  commodityItems: SaudaCommodityViewItem[];
 }
 
 @Component({
@@ -58,39 +122,51 @@ export interface InventoryCommodityOption {
   selector: 'app-sauda-management',
   templateUrl: './sauda-management.component.html',
   styleUrl: './sauda-management.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class SaudaManagementComponent implements OnInit {
   private fb = inject(FormBuilder);
   public erpService = inject(SaudaErpMockService);
+  private saudaService = inject(SaudaService);
+  private mastersService = inject(MastersService);
+  private jwtService = inject(JwtService);
   private notificationService = inject(NotificationService);
   private route = inject(ActivatedRoute);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
+  private rowMtSignalMap = new WeakMap<AbstractControl, WritableSignal<number>>();
 
   viewMode: 'listing' | 'form' = 'listing';
 
-  allSaudas: SaudaRecord[] = [];
-  filteredSaudas: SaudaRecord[] = [];
+  allSaudas: SaudaViewRecord[] = [];
+  filteredSaudas: SaudaViewRecord[] = [];
+  totalSaudas = 0;
+
+  lookupFirms: LookupFirmOption[] = [];
+  lookupParties: LookupPartyOption[] = [];
+  lookupProducts: Array<{ id: number; name: string; categoryName?: string }> = [];
+
   activeFirms: FirmRecord[] = [];
   activeSellers: SellerRecord[] = [];
   activeBuyers: BuyerRecord[] = [];
   inventoryCommodityOptions: InventoryCommodityOption[] = [];
 
-  // Listing Filters (applied on Search click)
+  // Listing Filters (applied on Search click / dropdown change)
   searchTerm = '';
   typeFilter: 'All' | SaudaType = 'All';
-  firmFilter = 'All';
-  partyFilter = 'All';
+  firmFilter: 'All' | number = 'All';
+  partyFilter: 'All' | number = 'All';
   voidFilter: 'exclude' | 'all' | 'only' = 'exclude';
 
   appliedSearchTerm = '';
   appliedTypeFilter: 'All' | SaudaType = 'All';
-  appliedFirmFilter = 'All';
-  appliedPartyFilter = 'All';
+  appliedFirmFilter: 'All' | number = 'All';
+  appliedPartyFilter: 'All' | number = 'All';
   appliedVoidFilter: 'exclude' | 'all' | 'only' = 'exclude';
   showReset = false;
   partyFilterOptions: string[] = [];
-  partyFilterSelectOptions: Array<{ label: string; value: string }> = [
+  partyFilterSelectOptions: Array<{ label: string; value: 'All' | number }> = [
     { label: 'All Parties', value: 'All' },
   ];
 
@@ -150,7 +226,8 @@ export class SaudaManagementComponent implements OnInit {
   isChecker: boolean = true;
   isMaker: boolean = false;
 
-  activeSaudasList: SaudaRecord[] = [];
+  activeSaudasList: SaudaViewRecord[] = [];
+  totalActiveCount: number = 0;
   purchaseCount: number = 0;
   salesCount: number = 0;
   brokerageCount: number = 0;
@@ -163,8 +240,20 @@ export class SaudaManagementComponent implements OnInit {
 
   // Screen states
   isEditMode = false;
+  isLoadingList = false;
+  isDetailsLoading = false;
+  isRevisionLoading = false;
+  isReviewLoading = false;
+  isSubmittingReview = false;
+  isExecutingForward = false;
+  isSubmittingVoid = false;
+  isAddingParty = false;
+  isSubmitting = false;
   isDetailsOpen = false;
   isRevisionOpen = false;
+  revisionActiveTab: 'revisions' | 'amendments' = 'revisions';
+  revisionsList: RevisionEntry[] = [];
+  amendmentHistoryList: SaudaAmendmentHistoryItem[] = [];
   isVoidOpen = false;
   isReviewOpen = false;
   showAddPartyModal = false;
@@ -181,7 +270,7 @@ export class SaudaManagementComponent implements OnInit {
     defaultCreditDays: 15,
   };
 
-  selectedSauda: SaudaRecord | null = null;
+  selectedSauda: SaudaViewRecord | null = null;
   linkedTrucks: TruckEntryRecord[] = [];
 
   saudaForm!: FormGroup;
@@ -193,85 +282,23 @@ export class SaudaManagementComponent implements OnInit {
   rejectionReason = '';
   showRejectionInput = false;
 
-  switchActorRole(
-    role: 'Operations Executive (Maker)' | 'Business Owner / Admin (Checker)',
-  ): void {
-    this.currentActorRole = role;
-    this.isChecker = role === 'Business Owner / Admin (Checker)';
-    this.isMaker = role === 'Operations Executive (Maker)';
-    this.notificationService.show(
-      `Switched active role to: ${role}`,
-      'info',
-      2500,
-    );
+  private initUserRole(): void {
+    const role =
+      this.jwtService.getadmiRole() || this.jwtService.getUser()?.role || '';
+    const isOperationsExecutive =
+      String(role).trim().toLowerCase() === 'operations executive';
+    this.isMaker = isOperationsExecutive;
+    this.isChecker = !isOperationsExecutive;
+    this.currentActorRole = isOperationsExecutive
+      ? 'Operations Executive (Maker)'
+      : 'Business Owner / Admin (Checker)';
   }
 
   ngOnInit(): void {
+    this.initUserRole();
     this.initForms();
-
-    combineLatest([
-      this.erpService.saudas$,
-      this.erpService.firms$,
-      this.erpService.sellers$,
-      this.erpService.buyers$,
-      this.erpService.invProducts$,
-      this.erpService.invSubCategories$,
-      this.erpService.invCategories$,
-      this.erpService.warehouses$,
-      this.erpService.godowns$,
-      this.erpService.packagingUoms$,
-    ])
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(
-        ([
-          saudas,
-          firms,
-          sellers,
-          buyers,
-          invProducts,
-          invSubCategories,
-          invCategories,
-          warehouses,
-          godowns,
-          pkgs,
-        ]) => {
-          this.allSaudas = saudas;
-          this.activeFirms = firms.filter((f) => f.isActive);
-          this.activeSellers = sellers.filter((s) => s.isActive);
-          this.activeBuyers = buyers.filter((b) => b.isActive);
-          this.warehouses = warehouses.filter((w) => w.isActive);
-          this.godowns = godowns.filter((g) => g.isActive);
-          this.dynamicPackagingUoms = (pkgs || []).filter((p) => p.isActive);
-
-          const partySet = new Set<string>();
-          this.activeSellers.forEach((s) => partySet.add(s.name));
-          this.activeBuyers.forEach((b) => partySet.add(b.name));
-          this.allPartyOptions = Array.from(partySet).sort();
-          this.sellerOptions = this.allPartyOptions;
-          this.buyerOptions = this.allPartyOptions;
-
-          this.heldPurchaseSaudas = saudas.filter(
-            (s) => s.saudaType === 'Purchase' && s.status !== 'Voided',
-          );
-
-          this.buildInventoryCommodityOptions(
-            invProducts,
-            invSubCategories,
-            invCategories,
-          );
-
-          this.applyFilters();
-          if (this.selectedSauda) {
-            this.selectedSauda =
-              saudas.find((s) => s.id === this.selectedSauda!.id) || null;
-            if (this.selectedSauda) {
-              this.linkedTrucks = this.erpService.getAllTrucksForSauda(
-                this.selectedSauda.id,
-              );
-            }
-          }
-        },
-      );
+    this.loadLookups();
+    this.loadSaudas();
 
     this.route.queryParams
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -282,13 +309,397 @@ export class SaudaManagementComponent implements OnInit {
       });
   }
 
+  loadLookups(): void {
+    this.mastersService
+      .getLookups(['firms', 'parties', 'products'])
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.cdr.detectChanges()),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const data = res?.data ?? res ?? {};
+          const rawFirms = Array.isArray(data.firms) ? data.firms : [];
+          const rawParties = Array.isArray(data.parties) ? data.parties : [];
+
+          this.lookupFirms = rawFirms.map((f: any) => ({
+            id: Number(f.id),
+            name: f.name || '',
+          }));
+          this.activeFirms = this.lookupFirms.map((f) => ({
+            id: String(f.id),
+            name: f.name,
+            isActive: true,
+            createdAt: '',
+            updatedAt: '',
+          }));
+          this.firmFilterOptions = this.lookupFirms.map((f) => f.name);
+
+          this.lookupParties = rawParties.map((p: any) => ({
+            id: Number(p.id),
+            name: p.name || '',
+            default_credit_days: p.default_credit_days ?? null,
+          }));
+          this.allPartyOptions = this.lookupParties.map((p) => p.name);
+          this.sellerOptions = this.allPartyOptions;
+          this.buyerOptions = this.allPartyOptions;
+          this.partyFilterSelectOptions = [
+            { label: 'All Parties', value: 'All' },
+            ...this.lookupParties.map((p) => ({
+              label: p.name,
+              value: p.id,
+            })),
+          ];
+
+          if (Array.isArray(data.products)) {
+            this.setProductOptionsFromApi(data.products);
+          } else {
+            this.loadProductsFallback();
+          }
+
+          if (
+            !this.isEditMode &&
+            this.viewMode === 'form' &&
+            this.saudaForm &&
+            !this.saudaForm.get('firmId')?.value &&
+            this.lookupFirms.length > 0
+          ) {
+            this.saudaForm.patchValue({ firmId: this.lookupFirms[0].id });
+          }
+        },
+        error: () => {
+          this.loadProductsFallback();
+        },
+      });
+  }
+
+  private loadProductsFallback(): void {
+    this.mastersService
+      .getProducts({ status: 'active', per_page: 200 })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.cdr.detectChanges()),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const items: ProductApiItem[] =
+            res?.data?.items || (Array.isArray(res?.data) ? res.data : []);
+          this.setProductOptionsFromApi(items);
+        },
+      });
+  }
+
+  private setProductOptionsFromApi(items: any[]): void {
+    const mapped: InventoryCommodityOption[] = [];
+    this.lookupProducts = [];
+
+    for (const p of items) {
+      if (p.is_active === false) continue;
+      const id = Number(p.id);
+      const name = (p.name || '').trim();
+      if (!id || !name) continue;
+      const categoryName =
+        p.sub_category?.name || p.category?.name || p.category_name || '';
+      const label = categoryName ? `${name} (${categoryName})` : name;
+
+      this.lookupProducts.push({ id, name, categoryName });
+      mapped.push({
+        productId: id,
+        value: id,
+        name,
+        label,
+        categoryName: categoryName || 'Inventory',
+        packagingUom: 'Bag',
+        weightUom: 'Quintal',
+      });
+    }
+
+    this.inventoryCommodityOptions = mapped;
+    this.commodities = mapped.map((o) => o.name);
+  }
+
+  loadSaudas(): void {
+    const perPage = this.tableSize === 'all' ? 100 : Number(this.tableSize);
+    this.itemsPerPageCount = perPage;
+    this.isLoadingList = true;
+
+    this.saudaService
+      .getSaudas({
+        search: this.appliedSearchTerm || undefined,
+        sauda_type:
+          this.appliedTypeFilter !== 'All' ? this.appliedTypeFilter : undefined,
+        firm_id:
+          this.appliedFirmFilter !== 'All' ? this.appliedFirmFilter : undefined,
+        party_id:
+          this.appliedPartyFilter !== 'All'
+            ? this.appliedPartyFilter
+            : undefined,
+        page: this.page,
+        per_page: perPage,
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isLoadingList = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 && res?.data) {
+            const rawItems: SaudaApiItem[] =
+              res.data.items || (Array.isArray(res.data) ? res.data : []);
+            const mapped = rawItems.map((item) => this.mapSauda(item));
+            this.allSaudas = mapped;
+            this.filteredSaudas = mapped;
+
+            const pagination = res.data.pagination;
+            this.totalSaudas = pagination?.total ?? mapped.length;
+            this.page = pagination?.current_page ?? this.page;
+            this.itemsPerPageCount = pagination?.per_page ?? perPage;
+
+            const counters = res.data.counters;
+            if (counters) {
+              this.totalActiveCount =
+                counters.total ?? counters.all ?? this.totalSaudas;
+              this.brokerageCount = counters.brokerage ?? 0;
+              this.purchaseCount = counters.purchase ?? 0;
+              this.salesCount = counters.sales ?? 0;
+              this.forwardCount = counters.forward ?? 0;
+            } else {
+              this.activeSaudasList = mapped.filter(
+                (s) => s.status !== 'Voided',
+              );
+              this.totalActiveCount = this.totalSaudas;
+              this.purchaseCount = this.activeSaudasList.filter(
+                (s) => s.saudaType === 'Purchase',
+              ).length;
+              this.salesCount = this.activeSaudasList.filter(
+                (s) => s.saudaType === 'Sales',
+              ).length;
+              this.brokerageCount = this.activeSaudasList.filter(
+                (s) =>
+                  s.saudaType === 'Direct Sale' || s.saudaType === 'Brokerage',
+              ).length;
+              this.forwardCount = this.activeSaudasList.filter(
+                (s) => s.saudaType === 'Forward',
+              ).length;
+            }
+
+            this.updateSummaryAndPagination();
+          }
+        },
+        error: () => {
+          this.allSaudas = [];
+          this.filteredSaudas = [];
+          this.totalSaudas = 0;
+          this.updateSummaryAndPagination();
+        },
+      });
+  }
+
+  private mapSauda(item: SaudaApiItem): SaudaViewRecord {
+    const rawType = (item.sauda_type || 'Brokerage') as SaudaType;
+    const firmId =
+      item.firm_id !== undefined && item.firm_id !== null
+        ? Number(item.firm_id)
+        : item.firm?.id
+          ? Number(item.firm.id)
+          : null;
+    const clientFirm =
+      item.firm?.name ||
+      item.firm_name ||
+      this.lookupFirms.find((f) => f.id === firmId)?.name ||
+      '—';
+
+    const sellerId =
+      item.seller_id !== undefined && item.seller_id !== null
+        ? Number(item.seller_id)
+        : item.seller?.id
+          ? Number(item.seller.id)
+          : null;
+    const sellerName =
+      item.seller?.name ||
+      item.seller_name ||
+      this.lookupParties.find((p) => p.id === sellerId)?.name ||
+      '';
+
+    const buyerId =
+      item.buyer_id !== undefined && item.buyer_id !== null
+        ? Number(item.buyer_id)
+        : item.buyer?.id
+          ? Number(item.buyer.id)
+          : null;
+    const buyerName =
+      item.buyer?.name ||
+      item.buyer_name ||
+      this.lookupParties.find((p) => p.id === buyerId)?.name ||
+      '';
+
+    let partyName = item.party_label || item.party_name || '';
+    if (!partyName) {
+      if (rawType === 'Purchase') {
+        partyName = sellerName || '—';
+      } else if (rawType === 'Sales') {
+        partyName = buyerName || '—';
+      } else {
+        partyName =
+          [sellerName, buyerName].filter(Boolean).join(' → ') || '—';
+      }
+    }
+
+    const rawItems = Array.isArray(item.items) ? item.items : [];
+    const commodityItems: SaudaCommodityViewItem[] = rawItems.map((it) => {
+      const productId =
+        it.product_id !== undefined && it.product_id !== null
+          ? Number(it.product_id)
+          : it.product?.id
+            ? Number(it.product.id)
+            : null;
+      const weightQtl = Number(it.weight_qtl ?? 0) || 0;
+      const ratePerKg = Number(it.rate_per_kg ?? 0) || 0;
+      const productName =
+        it.product?.name ||
+        it.product_name ||
+        it.commodity ||
+        this.lookupProducts.find((p) => p.id === productId)?.name ||
+        '';
+      const lineTotal =
+        Number(it.line_total ?? it.total_amount ?? it.amount ?? 0) ||
+        Number((weightQtl * 100 * ratePerKg).toFixed(2));
+
+      return {
+        productId,
+        commodity: productName,
+        weightUom: 'Quintal' as WeightUom,
+        actualWeight: weightQtl,
+        rate: ratePerKg,
+        ratePerKg,
+        lineTotal,
+      };
+    });
+
+    const commodityNames = commodityItems
+      .map((c) => c.commodity)
+      .filter(Boolean);
+    const commoditySummary =
+      item.commodities ||
+      (commodityNames.length > 1
+        ? `${commodityNames[0]} (+${commodityNames.length - 1})`
+        : commodityNames[0] || '—');
+
+    const itemsTotalQtl = commodityItems.reduce(
+      (sum, c) => sum + (Number(c.actualWeight) || 0),
+      0,
+    );
+    const totalWeightQtl =
+      item.quantity_qtl !== undefined && item.quantity_qtl !== null
+        ? Number(item.quantity_qtl)
+        : item.total_weight_qtl !== undefined && item.total_weight_qtl !== null
+          ? Number(item.total_weight_qtl)
+          : itemsTotalQtl;
+    const quantityMt =
+      item.total_weight_mt !== undefined && item.total_weight_mt !== null
+        ? Number(item.total_weight_mt)
+        : Number((totalWeightQtl / 10).toFixed(3));
+    const dispatchedQtyQtl = Number(item.dispatched_qty_qtl ?? 0) || 0;
+    const remainingQtyQtl =
+      item.remaining_qty_qtl !== undefined && item.remaining_qty_qtl !== null
+        ? Number(item.remaining_qty_qtl)
+        : Math.max(0, totalWeightQtl - dispatchedQtyQtl);
+
+    const itemsTotalInr = commodityItems.reduce(
+      (sum, c) => sum + (Number(c.lineTotal) || 0),
+      0,
+    );
+    const totalAmountInr =
+      Number(
+        item.total_amount ?? item.total_amount_inr ?? item.total_value ?? 0,
+      ) || itemsTotalInr;
+
+    const createdBy =
+      typeof item.created_by === 'object' && item.created_by !== null
+        ? item.created_by.name
+        : item.created_by
+          ? String(item.created_by)
+          : 'System';
+
+    const voidInfo = item.void
+      ? {
+          reason: item.void.reason || '—',
+          voidedAt: this.formatAuditTimestamp(item.void.voided_at),
+          voidedBy:
+            typeof item.void.voided_by === 'object' &&
+            item.void.voided_by !== null
+              ? item.void.voided_by.name
+              : String(item.void.voided_by || 'System'),
+        }
+      : undefined;
+
+    const pendingAmendment = item.pending_amendment
+      ? this.mapPendingAmendmentRecord(item.pending_amendment, String(item.id), item.sauda_no || `SAUDA-${item.id}`)
+      : undefined;
+
+    return {
+      id: String(item.id),
+      saudaNo: item.sauda_no || item.sauda_number || `SAUDA-${item.id}`,
+      saudaDate: (item.sauda_date || '').slice(0, 10),
+      dueDate: item.due_date ? String(item.due_date).slice(0, 10) : '',
+      saudaType: rawType,
+      firmId,
+      clientFirm,
+      sellerId,
+      sellerName,
+      buyerId,
+      buyerName,
+      partyName,
+      commodityItems,
+      commodity: commoditySummary,
+      totalWeightQtl,
+      dispatchedQtyQtl,
+      remainingQtyQtl,
+      activeTruckCount: item.active_truck_count ?? 0,
+      heldQuantityMt:
+        item.held_qty_qtl !== undefined && item.held_qty_qtl !== null
+          ? Number(item.held_qty_qtl)
+          : undefined,
+      soldQuantityMt:
+        item.sold_qty_qtl !== undefined && item.sold_qty_qtl !== null
+          ? Number(item.sold_qty_qtl)
+          : undefined,
+      quantityMt,
+      totalAmountInr,
+      sellerCreditPeriodDays: null,
+      sellerCreditStartDate: '',
+      sellerDueDate: '',
+      buyerCreditPeriodDays: null,
+      buyerCreditStartDate: '',
+      buyerDueDate: '',
+      conditions: Array.isArray(item.conditions) ? item.conditions : [],
+      isUnsold: Boolean(item.is_unsold),
+      remarks: item.remarks || '',
+      status: (item.status || 'Open') as SaudaStatus,
+      currentVersion: item.version ?? item.current_version ?? 1,
+      createdBy,
+      createdAt: item.created_at || '',
+      updatedAt: item.updated_at || '',
+      amendmentStatus: (item.amendment_status || 'None') as any,
+      pendingAmendmentId:
+        item.pending_amendment_id ??
+        (item.pending_amendment?.id ? Number(item.pending_amendment.id) : null),
+      pendingAmendment,
+      voidInfo,
+      revisions: [],
+    };
+  }
+
   private initForms(): void {
     const today = new Date().toISOString().slice(0, 10);
     this.saudaForm = this.fb.group({
       saudaType: ['Brokerage', Validators.required],
       saudaDate: [today, Validators.required],
       dueDate: [''],
-      clientFirm: ['', Validators.required],
+      firmId: [null as number | null, Validators.required],
       warehouseId: [''],
       warehouseName: [''],
       godownName: [''],
@@ -297,8 +708,8 @@ export class SaudaManagementComponent implements OnInit {
       brokerageBillingMode: ['PS-1: Split'],
       linkedPurchaseSaudaId: [''],
       linkedPurchaseSaudaNo: [''],
-      sellerName: [null as string | null, Validators.required],
-      buyerName: [null as string | null, Validators.required],
+      sellerId: [null as number | null, Validators.required],
+      buyerId: [null as number | null, Validators.required],
       expectedDeliveryDate: [''],
       commodityItems: this.fb.array([this.createCommodityRow()]),
       truckReceiptDate: [today],
@@ -415,7 +826,7 @@ export class SaudaManagementComponent implements OnInit {
     );
   }
 
-  private createCommodityRow(item?: CommodityLineItem): FormGroup {
+  private createCommodityRow(item?: SaudaCommodityViewItem): FormGroup {
     const defaultPkg =
       item?.packagingUom || this.dynamicPackagingUoms[0]?.name || 'Bag';
 
@@ -428,17 +839,33 @@ export class SaudaManagementComponent implements OnInit {
           initialQtl = Number(item.actualWeight);
         else initialQtl = Number((item.actualWeight * 10).toFixed(3));
       } else if (item.actualWeight) {
-        initialQtl = Number((item.actualWeight * 10).toFixed(3));
+        initialQtl = Number(item.actualWeight);
       } else if (item.packagingQty) {
         const bagKg = this.getPackagingCapacity(defaultPkg);
         initialQtl = Number(((item.packagingQty * bagKg) / 100).toFixed(3));
       }
     }
 
+    let resolvedProductId: number | null =
+      item?.productId !== undefined && item?.productId !== null
+        ? Number(item.productId)
+        : null;
+    if (!resolvedProductId && item?.commodity) {
+      const matched = this.inventoryCommodityOptions.find(
+        (o) =>
+          o.name.toLowerCase() === item.commodity.trim().toLowerCase(),
+      );
+      if (matched) resolvedProductId = matched.productId;
+    }
+
     const row = this.fb.group({
-      commodity: [item?.commodity || '', Validators.required],
+      productId: [resolvedProductId, Validators.required],
+      commodity: [item?.commodity || ''],
       actualWeight: [initialQtl, [Validators.required, Validators.min(0.001)]],
-      rate: [item?.rate ?? null, [Validators.required, Validators.min(0.01)]],
+      rate: [
+        item?.rate ?? item?.ratePerKg ?? null,
+        [Validators.required, Validators.min(0.01)],
+      ],
       buyerBrokerage: [item?.buyerBrokerage ?? null, Validators.min(0)],
       sellerBrokerage: [item?.sellerBrokerage ?? null, Validators.min(0)],
       packagingUom: [defaultPkg],
@@ -447,8 +874,12 @@ export class SaudaManagementComponent implements OnInit {
       lineTotal: [{ value: item?.lineTotal ?? null, disabled: true }],
     });
 
-    if (initialQtl && item?.rate) {
-      const calculated = Number((initialQtl * 100 * item.rate).toFixed(2));
+    const initialMt = initialQtl ? Number((initialQtl / 10).toFixed(3)) : 0;
+    this.rowMtSignalMap.set(row, signal<number>(initialMt));
+
+    const effectiveRate = item?.rate ?? item?.ratePerKg;
+    if (initialQtl && effectiveRate) {
+      const calculated = Number((initialQtl * 100 * effectiveRate).toFixed(2));
       row.patchValue(
         { lineTotal: item?.lineTotal || calculated },
         { emitEvent: false },
@@ -458,7 +889,9 @@ export class SaudaManagementComponent implements OnInit {
     row
       .get('actualWeight')
       ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => {
+      .subscribe((val) => {
+        const qtyQtl = Number(val) || 0;
+        this.getRowMtSignal(row).set(Number((qtyQtl / 10).toFixed(3)));
         this.recomputeRowWeightAndTotal(row);
       });
 
@@ -486,9 +919,34 @@ export class SaudaManagementComponent implements OnInit {
     return row;
   }
 
+  getRowMtSignal(row: AbstractControl): WritableSignal<number> {
+    let sig = this.rowMtSignalMap.get(row);
+    if (!sig) {
+      const qtyQtl = Number(row.get('actualWeight')?.value) || 0;
+      sig = signal<number>(Number((qtyQtl / 10).toFixed(3)));
+      this.rowMtSignalMap.set(row, sig);
+    }
+    return sig;
+  }
+
+  onRowQuantityInput(row: FormGroup | AbstractControl, event: Event): void {
+    const raw = (event.target as HTMLInputElement | null)?.value ?? '';
+    const qtyQtl = raw === '' ? 0 : Number(raw) || 0;
+    const mt = Number((qtyQtl / 10).toFixed(3));
+    this.getRowMtSignal(row).set(mt);
+    const rateKg = Number(row.get('rate')?.value) || 0;
+    const total =
+      qtyQtl > 0 && rateKg > 0 ? Number((qtyQtl * 100 * rateKg).toFixed(2)) : 0;
+    row
+      .get('lineTotal')
+      ?.setValue(total > 0 ? total : null, { emitEvent: false });
+    this.recomputeTotalAmountFromLines();
+  }
+
   recomputeRowWeightAndTotal(row: FormGroup | AbstractControl): void {
     const qtyQtl = Number(row.get('actualWeight')?.value) || 0;
     const rateKg = Number(row.get('rate')?.value) || 0;
+    this.getRowMtSignal(row).set(Number((qtyQtl / 10).toFixed(3)));
     // 1 QTL = 100 Kg -> total = qtyQtl * 100 * rateKg
     const total =
       qtyQtl > 0 && rateKg > 0 ? Number((qtyQtl * 100 * rateKg).toFixed(2)) : 0;
@@ -496,6 +954,7 @@ export class SaudaManagementComponent implements OnInit {
       .get('lineTotal')
       ?.setValue(total > 0 ? total : null, { emitEvent: false });
     this.recomputeTotalAmountFromLines();
+    this.cdr.markForCheck();
   }
 
   getRowQuantityMt(row: FormGroup | AbstractControl): number {
@@ -603,9 +1062,7 @@ export class SaudaManagementComponent implements OnInit {
     this.saudaForm.patchValue({
       linkedPurchaseSaudaId: purchaseSauda.id,
       linkedPurchaseSaudaNo: purchaseSauda.saudaNo,
-      sellerName:
-        purchaseSauda.sellerName ||
-        purchaseSauda.partyName.replace(' (Held)', ''),
+      sellerId: purchaseSauda.sellerId ?? null,
       warehouseId: purchaseSauda.warehouseId || this.warehouses[0]?.id || '',
       warehouseName:
         purchaseSauda.warehouseName || this.warehouses[0]?.name || '',
@@ -649,19 +1106,19 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   onSellerSelected(): void {
-    const sellerName = this.saudaForm.get('sellerName')?.value;
-    const seller = this.activeSellers.find((s) => s.name === sellerName);
+    const sellerId = this.saudaForm.get('sellerId')?.value;
+    const seller = this.lookupParties.find((s) => s.id === Number(sellerId));
     if (
       seller &&
-      seller.defaultCreditDays !== null &&
-      seller.defaultCreditDays !== undefined
+      seller.default_credit_days !== null &&
+      seller.default_credit_days !== undefined
     ) {
       const startDate =
         this.saudaForm.get('sellerCreditStartDate')?.value ||
         this.saudaForm.get('saudaDate')?.value ||
         new Date().toISOString().slice(0, 10);
       this.saudaForm.patchValue({
-        sellerCreditPeriodDays: seller.defaultCreditDays,
+        sellerCreditPeriodDays: seller.default_credit_days,
         sellerCreditStartDate: startDate,
       });
       this.recomputeDueDate('seller');
@@ -669,94 +1126,58 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   onBuyerSelected(): void {
-    const buyerName = this.saudaForm.get('buyerName')?.value;
-    const buyer = this.activeBuyers.find((b) => b.name === buyerName);
+    const buyerId = this.saudaForm.get('buyerId')?.value;
+    const buyer = this.lookupParties.find((b) => b.id === Number(buyerId));
     if (
       buyer &&
-      buyer.defaultCreditDays !== null &&
-      buyer.defaultCreditDays !== undefined
+      buyer.default_credit_days !== null &&
+      buyer.default_credit_days !== undefined
     ) {
       const startDate =
         this.saudaForm.get('buyerCreditStartDate')?.value ||
         this.saudaForm.get('saudaDate')?.value ||
         new Date().toISOString().slice(0, 10);
       this.saudaForm.patchValue({
-        buyerCreditPeriodDays: buyer.defaultCreditDays,
+        buyerCreditPeriodDays: buyer.default_credit_days,
         buyerCreditStartDate: startDate,
       });
       this.recomputeDueDate('buyer');
     }
   }
 
-  private buildInventoryCommodityOptions(
-    invProducts: InvProductRecord[],
-    invSubCategories: InvSubCategoryRecord[],
-    invCategories: InvCategoryRecord[],
-  ): void {
-    const subMap = new Map(invSubCategories.map((s) => [s.id, s]));
-    const catMap = new Map(invCategories.map((c) => [c.id, c]));
-
-    const options: InventoryCommodityOption[] = [];
-    for (const prod of invProducts) {
-      if (!prod.isActive) continue;
-      const sub = subMap.get(prod.subCategoryId);
-      const cat = sub ? catMap.get(sub.categoryId) : undefined;
-      if (cat && !cat.isActive) continue;
-      if (cat && cat.name.toLowerCase().includes('packaging')) continue;
-
-      const value = (prod.commodityName || prod.name).trim();
-      const catName = cat?.name || 'Inventory';
-      const label =
-        prod.commodityName && prod.commodityName !== prod.name
-          ? `${prod.commodityName} — ${prod.name} (${catName})`
-          : `${prod.name} (${catName})`;
-
-      const defaultPkgUom = (
-        prod.packagingUoms && prod.packagingUoms.length > 0
-          ? prod.packagingUoms[0]
-          : prod.packagingUom
-            ? prod.packagingUom.split(',')[0].trim()
-            : 'Bag'
-      ) as PackagingUom;
-
-      options.push({
-        value,
-        label,
-        categoryName: catName,
-        packagingUom: defaultPkgUom,
-        weightUom: prod.weightUom,
-      });
-    }
-
-    this.inventoryCommodityOptions = options;
-    this.commodities = options.map((o) => o.value);
-  }
-
   onCommoditySelected(index: number): void {
     const row = this.commodityRows.at(index) as FormGroup;
     if (!row) return;
-    const val = (row.get('commodity')?.value || '').trim();
-    if (!val) return;
+    const selectedId = row.get('productId')?.value;
+    if (!selectedId) {
+      row.patchValue({ commodity: '' }, { emitEvent: false });
+      return;
+    }
+
+    const match = this.inventoryCommodityOptions.find(
+      (o) => o.productId === Number(selectedId),
+    );
+    const labelName = match?.name || `Product #${selectedId}`;
 
     // BR-SA-07, EX-03: Duplicate commodity in single Sauda prevented
     const isDuplicate = this.commodityRows.controls.some(
       (ctrl, idx) =>
-        idx !== index && (ctrl.get('commodity')?.value || '').trim() === val,
+        idx !== index && Number(ctrl.get('productId')?.value) === Number(selectedId),
     );
     if (isDuplicate) {
       this.notificationService.show(
-        `Commodity "${val}" is already added to this Sauda. Duplicate commodities are not permitted (BR-SA-07).`,
+        `Commodity "${labelName}" is already added to this Sauda. Duplicate commodities are not permitted (BR-SA-07).`,
         'error',
         3500,
       );
-      row.patchValue({ commodity: '' });
+      row.patchValue({ productId: null, commodity: '' });
       return;
     }
 
-    const match = this.inventoryCommodityOptions.find((o) => o.value === val);
     if (match) {
       row.patchValue(
         {
+          commodity: match.name,
           packagingUom: match.packagingUom,
           weightUom: 'Quintal',
         },
@@ -773,10 +1194,16 @@ export class SaudaManagementComponent implements OnInit {
     }
   }
 
-  hasOptionForCommodity(value: string): boolean {
-    return (
-      !value || this.inventoryCommodityOptions.some((o) => o.value === value)
+  hasOptionForCommodity(productId: number | string | null | undefined): boolean {
+    if (!productId) return true;
+    return this.inventoryCommodityOptions.some(
+      (o) => o.productId === Number(productId),
     );
+  }
+
+  hasOptionForFirm(firmId: number | string | null | undefined): boolean {
+    if (!firmId) return true;
+    return this.lookupFirms.some((f) => f.id === Number(firmId));
   }
 
   addCommodityRow(): void {
@@ -821,8 +1248,8 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   private updatePartyValidators(type: SaudaType): void {
-    const sellerCtrl = this.saudaForm.get('sellerName');
-    const buyerCtrl = this.saudaForm.get('buyerName');
+    const sellerCtrl = this.saudaForm.get('sellerId');
+    const buyerCtrl = this.saudaForm.get('buyerId');
     const dueDateCtrl = this.saudaForm.get('dueDate');
     const remarksCtrl = this.saudaForm.get('remarks');
     const totalAmountCtrl = this.saudaForm.get('totalAmountInr');
@@ -926,8 +1353,8 @@ export class SaudaManagementComponent implements OnInit {
     this.onSearch();
   }
 
-  onPartyFilterChange(value: string | null | undefined): void {
-    this.partyFilter = value || 'All';
+  onPartyFilterChange(value: 'All' | number | null | undefined): void {
+    this.partyFilter = value ?? 'All';
     this.onSearch();
   }
 
@@ -944,60 +1371,10 @@ export class SaudaManagementComponent implements OnInit {
       this.appliedPartyFilter !== 'All' ||
       this.appliedVoidFilter !== 'exclude';
     this.page = 1;
-    this.applyFilters();
+    this.loadSaudas();
   }
 
   applyFilters(): void {
-    const q = this.appliedSearchTerm.toLowerCase();
-    this.filteredSaudas = this.allSaudas.filter((s) => {
-      // User request: search filter only by Sauda Number
-      const matchesQuery = !q || s.saudaNo.toLowerCase().includes(q);
-
-      // Forward sauda listing me tbhi show hoga jab filter se select krnge Sauda Type = forward
-      let matchesType = false;
-      if (this.appliedTypeFilter === 'Forward') {
-        matchesType = s.saudaType === 'Forward';
-      } else if (this.appliedTypeFilter === 'All') {
-        matchesType = s.saudaType !== 'Forward';
-      } else if (
-        this.appliedTypeFilter === 'Brokerage' ||
-        this.appliedTypeFilter === 'Direct Sale'
-      ) {
-        matchesType =
-          s.saudaType === 'Brokerage' || s.saudaType === 'Direct Sale';
-      } else {
-        matchesType = s.saudaType === this.appliedTypeFilter;
-      }
-
-      const matchesFirm =
-        this.appliedFirmFilter === 'All' ||
-        s.clientFirm === this.appliedFirmFilter;
-
-      const matchesParty =
-        this.appliedPartyFilter === 'All' ||
-        (s.partyName &&
-          s.partyName.toLowerCase() ===
-            this.appliedPartyFilter.toLowerCase()) ||
-        (s.sellerName &&
-          s.sellerName.toLowerCase() ===
-            this.appliedPartyFilter.toLowerCase()) ||
-        (s.buyerName &&
-          s.buyerName.toLowerCase() === this.appliedPartyFilter.toLowerCase());
-
-      const matchesVoid =
-        this.appliedVoidFilter === 'all'
-          ? true
-          : this.appliedVoidFilter === 'exclude'
-            ? s.status !== 'Voided'
-            : s.status === 'Voided';
-      return (
-        matchesQuery &&
-        matchesType &&
-        matchesFirm &&
-        matchesParty &&
-        matchesVoid
-      );
-    });
     this.updateSummaryAndPagination();
   }
 
@@ -1014,68 +1391,32 @@ export class SaudaManagementComponent implements OnInit {
     this.appliedVoidFilter = 'exclude';
     this.showReset = false;
     this.page = 1;
-    this.applyFilters();
+    this.loadSaudas();
   }
 
   updateSummaryAndPagination(): void {
-    this.activeSaudasList = this.allSaudas.filter((s) => s.status !== 'Voided');
-    this.purchaseCount = this.activeSaudasList.filter(
-      (s) => s.saudaType === 'Purchase',
-    ).length;
-    this.salesCount = this.activeSaudasList.filter(
-      (s) => s.saudaType === 'Sales',
-    ).length;
-    this.brokerageCount = this.activeSaudasList.filter(
-      (s) => s.saudaType === 'Direct Sale' || s.saudaType === 'Brokerage',
-    ).length;
-    this.forwardCount = this.activeSaudasList.filter(
-      (s) => s.saudaType === 'Forward',
-    ).length;
-
-    const names = new Set<string>();
-    this.activeFirms.forEach((f) => names.add(f.name));
-    this.allSaudas.forEach((s) => {
-      if (s.clientFirm) names.add(s.clientFirm);
-    });
-    this.firmFilterOptions = Array.from(names);
-
-    const partyNames = new Set<string>();
-    this.allPartyOptions.forEach((p) => partyNames.add(p));
-    this.allSaudas.forEach((s) => {
-      if (s.partyName) partyNames.add(s.partyName);
-      if (s.sellerName) partyNames.add(s.sellerName);
-      if (s.buyerName) partyNames.add(s.buyerName);
-    });
-    this.partyFilterOptions = Array.from(partyNames).filter(Boolean).sort();
-    this.partyFilterSelectOptions = [
-      { label: 'All Parties', value: 'All' },
-      ...this.partyFilterOptions.map((p) => ({ label: p, value: p })),
-    ];
-
     this.itemsPerPageCount =
-      this.tableSize === 'all'
-        ? Math.max(1, this.filteredSaudas.length)
-        : Number(this.tableSize);
-    if (this.filteredSaudas.length === 0) {
+      this.tableSize === 'all' ? 100 : Number(this.tableSize);
+    if (this.totalSaudas === 0 || this.filteredSaudas.length === 0) {
       this.showingStart = 0;
       this.showingEnd = 0;
     } else {
       this.showingStart = (this.page - 1) * this.itemsPerPageCount + 1;
       this.showingEnd = Math.min(
-        this.page * this.itemsPerPageCount,
-        this.filteredSaudas.length,
+        this.showingStart + this.filteredSaudas.length - 1,
+        this.totalSaudas,
       );
     }
   }
 
   onTableSizeChange(): void {
     this.page = 1;
-    this.updateSummaryAndPagination();
+    this.loadSaudas();
   }
 
   onTableDataChange(pageNumber: number): void {
     this.page = pageNumber;
-    this.updateSummaryAndPagination();
+    this.loadSaudas();
   }
 
   // ── Screen 2: Create / Edit Sauda View ──
@@ -1090,7 +1431,8 @@ export class SaudaManagementComponent implements OnInit {
     this.saudaForm.reset({
       saudaType: 'Brokerage',
       saudaDate: today,
-      clientFirm: this.activeFirms[0]?.name || '',
+      dueDate: '',
+      firmId: this.lookupFirms[0]?.id ?? null,
       warehouseId: '',
       warehouseName: '',
       godownName: '',
@@ -1099,8 +1441,8 @@ export class SaudaManagementComponent implements OnInit {
       brokerageBillingMode: 'PS-1: Split',
       linkedPurchaseSaudaId: '',
       linkedPurchaseSaudaNo: '',
-      sellerName: null,
-      buyerName: null,
+      sellerId: null,
+      buyerId: null,
       expectedDeliveryDate: '',
       truckReceiptDate: today,
       truckVehicleNo: '',
@@ -1138,7 +1480,7 @@ export class SaudaManagementComponent implements OnInit {
     this.viewMode = 'form';
   }
 
-  openEditForm(sauda: SaudaRecord): void {
+  openEditForm(sauda: SaudaViewRecord): void {
     if (sauda.status === 'Voided') {
       this.notificationService.show(
         'Voided Sauda contracts cannot be edited.',
@@ -1163,8 +1505,30 @@ export class SaudaManagementComponent implements OnInit {
     this.selectedSauda = sauda;
     this.formError = '';
 
+    this.prefillSaudaForm(sauda);
+    this.viewMode = 'form';
+
+    this.saudaService
+      .getSaudaById(sauda.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.cdr.detectChanges()),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const raw = res?.data ?? res;
+          if (res?.status === 200 && raw && raw.id) {
+            const latest = this.mapSauda(raw);
+            this.selectedSauda = latest;
+            this.prefillSaudaForm(latest);
+          }
+        },
+      });
+  }
+
+  private prefillSaudaForm(sauda: SaudaViewRecord): void {
     this.commodityRows.clear();
-    for (const item of sauda.commodityItems) {
+    for (const item of sauda.commodityItems || []) {
       this.commodityRows.push(this.createCommodityRow(item));
     }
     if (this.commodityRows.length === 0) {
@@ -1177,11 +1541,30 @@ export class SaudaManagementComponent implements OnInit {
     const initialType =
       sauda.saudaType === 'Direct Sale' ? 'Brokerage' : sauda.saudaType;
 
+    const resolvedFirmId =
+      sauda.firmId ??
+      this.lookupFirms.find(
+        (f) => f.name.toLowerCase() === (sauda.clientFirm || '').toLowerCase(),
+      )?.id ??
+      null;
+    const resolvedSellerId =
+      sauda.sellerId ??
+      this.lookupParties.find(
+        (p) => p.name.toLowerCase() === (sauda.sellerName || '').toLowerCase(),
+      )?.id ??
+      null;
+    const resolvedBuyerId =
+      sauda.buyerId ??
+      this.lookupParties.find(
+        (p) => p.name.toLowerCase() === (sauda.buyerName || '').toLowerCase(),
+      )?.id ??
+      null;
+
     this.saudaForm.patchValue({
       saudaType: initialType,
       saudaDate: sauda.saudaDate,
       dueDate: sauda.dueDate || '',
-      clientFirm: sauda.clientFirm,
+      firmId: resolvedFirmId,
       warehouseId: sauda.warehouseId || this.warehouses[0]?.id || '',
       warehouseName: sauda.warehouseName || this.warehouses[0]?.name || '',
       godownName: sauda.godownName || '',
@@ -1190,8 +1573,8 @@ export class SaudaManagementComponent implements OnInit {
       brokerageBillingMode: sauda.brokerageBillingMode || 'PS-1: Split',
       linkedPurchaseSaudaId: sauda.linkedPurchaseSaudaId || '',
       linkedPurchaseSaudaNo: sauda.linkedPurchaseSaudaNo || '',
-      sellerName: sauda.sellerName || null,
-      buyerName: sauda.buyerName || null,
+      sellerId: resolvedSellerId,
+      buyerId: resolvedBuyerId,
       expectedDeliveryDate: sauda.expectedDeliveryDate || '',
       totalAmountInr: sauda.totalAmountInr,
       buyerBrokerageAmount: sauda.buyerBrokerageAmount ?? null,
@@ -1203,49 +1586,41 @@ export class SaudaManagementComponent implements OnInit {
       buyerCreditStartDate: sauda.buyerCreditStartDate,
       buyerDueDate: sauda.buyerDueDate,
       isUnsold: Boolean(sauda.isUnsold),
-      remarks: sauda.remarks,
+      remarks: sauda.remarks || '',
       revisionReason: '',
     });
 
-    if (sauda.warehouseId) {
-      this.filteredGodowns = this.godowns.filter(
-        (g) => g.warehouseId === sauda.warehouseId,
-      );
-      if (sauda.godownName) {
-        const gd = this.filteredGodowns.find(
-          (g) => g.name === sauda.godownName,
-        );
-        this.availableChambers = gd?.chambers || [];
-        if (sauda.chamberName) {
-          const ch = this.availableChambers.find(
-            (c) => c.name === sauda.chamberName,
-          );
-          this.availableStacks = ch?.stackNumbers || [];
-        }
-      }
-    }
-
     this.recomputeBrokerageAmounts();
     this.updatePartyValidators(initialType);
-
-    const existingTruck = this.erpService.getActiveTrucksForSauda(sauda.id)[0];
-    if (existingTruck) {
-      this.saudaForm.patchValue({
-        truckReceiptDate: existingTruck.dispatchDate,
-        truckVehicleNo: existingTruck.vehicleNo,
-        truckStatus: existingTruck.status,
-        truckTransporterName: existingTruck.transporterName || '',
-        truckDriverName: existingTruck.driverName || '',
-        truckDriverPhone: existingTruck.driverPhone || '',
-        truckExpectedArrivalDate: existingTruck.expectedArrivalDate || '',
-      });
-    }
 
     this.saudaForm
       .get('revisionReason')
       ?.setValidators([Validators.required, Validators.minLength(5)]);
     this.saudaForm.get('revisionReason')?.updateValueAndValidity();
-    this.viewMode = 'form';
+  }
+
+  private formatApiError(err: any, fallback: string): string {
+    const fieldErrors = err?.validationErrors || err?.error?.errors;
+    if (fieldErrors && typeof fieldErrors === 'object') {
+      const messages = Object.entries(fieldErrors).flatMap(([field, msgs]) => {
+        const list = Array.isArray(msgs) ? msgs : [msgs];
+        return list
+          .filter(
+            (m): m is string => typeof m === 'string' && m.trim().length > 0,
+          )
+          .map((m) => `${field.replace(/_/g, ' ')}: ${m}`);
+      });
+      if (messages.length > 0) {
+        return messages.join(' | ');
+      }
+    }
+    return err?.error?.message || err?.message || fallback;
+  }
+
+  private scrollToTopOfForm(): void {
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   }
 
   backToListing(): void {
@@ -1258,6 +1633,7 @@ export class SaudaManagementComponent implements OnInit {
     if (this.saudaForm.invalid) {
       this.saudaForm.markAllAsTouched();
       this.formError = 'Please complete all required fields cleanly.';
+      this.scrollToTopOfForm();
       return;
     }
 
@@ -1266,130 +1642,190 @@ export class SaudaManagementComponent implements OnInit {
     if (v.saudaType === 'Forward' && !v.dueDate) {
       this.formError = 'Due Date is mandatory for Forward Saudas.';
       this.notificationService.show(this.formError, 'error', 3500);
+      this.scrollToTopOfForm();
       return;
     }
 
-    if (v.saudaType === 'Brokerage' && (!v.sellerName || !v.buyerName)) {
+    if (v.saudaType === 'Brokerage' && (!v.sellerId || !v.buyerId)) {
       this.formError =
         'Both Seller and Buyer parties must be selected for Brokerage deals.';
       this.notificationService.show(this.formError, 'error', 3500);
+      this.scrollToTopOfForm();
       return;
     }
 
     // Check party duplication: same party cannot be both Seller and Buyer in one deal
     if (
-      v.sellerName &&
-      v.buyerName &&
-      v.sellerName.trim().toLowerCase() === v.buyerName.trim().toLowerCase()
+      v.sellerId &&
+      v.buyerId &&
+      Number(v.sellerId) === Number(v.buyerId)
     ) {
       this.formError =
         'The same party cannot be both Seller and Buyer in one deal.';
       this.notificationService.show(this.formError, 'error', 3500);
+      this.scrollToTopOfForm();
       return;
     }
 
-    const payload = {
-      saudaType: v.saudaType as SaudaType,
-      saudaDate: v.saudaDate,
-      dueDate: v.saudaType === 'Forward' ? v.dueDate : undefined,
-      clientFirm: v.clientFirm,
-      warehouseId: undefined,
-      warehouseName: undefined,
-      godownName: undefined,
-      chamberName: undefined,
-      stackNumber: undefined,
-      brokerageBillingMode: undefined,
-      linkedPurchaseSaudaId: undefined,
-      linkedPurchaseSaudaNo: undefined,
-      sellerName: (v.sellerName || '').trim(),
-      buyerName: (v.buyerName || '').trim(),
-      expectedDeliveryDate: v.expectedDeliveryDate || '',
-      commodityItems: (this.saudaForm.getRawValue().commodityItems || []).map(
-        (c: any) => ({
-          commodity: c.commodity,
-          packagingUom: c.packagingUom || 'Bag',
-          packagingQty: Number(c.packagingQty) || 0,
-          weightUom: 'Quintal' as WeightUom,
-          actualWeight: Number(c.actualWeight) || 0,
-          rate: Number(c.rate) || 0,
-          ratePerKg: Number(c.rate) || 0,
-          buyerBrokerage: Number(c.buyerBrokerage) || undefined,
-          sellerBrokerage: Number(c.sellerBrokerage) || undefined,
-          lineTotal: Number(
-            (Number(c.actualWeight) * 100 * (Number(c.rate) || 0)).toFixed(2),
-          ),
-        }),
-      ),
-      totalAmountInr: Number(v.totalAmountInr) || 0,
-      buyerBrokerageAmount:
-        v.buyerBrokerageAmount !== null && v.buyerBrokerageAmount !== ''
-          ? Number(v.buyerBrokerageAmount)
-          : undefined,
-      sellerBrokerageAmount:
-        v.sellerBrokerageAmount !== null && v.sellerBrokerageAmount !== ''
-          ? Number(v.sellerBrokerageAmount)
-          : undefined,
-      totalBrokerageAmount:
-        Number(v.totalBrokerageAmount) ||
-        (Number(v.buyerBrokerageAmount) || 0) +
-          (Number(v.sellerBrokerageAmount) || 0) ||
-        undefined,
-      sellerCreditPeriodDays: null,
-      sellerCreditStartDate: '',
-      sellerDueDate: '',
-      buyerCreditPeriodDays: null,
-      buyerCreditStartDate: '',
-      buyerDueDate: '',
-      conditions: (v.conditions || [])
-        .map((c: string) => (c || '').trim())
-        .filter(Boolean),
-      isUnsold:
-        v.saudaType === 'Purchase' || v.saudaType === 'Sales'
-          ? Boolean(v.isUnsold)
-          : false,
-      remarks: (v.remarks || '').trim(),
+    const saudaType = v.saudaType as SaudaApiType;
+    const items: SaudaCreateItemPayload[] = (v.commodityItems || []).map(
+      (c: any) => ({
+        product_id: Number(c.productId),
+        weight_qtl: Number(c.actualWeight),
+        rate_per_kg: Number(c.rate),
+      }),
+    );
+    const conditions: string[] = (v.conditions || [])
+      .map((c: string) => (c || '').trim())
+      .filter(Boolean);
+    const remarksTrimmed = (v.remarks || '').trim();
+
+    const basePayload: SaudaCreatePayload = {
+      sauda_type: saudaType,
+      sauda_date: v.saudaDate,
+      firm_id: Number(v.firmId),
+      items,
+      conditions,
+      remarks: remarksTrimmed ? remarksTrimmed : null,
     };
 
-    if (this.isEditMode && this.selectedSauda) {
-      // Maker-Checker Amendment (AF-04, BR-SA-26)
-      const result = this.erpService.initiateAmendment(
-        this.selectedSauda.id,
-        payload,
-        v.revisionReason,
-        this.currentActorRole,
-      );
-      if (!result.ok) {
-        this.formError = result.message;
-        this.notificationService.show(result.message, 'error', 3500);
-        return;
+    if (saudaType === 'Purchase') {
+      basePayload.seller_id = Number(v.sellerId);
+      basePayload.is_unsold = Boolean(v.isUnsold);
+    } else if (saudaType === 'Sales') {
+      basePayload.buyer_id = Number(v.buyerId);
+      basePayload.is_unsold = Boolean(v.isUnsold);
+    } else if (saudaType === 'Brokerage') {
+      basePayload.seller_id = Number(v.sellerId);
+      basePayload.buyer_id = Number(v.buyerId);
+    } else if (saudaType === 'Forward') {
+      basePayload.due_date = v.dueDate;
+      basePayload.seller_id = Number(v.sellerId);
+      if (v.buyerId) {
+        basePayload.buyer_id = Number(v.buyerId);
       }
-      this.notificationService.show(result.message, 'success', 3500);
-      this.viewMode = 'listing';
-    } else {
-      // Create new Sauda
-      const result = this.erpService.createSauda(payload);
-      if (!result.ok) {
-        this.formError = result.message;
-        this.notificationService.show(result.message, 'error', 3500);
-        return;
-      }
-      this.notificationService.show(result.message, 'success', 3500);
-      this.viewMode = 'listing';
     }
-  }
 
-  executeForwardSauda(sauda: SaudaRecord): void {
-    const res = this.erpService.executeForwardSauda(sauda.id);
-    if (!res.ok) {
-      this.notificationService.show(res.message, 'error', 3500);
+    this.isSubmitting = true;
+
+    if (this.isEditMode && this.selectedSauda) {
+      const updatePayload: SaudaUpdatePayload = {
+        ...basePayload,
+        reason: (v.revisionReason || '').trim(),
+      };
+      const isOpsExecutive = this.isMaker;
+      const request$ = isOpsExecutive
+        ? this.saudaService.requestAmendment(
+            this.selectedSauda.id,
+            updatePayload,
+          )
+        : this.saudaService.updateSauda(this.selectedSauda.id, updatePayload);
+
+      request$
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => {
+            this.isSubmitting = false;
+            this.cdr.detectChanges();
+          }),
+        )
+        .subscribe({
+          next: (res: any) => {
+            this.notificationService.show(
+              res?.message ||
+                (isOpsExecutive
+                  ? 'Amendment request submitted for Admin approval.'
+                  : 'Sauda updated successfully.'),
+              'success',
+              3500,
+            );
+            this.viewMode = 'listing';
+            this.loadSaudas();
+          },
+          error: (err: any) => {
+            this.formError = this.formatApiError(
+              err,
+              isOpsExecutive
+                ? 'Failed to submit amendment request.'
+                : 'Failed to update Sauda.',
+            );
+            this.scrollToTopOfForm();
+          },
+        });
       return;
     }
-    this.notificationService.show(res.message, 'success', 3500);
-    this.applyFilters();
-    if (this.selectedSauda && this.selectedSauda.id === sauda.id) {
-      this.selectedSauda =
-        this.allSaudas.find((s) => s.id === sauda.id) || null;
-    }
+
+    this.saudaService
+      .createSauda(basePayload)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notificationService.show(
+            res?.message || 'Sauda created successfully.',
+            'success',
+            3500,
+          );
+          this.viewMode = 'listing';
+          this.page = 1;
+          this.loadSaudas();
+        },
+        error: (err: any) => {
+          this.formError = this.formatApiError(err, 'Failed to create Sauda.');
+          this.scrollToTopOfForm();
+        },
+      });
+  }
+
+  executeForwardSauda(sauda: SaudaViewRecord): void {
+    if (this.isExecutingForward) return;
+    this.isExecutingForward = true;
+
+    this.saudaService
+      .executeForwardSauda(sauda.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isExecutingForward = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notificationService.show(
+            res?.message || 'Forward Sauda executed successfully.',
+            'success',
+            3500,
+          );
+          this.loadSaudas();
+          if (this.selectedSauda && this.selectedSauda.id === sauda.id) {
+            const raw = res?.data;
+            if (raw && raw.id) {
+              this.selectedSauda = this.mapSauda(raw);
+            } else {
+              this.saudaService
+                .getSaudaById(sauda.id)
+                .pipe(
+                  takeUntilDestroyed(this.destroyRef),
+                  finalize(() => this.cdr.detectChanges()),
+                )
+                .subscribe({
+                  next: (detailRes: any) => {
+                    const detailRaw = detailRes?.data ?? detailRes;
+                    if (detailRes?.status === 200 && detailRaw?.id) {
+                      this.selectedSauda = this.mapSauda(detailRaw);
+                    }
+                  },
+                });
+            }
+          }
+        },
+      });
   }
 
   get totalCommodityQuantityTon(): number {
@@ -1430,23 +1866,221 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   // ── Screen 3: Sauda Details ──
-  openDetailsModal(sauda: SaudaRecord): void {
+  openDetailsModal(sauda: SaudaViewRecord): void {
     this.closeAllModals();
     this.selectedSauda = sauda;
-    this.linkedTrucks = this.erpService.getAllTrucksForSauda(sauda.id);
+    this.linkedTrucks = [];
     this.isDetailsOpen = true;
+    this.isDetailsLoading = true;
+
+    this.saudaService
+      .getSaudaById(sauda.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isDetailsLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const raw = res?.data ?? res;
+          if (res?.status === 200 && raw && raw.id) {
+            this.selectedSauda = this.mapSauda(raw);
+          }
+        },
+      });
   }
 
-  // ── Screen 4: Revision History ──
-  openRevisionModal(sauda: SaudaRecord): void {
+  // ── Screen 4: Revision History & Amendment History ──
+  openRevisionModal(sauda: SaudaViewRecord): void {
     this.closeAllModals();
     this.selectedSauda = sauda;
+    this.revisionsList = [];
+    this.amendmentHistoryList = [];
+    this.revisionActiveTab = 'revisions';
     this.isRevisionOpen = true;
+    this.isRevisionLoading = true;
+
+    forkJoin({
+      revisions: this.saudaService
+        .getSaudaRevisions(sauda.id)
+        .pipe(catchError(() => of(null))),
+      amendments: this.saudaService
+        .getSaudaAmendments(sauda.id)
+        .pipe(catchError(() => of(null))),
+    })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isRevisionLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe(({ revisions, amendments }) => {
+        const rawRevs =
+          revisions?.data?.items ||
+          revisions?.data?.revisions ||
+          (Array.isArray(revisions?.data) ? revisions.data : []) ||
+          [];
+        this.revisionsList = (Array.isArray(rawRevs) ? rawRevs : []).map(
+          (r: any, idx: number) => this.mapRevisionEntry(r, idx),
+        );
+        if (this.selectedSauda) {
+          this.selectedSauda.revisions = this.revisionsList;
+        }
+
+        const rawAmends =
+          amendments?.data?.items ||
+          amendments?.data?.amendments ||
+          (Array.isArray(amendments?.data) ? amendments.data : []) ||
+          [];
+        this.amendmentHistoryList = (
+          Array.isArray(rawAmends) ? rawAmends : []
+        ).map((a: any, idx: number) => this.mapAmendmentHistoryItem(a, idx));
+        this.isRevisionLoading = false;
+        this.cdr.detectChanges();
+      });
+  }
+
+  private formatAuditTimestamp(value: string | null | undefined): string {
+    if (!value) return '—';
+    const d = new Date(value);
+    return isNaN(d.getTime()) ? String(value) : d.toLocaleString();
+  }
+
+  private mapDiffChanges(rawChanges: any): RevisionDiff[] {
+    if (Array.isArray(rawChanges)) {
+      return rawChanges.map((c: any) => ({
+        field: String(c.field ?? c.key ?? c.attribute ?? '—'),
+        oldValue:
+          c.oldValue !== undefined
+            ? String(c.oldValue ?? '—')
+            : c.old_value !== undefined
+              ? String(c.old_value ?? '—')
+              : String(c.old ?? '—'),
+        newValue:
+          c.newValue !== undefined
+            ? String(c.newValue ?? '—')
+            : c.new_value !== undefined
+              ? String(c.new_value ?? '—')
+              : String(c.new ?? '—'),
+      }));
+    }
+    if (rawChanges && typeof rawChanges === 'object') {
+      return Object.entries(rawChanges).map(([field, val]: [string, any]) => ({
+        field,
+        oldValue:
+          val && typeof val === 'object'
+            ? String(val.old ?? val.old_value ?? val.from ?? '—')
+            : '—',
+        newValue:
+          val && typeof val === 'object'
+            ? String(val.new ?? val.new_value ?? val.to ?? '—')
+            : String(val ?? '—'),
+      }));
+    }
+    return [];
+  }
+
+  private mapRevisionEntry(r: any, idx: number): RevisionEntry {
+    const version = Number(r?.version ?? r?.revision_number ?? idx + 1);
+    const changedBy =
+      (typeof r?.changed_by === 'object' ? r.changed_by?.name : r?.changed_by) ||
+      (typeof r?.created_by === 'object' ? r.created_by?.name : r?.created_by) ||
+      r?.actor?.name ||
+      r?.user?.name ||
+      r?.changedBy ||
+      'System';
+    return {
+      version,
+      changedAt: this.formatAuditTimestamp(
+        r?.changed_at || r?.created_at || r?.changedAt,
+      ),
+      changedBy: String(changedBy),
+      action: (r?.action ||
+        r?.event ||
+        (version === 1 ? 'Created' : 'Updated')) as RevisionEntry['action'],
+      reason: String(r?.reason || r?.remarks || '—'),
+      changes: this.mapDiffChanges(
+        r?.changes || r?.diff || r?.changed_fields,
+      ),
+    };
+  }
+
+  private mapAmendmentHistoryItem(
+    a: any,
+    idx: number,
+  ): SaudaAmendmentHistoryItem {
+    const makerName =
+      a?.maker?.name ||
+      a?.requested_by?.name ||
+      (typeof a?.created_by === 'object'
+        ? a.created_by?.name
+        : a?.created_by) ||
+      a?.maker_name ||
+      'Operations Executive';
+    const checkerName =
+      a?.checker?.name ||
+      a?.reviewed_by?.name ||
+      a?.decided_by?.name ||
+      a?.checker_name ||
+      '';
+    return {
+      id: Number(a?.id ?? idx + 1),
+      status: String(a?.status || 'Pending Approval'),
+      reason: String(a?.reason || '—'),
+      makerName: String(makerName),
+      submittedAt: this.formatAuditTimestamp(a?.submitted_at || a?.created_at),
+      checkerName: checkerName ? String(checkerName) : undefined,
+      decidedAt:
+        a?.decided_at || a?.reviewed_at
+          ? this.formatAuditTimestamp(a?.decided_at || a?.reviewed_at)
+          : undefined,
+      rejectionReason: a?.rejection_reason ? String(a.rejection_reason) : undefined,
+      changes: this.mapDiffChanges(a?.changes || a?.diff || a?.changed_fields),
+    };
+  }
+
+  private mapPendingAmendmentRecord(
+    raw: any,
+    fallbackSaudaId: string,
+    fallbackSaudaNo: string,
+  ) {
+    return {
+      id: String(raw?.id ?? ''),
+      saudaId: String(raw?.sauda?.id ?? raw?.sauda_id ?? fallbackSaudaId),
+      saudaNo: String(raw?.sauda?.sauda_no || fallbackSaudaNo),
+      maker: String(
+        raw?.maker?.name ||
+          (typeof raw?.maker === 'string' ? raw.maker : '') ||
+          'Operations Executive',
+      ),
+      submittedAt: this.formatAuditTimestamp(
+        raw?.submitted_at || raw?.created_at,
+      ),
+      reason: String(raw?.reason || '—'),
+      proposedPayload: raw?.payload || raw,
+      status: (raw?.status || 'Pending Approval') as
+        | 'Pending Approval'
+        | 'Approved'
+        | 'Rejected',
+      checker: raw?.checker?.name || undefined,
+      decidedAt: raw?.decided_at
+        ? this.formatAuditTimestamp(raw.decided_at)
+        : undefined,
+      rejectionReason: raw?.rejection_reason || undefined,
+      changes: this.mapDiffChanges(raw?.changes || raw?.diff),
+    };
   }
 
   // ── Screen 5: Checker Review Amendment Modal (AF-05, AF-06) ──
-  openReviewModal(sauda: SaudaRecord): void {
-    if (!sauda.pendingAmendment) {
+  openReviewModal(sauda: SaudaViewRecord): void {
+    const amendmentId =
+      sauda.pendingAmendmentId ??
+      (sauda.pendingAmendment?.id ? Number(sauda.pendingAmendment.id) : null);
+
+    if (!amendmentId && !sauda.pendingAmendment) {
       this.notificationService.show(
         'No pending amendment found for this Sauda.',
         'info',
@@ -1454,30 +2088,90 @@ export class SaudaManagementComponent implements OnInit {
       );
       return;
     }
+
     this.closeAllModals();
     this.selectedSauda = sauda;
     this.reviewError = '';
     this.rejectionReason = '';
     this.showRejectionInput = false;
     this.isReviewOpen = true;
+
+    if (amendmentId) {
+      this.isReviewLoading = true;
+      this.saudaService
+        .getAmendmentById(amendmentId)
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => {
+            this.isReviewLoading = false;
+            this.cdr.detectChanges();
+          }),
+        )
+        .subscribe({
+          next: (res: any) => {
+            const raw = res?.data ?? res;
+            if (res?.status === 200 && raw && raw.id && this.selectedSauda) {
+              this.selectedSauda = {
+                ...this.selectedSauda,
+                pendingAmendmentId: Number(raw.id),
+                pendingAmendment: this.mapPendingAmendmentRecord(
+                  raw,
+                  this.selectedSauda.id,
+                  this.selectedSauda.saudaNo,
+                ),
+              };
+            }
+            this.isReviewLoading = false;
+            this.cdr.detectChanges();
+          },
+          error: (err: any) => {
+            this.reviewError = this.formatApiError(
+              err,
+              'Failed to load amendment details.',
+            );
+          },
+        });
+    }
   }
 
   approvePendingAmendment(): void {
-    if (!this.selectedSauda || !this.selectedSauda.pendingAmendment) return;
+    if (!this.selectedSauda || this.isSubmittingReview) return;
+    const amendmentId =
+      this.selectedSauda.pendingAmendmentId ??
+      (this.selectedSauda.pendingAmendment?.id
+        ? Number(this.selectedSauda.pendingAmendment.id)
+        : null);
+    if (!amendmentId) return;
+
     this.reviewError = '';
+    this.isSubmittingReview = true;
 
-    const res = this.erpService.approveAmendment(
-      this.selectedSauda.id,
-      this.currentActorRole,
-    );
-    if (!res.ok) {
-      this.reviewError = res.message;
-      this.notificationService.show(res.message, 'error', 3500);
-      return;
-    }
-
-    this.notificationService.show(res.message, 'success', 3000);
-    this.closeAllModals();
+    this.saudaService
+      .approveAmendment(amendmentId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isSubmittingReview = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notificationService.show(
+            res?.message || 'Amendment approved successfully.',
+            'success',
+            3000,
+          );
+          this.closeAllModals();
+          this.loadSaudas();
+        },
+        error: (err: any) => {
+          this.reviewError = this.formatApiError(
+            err,
+            'Failed to approve amendment.',
+          );
+        },
+      });
   }
 
   startRejection(): void {
@@ -1486,34 +2180,56 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   confirmRejection(): void {
-    if (!this.selectedSauda || !this.selectedSauda.pendingAmendment) return;
+    if (!this.selectedSauda || this.isSubmittingReview) return;
+    const amendmentId =
+      this.selectedSauda.pendingAmendmentId ??
+      (this.selectedSauda.pendingAmendment?.id
+        ? Number(this.selectedSauda.pendingAmendment.id)
+        : null);
+    if (!amendmentId) return;
+
     this.reviewError = '';
-    if (!this.rejectionReason || this.rejectionReason.trim().length < 5) {
+    const trimmedReason = (this.rejectionReason || '').trim();
+    if (trimmedReason.length < 5) {
       this.reviewError =
         'Rejection reason (minimum 5 characters) is mandatory (BR-SA-30).';
       return;
     }
 
-    const res = this.erpService.rejectAmendment(
-      this.selectedSauda.id,
-      this.rejectionReason.trim(),
-      this.currentActorRole,
-    );
-    if (!res.ok) {
-      this.reviewError = res.message;
-      this.notificationService.show(res.message, 'error', 3500);
-      return;
-    }
-
-    this.notificationService.show(res.message, 'success', 3000);
-    this.closeAllModals();
+    this.isSubmittingReview = true;
+    this.saudaService
+      .rejectAmendment(amendmentId, trimmedReason)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isSubmittingReview = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notificationService.show(
+            res?.message || 'Amendment rejected successfully.',
+            'success',
+            3000,
+          );
+          this.closeAllModals();
+          this.loadSaudas();
+        },
+        error: (err: any) => {
+          this.reviewError = this.formatApiError(
+            err,
+            'Failed to reject amendment.',
+          );
+        },
+      });
   }
 
   // ── Screen 6: Void Confirmation ──
-  openVoidModal(sauda: SaudaRecord): void {
+  openVoidModal(sauda: SaudaViewRecord): void {
     this.closeAllModals();
     this.selectedSauda = sauda;
-    this.linkedTrucks = this.erpService.getActiveTrucksForSauda(sauda.id);
+    this.linkedTrucks = [];
     this.voidError = '';
     this.voidForm.reset({ reason: '', confirmed: false });
     this.isVoidOpen = true;
@@ -1521,7 +2237,7 @@ export class SaudaManagementComponent implements OnInit {
 
   confirmVoid(): void {
     this.voidError = '';
-    if (!this.selectedSauda) return;
+    if (!this.selectedSauda || this.isSubmittingVoid) return;
 
     if (this.linkedTrucks.length > 0) {
       this.voidError = `Cannot void ${this.selectedSauda.saudaNo} because ${this.linkedTrucks.length} active truck entry(s) are still linked.`;
@@ -1535,19 +2251,33 @@ export class SaudaManagementComponent implements OnInit {
       return;
     }
 
-    const result = this.erpService.voidSauda(
-      this.selectedSauda.id,
-      this.voidForm.value.reason,
-    );
-
-    if (!result.ok) {
-      this.voidError = result.message;
-      this.notificationService.show(result.message, 'error', 3500);
-      return;
-    }
-
-    this.notificationService.show(result.message, 'success', 3000);
-    this.closeAllModals();
+    this.isSubmittingVoid = true;
+    this.saudaService
+      .voidSauda(this.selectedSauda.id, {
+        reason: String(this.voidForm.value.reason || '').trim(),
+        confirm: Boolean(this.voidForm.value.confirmed),
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isSubmittingVoid = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notificationService.show(
+            res?.message || 'Sauda voided successfully.',
+            'success',
+            3000,
+          );
+          this.closeAllModals();
+          this.loadSaudas();
+        },
+        error: (err: any) => {
+          this.voidError = err?.error?.message || 'Failed to void Sauda.';
+        },
+      });
   }
 
   closeAllModals(): void {
@@ -1583,50 +2313,88 @@ export class SaudaManagementComponent implements OnInit {
 
   submitNewParty(): void {
     this.partyError = '';
+    if (this.isAddingParty) return;
+
     const name = (this.newPartyForm.name || '').trim();
-    if (name.length < 2) {
-      this.partyError = 'Party name must be at least 2 characters.';
+    if (name.length < 2 || name.length > 150) {
+      this.partyError = 'Party name must be between 2 and 150 characters.';
       return;
     }
+
     const phone = (this.newPartyForm.phone || '').trim();
-    const email = (this.newPartyForm.email || '').trim();
-    const creditDays = this.newPartyForm.defaultCreditDays;
-    const resSeller = this.erpService.createSeller(
-      name,
-      phone,
-      email,
-      creditDays,
-    );
-    const resBuyer = this.erpService.createBuyer(
-      name,
-      phone,
-      email,
-      creditDays,
-    );
-
-    if (!resSeller.ok && !resBuyer.ok) {
-      this.partyError = resSeller.message || resBuyer.message;
+    if (!/^\d{10}$/.test(phone)) {
+      this.partyError = 'Contact phone must be a valid 10-digit mobile number.';
       return;
     }
 
-    // Auto-select party in form if Sauda Create/Edit form is currently open
-    if (this.viewMode === 'form' && this.saudaForm) {
-      const currentType = this.saudaForm.get('saudaType')?.value;
-      if (currentType === 'Purchase') {
-        this.saudaForm.patchValue({ sellerName: name });
-        this.onSellerSelected();
-      } else {
-        this.saudaForm.patchValue({ buyerName: name });
-        this.onBuyerSelected();
-      }
+    const email = (this.newPartyForm.email || '').trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.partyError = 'Please enter a valid email address.';
+      return;
     }
 
-    this.closeAddPartyModal();
-    this.notificationService.show(
-      `Party "${name}" added successfully.`,
-      'success',
-      3000,
-    );
+    const rawCredit = this.newPartyForm.defaultCreditDays;
+    const creditDays =
+      rawCredit !== null &&
+      rawCredit !== undefined &&
+      String(rawCredit) !== ''
+        ? Number(rawCredit)
+        : null;
+    if (
+      creditDays !== null &&
+      (isNaN(creditDays) || !Number.isInteger(creditDays) || creditDays < 0 || creditDays > 365)
+    ) {
+      this.partyError = 'Default credit days must be an integer between 0 and 365.';
+      return;
+    }
+
+    this.isAddingParty = true;
+    this.mastersService
+      .createParty({
+        name,
+        phone,
+        email: email || null,
+        default_credit_days: creditDays,
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isAddingParty = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          if (res?.status === 200 || res?.status === 201) {
+            const createdId = res?.data?.id ? Number(res.data.id) : null;
+            this.loadLookups();
+
+            if (this.viewMode === 'form' && this.saudaForm && createdId) {
+              const currentType = this.saudaForm.get('saudaType')?.value;
+              if (currentType === 'Purchase') {
+                this.saudaForm.patchValue({ sellerId: createdId });
+                this.onSellerSelected();
+              } else {
+                this.saudaForm.patchValue({ buyerId: createdId });
+                this.onBuyerSelected();
+              }
+            }
+
+            this.closeAddPartyModal();
+            this.notificationService.show(
+              res?.message || `Party "${name}" added successfully.`,
+              'success',
+              3000,
+            );
+          } else {
+            this.partyError = res?.message || 'Failed to add party.';
+          }
+        },
+        error: (err: any) => {
+          this.partyError =
+            err?.error?.message || err?.message || 'Failed to add party.';
+        },
+      });
   }
 
   getRecordBadgeClass(status: string): string {

@@ -184,17 +184,25 @@ export class ApiService {
 
     if (error.status === 422 && error.error?.errors) {
       const errs = error.error.errors;
+      const firstFieldError = Object.values(errs)
+        .flat()
+        .find((m): m is string => typeof m === 'string' && m.trim().length > 0);
       errorMessage =
         errs?.name?.[0] ||
         errs?.email?.[0] ||
         errs?.mobile?.[0] ||
         errs?.input_fields?.[0] ||
-        errs?.material_id?.[0] || 
+        errs?.material_id?.[0] ||
+        firstFieldError ||
         errorMessage;
     }
 
     this.notificationService.show(errorMessage, 'error');
-    
-    return throwError(() => new Error(errorMessage));
+
+    const wrappedError: any = new Error(errorMessage);
+    wrappedError.status = error.status;
+    wrappedError.error = error.error;
+    wrappedError.validationErrors = error.error?.errors || null;
+    return throwError(() => wrappedError);
   }
 }

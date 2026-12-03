@@ -1,807 +1,619 @@
 <div class="erp-page">
   @if (viewMode === "listing") {
-    <!-- Header -->
-    <div class="erp-header">
-      <div>
-        <h1 class="erp-title">Sauda Management</h1>
-        <p class="erp-subtitle">
-          Manage brokerage deals, purchase (holding goods) and sales agreements
-        </p>
-      </div>
-
-      <div class="erp-actions d-flex align-items-center gap-3">
-        <!-- Active Role Switcher for testing Maker-Checker Amendment Workflow -->
-        <div class="actor-role-switcher">
-          <span class="role-caption"
-            ><i class="fa-solid fa-users-gear me-1"></i>Role:</span
-          >
-          <button
-            type="button"
-            class="btn-role-toggle"
-            [class.active-role]="isMaker"
-            (click)="switchActorRole('Operations Executive (Maker)')"
-            title="Operations Executive (Maker who creates Saudas and submits amendments)"
-          >
-            <i class="fa-solid fa-pen-ruler me-1"></i>Maker
-          </button>
-          <button
-            type="button"
-            class="btn-role-toggle"
-            [class.active-role]="isChecker"
-            (click)="switchActorRole('Business Owner / Admin (Checker)')"
-            title="Business Owner / Admin (Checker who approves/rejects amendments)"
-          >
-            <i class="fa-solid fa-shield-halved me-1"></i>Checker
-          </button>
-        </div>
-
-        <button
-          type="button"
-          class="btn-erp-outline"
-          (click)="openAddPartyModal()"
-        >
-          <i class="fa-solid fa-user-plus"></i>
-          <span>Add Party</span>
-        </button>
-
-        <button
-          type="button"
-          class="btn-erp-primary"
-          (click)="openCreateForm()"
-        >
-          <i class="fa-solid fa-plus"></i>
-          <span>Create Sauda</span>
-        </button>
-      </div>
+  <!-- Header -->
+  <div class="erp-header">
+    <div>
+      <h1 class="erp-title">Sauda Management</h1>
+      <p class="erp-subtitle">
+        Manage brokerage deals, purchase (holding goods) and sales agreements
+      </p>
     </div>
 
-    <!-- 5 KPI Cards: Total, Brokerage, Purchase, Sales, Forward (On Hold) -->
-    <div class="sauda-kpi-grid">
-      <div
-        class="sauda-kpi-card cursor-pointer"
-        [class.kpi-active]="appliedTypeFilter === 'All'"
-        (click)="filterByType('All')"
-        title="View All Standard Saudas"
-      >
-        <div class="sauda-kpi-label">Total Saudas</div>
-        <div class="sauda-kpi-val">{{ activeSaudasList.length }}</div>
-      </div>
+    <div class="erp-actions d-flex align-items-center gap-3">
+      <button type="button" class="btn-erp-outline" (click)="openAddPartyModal()">
+        <i class="fa-solid fa-user-plus"></i>
+        <span>Add Party</span>
+      </button>
 
-      <div
-        class="sauda-kpi-card cursor-pointer"
-        [class.kpi-active]="appliedTypeFilter === 'Brokerage'"
-        (click)="filterByType('Brokerage')"
-        title="Filter by Brokerage"
-      >
-        <div class="sauda-kpi-label">Brokerage Deals</div>
-        <div class="sauda-kpi-val">{{ brokerageCount }}</div>
-      </div>
+      <button type="button" class="btn-erp-primary" (click)="openCreateForm()">
+        <i class="fa-solid fa-plus"></i>
+        <span>Create Sauda</span>
+      </button>
+    </div>
+  </div>
 
-      <div
-        class="sauda-kpi-card cursor-pointer"
-        [class.kpi-active]="appliedTypeFilter === 'Purchase'"
-        (click)="filterByType('Purchase')"
-        title="Filter by Purchase"
-      >
-        <div class="sauda-kpi-label">Purchase</div>
-        <div class="sauda-kpi-val">{{ purchaseCount }}</div>
-      </div>
-
-      <div
-        class="sauda-kpi-card cursor-pointer"
-        [class.kpi-active]="appliedTypeFilter === 'Sales'"
-        (click)="filterByType('Sales')"
-        title="Filter by Sales"
-      >
-        <div class="sauda-kpi-label">Sales</div>
-        <div class="sauda-kpi-val">{{ salesCount }}</div>
-      </div>
-
-      <div
-        class="sauda-kpi-card cursor-pointer"
-        [class.kpi-active]="appliedTypeFilter === 'Forward'"
-        (click)="filterByType('Forward')"
-        title="Click to view Forward Saudas"
-      >
-        <div class="sauda-kpi-label">Forward</div>
-        <div class="sauda-kpi-val text-purple">{{ forwardCount }}</div>
-      </div>
+  <!-- 5 KPI Cards: Total, Brokerage, Purchase, Sales, Forward (On Hold) -->
+  <div class="sauda-kpi-grid">
+    <div class="sauda-kpi-card cursor-pointer" [class.kpi-active]="appliedTypeFilter === 'All'"
+      (click)="filterByType('All')" title="View All Standard Saudas">
+      <div class="sauda-kpi-label">Total Saudas</div>
+      <div class="sauda-kpi-val">{{ totalActiveCount }}</div>
     </div>
 
-    <!-- Sauda Listing Card -->
-    <div class="erp-card">
-      <div class="listing-card-top">
-        <div class="listing-header-row">
-          <h2 class="listing-card-title">Sauda Listing</h2>
-          <div class="table-size-selector">
-            <span>Show</span>
-            <select
-              class="limit-select"
-              [(ngModel)]="tableSize"
-              (ngModelChange)="onTableSizeChange()"
-            >
-              @for (size of tableSizes; track size) {
-                <option [ngValue]="size">
-                  {{ size === "all" ? "All" : size }}
-                </option>
-              }
-            </select>
-            <span>entries</span>
-          </div>
-        </div>
+    <div class="sauda-kpi-card cursor-pointer" [class.kpi-active]="appliedTypeFilter === 'Brokerage'"
+      (click)="filterByType('Brokerage')" title="Filter by Brokerage">
+      <div class="sauda-kpi-label">Brokerage Deals</div>
+      <div class="sauda-kpi-val">{{ brokerageCount }}</div>
+    </div>
 
-        <form (ngSubmit)="onSearch()" class="sauda-filter-grid">
-          <div class="filter-field">
-            <label>Search Sauda Number</label>
-            <input
-              type="text"
-              name="searchTerm"
-              [(ngModel)]="searchTerm"
-              class="erp-input"
-              placeholder="Search by Sauda No..."
-            />
-          </div>
+    <div class="sauda-kpi-card cursor-pointer" [class.kpi-active]="appliedTypeFilter === 'Purchase'"
+      (click)="filterByType('Purchase')" title="Filter by Purchase">
+      <div class="sauda-kpi-label">Purchase</div>
+      <div class="sauda-kpi-val">{{ purchaseCount }}</div>
+    </div>
 
-          <div class="filter-field">
-            <label>Party</label>
-            <ng-select
-              class="erp-ng-select-single"
-              name="partyFilter"
-              [(ngModel)]="partyFilter"
-              (ngModelChange)="onPartyFilterChange($event)"
-              [items]="partyFilterSelectOptions"
-              bindLabel="label"
-              bindValue="value"
-              [multiple]="false"
-              [searchable]="true"
-              [clearable]="partyFilter !== 'All'"
-              placeholder="All Parties"
-              notFoundText="No party found"
-              appendTo="body"
-            >
-            </ng-select>
-          </div>
+    <div class="sauda-kpi-card cursor-pointer" [class.kpi-active]="appliedTypeFilter === 'Sales'"
+      (click)="filterByType('Sales')" title="Filter by Sales">
+      <div class="sauda-kpi-label">Sales</div>
+      <div class="sauda-kpi-val">{{ salesCount }}</div>
+    </div>
 
-          <div class="filter-field">
-            <label>Sauda Type</label>
-            <select
-              name="typeFilter"
-              [(ngModel)]="typeFilter"
-              (ngModelChange)="onSearch()"
-              class="erp-input"
-            >
-              <option value="All">All Types</option>
-              <option value="Brokerage">Brokerage</option>
-              <option value="Purchase">Purchase</option>
-              <option value="Sales">Sales</option>
-              <option value="Forward">Forward</option>
-            </select>
-          </div>
+    <div class="sauda-kpi-card cursor-pointer" [class.kpi-active]="appliedTypeFilter === 'Forward'"
+      (click)="filterByType('Forward')" title="Click to view Forward Saudas">
+      <div class="sauda-kpi-label">Forward</div>
+      <div class="sauda-kpi-val text-purple">{{ forwardCount }}</div>
+    </div>
+  </div>
 
-          <div class="filter-field">
-            <label>Firm</label>
-            <select
-              name="firmFilter"
-              [(ngModel)]="firmFilter"
-              (ngModelChange)="onSearch()"
-              class="erp-input"
-            >
-              <option value="All">All Firms</option>
-              @for (firmName of firmFilterOptions; track firmName) {
-                <option [value]="firmName">{{ firmName }}</option>
-              }
-            </select>
-          </div>
-
-          <div class="filter-btn-col">
-            <button type="submit" class="btn-erp-primary">
-              <i class="fa-solid fa-magnifying-glass"></i>
-              <span>Search</span>
-            </button>
-            @if (showReset) {
-              <button
-                type="button"
-                class="btn-erp-ghost"
-                (click)="resetFilters()"
-              >
-                <i class="fa-solid fa-rotate-left me-1"></i> Reset
-              </button>
+  <!-- Sauda Listing Card -->
+  <div class="erp-card">
+    <div class="listing-card-top">
+      <div class="listing-header-row">
+        <h2 class="listing-card-title">Sauda Listing</h2>
+        <div class="table-size-selector">
+          <span>Show</span>
+          <select class="limit-select" [(ngModel)]="tableSize" (ngModelChange)="onTableSizeChange()">
+            @for (size of tableSizes; track size) {
+            <option [ngValue]="size">
+              {{ size === "all" ? "All" : size }}
+            </option>
             }
-          </div>
-        </form>
+          </select>
+          <span>entries</span>
+        </div>
       </div>
 
-      <!-- Table -->
-      <div class="table-responsive">
-        <table class="erp-table">
-          <thead>
-            <tr>
-              <th>Sauda Number</th>
-              <th>Date</th>
-              <th>Type</th>
-              <th>Firm</th>
-              <th>Party</th>
-              <th>Commodities</th>
-              <th class="text-end">Quantity</th>
+      <form (ngSubmit)="onSearch()" class="sauda-filter-grid">
+        <div class="filter-field">
+          <label>Search Sauda Number</label>
+          <input type="text" name="searchTerm" [(ngModel)]="searchTerm" class="erp-input"
+            placeholder="Search by Sauda No..." />
+        </div>
 
-              <th>Due Date</th>
-              <th class="text-center">Status</th>
-              <th class="text-center">Action</th>
-            </tr>
-          </thead>
-          <tbody>
-            @if (filteredSaudas.length === 0) {
-              <tr>
-                <td colspan="11" class="empty-state">
-                  <i class="fa-solid fa-folder-open mb-2"></i>
-                  <div>No Sauda records match your search or filters.</div>
-                </td>
-              </tr>
-            } @else {
-              @for (
-                sauda of filteredSaudas
-                  | paginate
-                    : {
-                        id: "saudaPagination",
-                        itemsPerPage: itemsPerPageCount,
-                        currentPage: page,
-                        totalItems: filteredSaudas.length,
-                      };
-                track sauda.id
-              ) {
-                <tr [class.voided-row]="sauda.status === 'Voided'">
-                  <td>
-                    <button
-                      type="button"
-                      class="sauda-no-link"
-                      (click)="openDetailsModal(sauda)"
-                    >
-                      {{ sauda.saudaNo }}
-                    </button>
-                  </td>
-                  <td class="text-nowrap">{{ sauda.saudaDate }}</td>
-                  <td>
-                    <span
-                      class="fw-semibold"
-                      [ngClass]="{
+        <div class="filter-field">
+          <label>Party</label>
+          <ng-select class="erp-ng-select-single" name="partyFilter" [(ngModel)]="partyFilter"
+            (ngModelChange)="onPartyFilterChange($event)" [items]="partyFilterSelectOptions" bindLabel="label"
+            bindValue="value" [multiple]="false" [searchable]="true" [clearable]="partyFilter !== 'All'"
+            placeholder="All Parties" notFoundText="No party found" appendTo="body">
+          </ng-select>
+        </div>
+
+        <div class="filter-field">
+          <label>Sauda Type</label>
+          <select name="typeFilter" [(ngModel)]="typeFilter" (ngModelChange)="onSearch()" class="erp-input">
+            <option value="All">All Types</option>
+            <option value="Brokerage">Brokerage</option>
+            <option value="Purchase">Purchase</option>
+            <option value="Sales">Sales</option>
+            <option value="Forward">Forward</option>
+          </select>
+        </div>
+
+        <div class="filter-field">
+          <label>Firm</label>
+          <select name="firmFilter" [(ngModel)]="firmFilter" (ngModelChange)="onSearch()" class="erp-input">
+            <option [ngValue]="'All'">All Firms</option>
+            @for (firm of lookupFirms; track firm.id) {
+            <option [ngValue]="firm.id">{{ firm.name }}</option>
+            }
+          </select>
+        </div>
+
+        <div class="filter-btn-col">
+          <button type="submit" class="btn-erp-primary">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <span>Search</span>
+          </button>
+          @if (showReset) {
+          <button type="button" class="btn-erp-ghost" (click)="resetFilters()">
+            <i class="fa-solid fa-rotate-left me-1"></i> Reset
+          </button>
+          }
+        </div>
+      </form>
+    </div>
+
+    <!-- Table -->
+    <div class="table-responsive">
+      <table class="erp-table">
+        <thead>
+          <tr>
+            <th>Sauda Number</th>
+            <th>Date</th>
+            <th>Type</th>
+            <th>Firm</th>
+            <th>Party</th>
+            <th>Commodities</th>
+            <th class="text-end">Quantity</th>
+
+            <th>Due Date</th>
+            <th class="text-center">Status</th>
+            <th class="text-center">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @if (filteredSaudas.length === 0) {
+          <tr>
+            <td colspan="11" class="empty-state">
+              <i class="fa-solid fa-folder-open mb-2"></i>
+              <div>No Sauda records match your search or filters.</div>
+            </td>
+          </tr>
+          } @else {
+          @for (
+          sauda of filteredSaudas
+          | paginate
+          : {
+          id: "saudaPagination",
+          itemsPerPage: itemsPerPageCount,
+          currentPage: page,
+          totalItems: totalSaudas,
+          };
+          track sauda.id
+          ) {
+          <tr [class.voided-row]="sauda.status === 'Voided'">
+            <td>
+              <button type="button" class="sauda-no-link" (click)="openDetailsModal(sauda)">
+                {{ sauda.saudaNo }}
+              </button>
+            </td>
+            <td class="text-nowrap">{{ sauda.saudaDate }}</td>
+            <td>
+              <span class="fw-semibold" [ngClass]="{
                         'text-primary':
                           sauda.saudaType === 'Brokerage' ||
                           sauda.saudaType === 'Direct Sale',
                         'text-warning': sauda.saudaType === 'Purchase',
                         'text-success': sauda.saudaType === 'Sales',
                         'text-purple': sauda.saudaType === 'Forward',
-                      }"
-                    >
-                      {{
-                        sauda.saudaType === "Direct Sale"
-                          ? "Brokerage"
-                          : sauda.saudaType
-                      }}
-                    </span>
-                    @if (
-                      (sauda.saudaType === "Purchase" ||
-                        sauda.saudaType === "Sales") &&
-                      sauda.isUnsold
-                    ) {
-                      <span class="badge badge-amber ms-1">Unsold</span>
-                    }
-                  </td>
-                  <td>{{ sauda.clientFirm }}</td>
-                  <td class="fw-semibold text-dark">{{ sauda.partyName }}</td>
-                  <td>{{ sauda.commodity }}</td>
-                  <td class="text-end num fw-semibold text-dark">
-                    <div>{{ sauda.quantityMt * 10 | number: "1.2-3" }} QTL</div>
-                  </td>
-
-                  <td>
-                    @if (sauda.saudaType === "Forward" && sauda.dueDate) {
-                      <span class="fw-semibold text-purple"
-                        ><i class="fa-solid fa-calendar-day me-1"></i
-                        >{{ sauda.dueDate }}</span
-                      >
-                    } @else {
-                      <span class="text-muted">—</span>
-                    }
-                  </td>
-                  <td class="text-center">
-                    <span
-                      class="status-badge"
-                      [ngClass]="getRecordBadgeClass(sauda.status)"
-                    >
-                      @if (sauda.status === "On Hold") {
-                        <i class="fa-solid fa-clock me-1"></i>On Hold
-                      } @else if (sauda.status === "Voided") {
-                        Voided
-                      } @else {
-                        {{ sauda.status }}
-                      }
-                    </span>
-                    @if (sauda.amendmentStatus === "Pending Approval") {
-                      <div class="mt-1">
-                        <span
-                          class="status-badge badge-amber"
-                          title="Amendment submitted and awaiting Checker approval (AF-04)"
-                        >
-                          <i class="fa-solid fa-clock-rotate-left me-1"></i
-                          >Pending Review
-                        </span>
-                      </div>
-                    }
-                  </td>
-                  <td class="text-center">
-                    <div
-                      class="d-flex align-items-center justify-content-center gap-2"
-                    >
-                      <button
-                        type="button"
-                        class="view-link-btn"
-                        (click)="openDetailsModal(sauda)"
-                      >
-                        View
-                      </button>
-                      @if (
-                        sauda.amendmentStatus === "Pending Approval" &&
-                        isChecker
-                      ) {
-                        <button
-                          type="button"
-                          class="btn-erp-amber-sm"
-                          (click)="openReviewModal(sauda)"
-                          title="Review amendment as Checker (AF-05)"
-                        >
-                          <i class="fa-solid fa-clipboard-check me-1"></i>Review
-                        </button>
-                      }
-                    </div>
-                  </td>
-                </tr>
+                      }">
+                {{
+                sauda.saudaType === "Direct Sale"
+                ? "Brokerage"
+                : sauda.saudaType
+                }}
+              </span>
+              @if (
+              (sauda.saudaType === "Purchase" ||
+              sauda.saudaType === "Sales") &&
+              sauda.isUnsold
+              ) {
+              <span class="badge badge-amber ms-1">Unsold</span>
               }
-            }
-          </tbody>
-        </table>
-      </div>
+            </td>
+            <td>{{ sauda.clientFirm }}</td>
+            <td class="fw-semibold text-dark">{{ sauda.partyName }}</td>
+            <td>{{ sauda.commodity }}</td>
+            <td class="text-end num fw-semibold text-dark">
+              <div>{{ sauda.quantityMt * 10 | number: "1.2-3" }} QTL</div>
+            </td>
 
-      <!-- Pagination Footer -->
-      <div class="table-footer">
-        <div class="pagination-info">
-          Showing {{ showingStart }} to {{ showingEnd }} of
-          {{ filteredSaudas.length }} entries
-        </div>
-        <pagination-controls
-          id="saudaPagination"
-          (pageChange)="onTableDataChange($event)"
-          class="my-pagination"
-        ></pagination-controls>
-      </div>
+            <td>
+              @if (sauda.saudaType === "Forward" && sauda.dueDate) {
+              <span class="fw-semibold text-purple">{{ sauda.dueDate
+                }}</span>
+              } @else {
+              <span class="text-muted">—</span>
+              }
+            </td>
+            <td class="text-center">
+              <span class="status-badge" [ngClass]="getRecordBadgeClass(sauda.status)">
+                @if (sauda.status === "On Hold") {
+                <i class="fa-solid fa-clock me-1"></i>On Hold
+                } @else if (sauda.status === "Voided") {
+                Voided
+                } @else {
+                {{ sauda.status }}
+                }
+              </span>
+              @if (sauda.amendmentStatus === "Pending Approval") {
+              <div class="mt-1">
+                <span class="status-badge badge-amber"
+                  title="Amendment submitted and awaiting Checker approval (AF-04)">
+                  <i class="fa-solid fa-clock-rotate-left me-1"></i>Pending Review
+                </span>
+              </div>
+              }
+            </td>
+            <td class="text-center">
+              <div class="d-flex align-items-center justify-content-center gap-2">
+                <button type="button" class="view-link-btn" (click)="openDetailsModal(sauda)">
+                  View
+                </button>
+                @if (
+                sauda.amendmentStatus === "Pending Approval" &&
+                isChecker
+                ) {
+                <button type="button" class="btn-erp-amber-sm" (click)="openReviewModal(sauda)"
+                  title="Review amendment as Checker (AF-05)">
+                  <i class="fa-solid fa-clipboard-check me-1"></i>Review
+                </button>
+                }
+              </div>
+            </td>
+          </tr>
+          }
+          }
+        </tbody>
+      </table>
     </div>
+
+    <!-- Pagination Footer -->
+    <div class="table-footer">
+      <div class="pagination-info">
+        Showing {{ showingStart }} to {{ showingEnd }} of
+        {{ totalSaudas }} entries
+      </div>
+      <pagination-controls id="saudaPagination" (pageChange)="onTableDataChange($event)"
+        class="my-pagination"></pagination-controls>
+    </div>
+  </div>
   } @else {
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <!-- Screen 2: Create / Edit Sauda Full View (Broker Model)              -->
-    <!-- ══════════════════════════════════════════════════════════════════ -->
-    <div class="erp-header mb-2">
-      <div>
-        <h1 class="erp-title">
-          {{
-            isEditMode
-              ? "Edit Sauda — " + selectedSauda?.saudaNo
-              : "Create Sauda"
-          }}
-        </h1>
-        <p class="erp-subtitle">
-          Manage brokerage deals, purchase (holding goods) and sales agreements
-        </p>
-      </div>
-
-      <div class="erp-actions">
-        <button
-          type="button"
-          class="btn-erp-outline"
-          (click)="openAddPartyModal()"
-        >
-          <i class="fa-solid fa-user-plus"></i>
-          <span>Add Party</span>
-        </button>
-      </div>
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <!-- Screen 2: Create / Edit Sauda Full View (Broker Model)              -->
+  <!-- ══════════════════════════════════════════════════════════════════ -->
+  <div class="erp-header mb-2">
+    <div>
+      <h1 class="erp-title">
+        {{
+        isEditMode
+        ? "Edit Sauda — " + selectedSauda?.saudaNo
+        : "Create Sauda"
+        }}
+      </h1>
+      <p class="erp-subtitle">
+        Manage brokerage deals, purchase (holding goods) and sales agreements
+      </p>
     </div>
 
-    <div class="back-breadcrumb">
-      <button type="button" class="back-link-btn" (click)="backToListing()">
-        &larr; Back to listing
+    <div class="erp-actions">
+      <button type="button" class="btn-erp-outline" (click)="openAddPartyModal()">
+        <i class="fa-solid fa-user-plus"></i>
+        <span>Add Party</span>
       </button>
-      <span class="text-muted mx-1">/</span>
-      <span class="text-dark fw-semibold">
-        {{ isEditMode ? "Edit Sauda" : "Create Sauda" }}
-      </span>
     </div>
+  </div>
 
-    <form
-      [formGroup]="saudaForm"
-      (ngSubmit)="submitSaudaForm()"
-      class="sauda-form-stack"
-    >
-      @if (formError) {
-        <div class="alert-erp alert-danger-erp mb-3">
-          <i class="fa-solid fa-triangle-exclamation me-2"></i>{{ formError }}
+  <div class="back-breadcrumb">
+    <button type="button" class="back-link-btn" (click)="backToListing()">
+      &larr; Back to listing
+    </button>
+    <span class="text-muted mx-1">/</span>
+    <span class="text-dark fw-semibold">
+      {{ isEditMode ? "Edit Sauda" : "Create Sauda" }}
+    </span>
+  </div>
+
+  <form [formGroup]="saudaForm" (ngSubmit)="submitSaudaForm()" class="sauda-form-stack">
+    @if (formError) {
+    <div class="alert-erp alert-danger-erp mb-3">
+      <i class="fa-solid fa-triangle-exclamation me-2"></i>{{ formError }}
+    </div>
+    }
+
+    <!-- Section 1: Create Sauda Header Info -->
+    <div class="erp-card section-card">
+      <h2 class="section-card-title">
+        {{ isEditMode ? "Sauda Agreement Details" : "Create Sauda" }}
+      </h2>
+
+      <div class="form-grid-4">
+        <div class="field-group">
+          <label>Sauda Type <span class="req">*</span></label>
+          <select formControlName="saudaType" class="erp-input">
+            <option value="Brokerage">Brokerage</option>
+            <option value="Purchase">Purchase</option>
+            <option value="Sales">Sales</option>
+            <option value="Forward">Forward</option>
+          </select>
         </div>
+
+        <div class="field-group">
+          <label>Sauda Date <span class="req">*</span></label>
+          <input type="date" formControlName="saudaDate" class="erp-input" />
+        </div>
+
+        @if (saudaForm.get("saudaType")?.value === "Forward") {
+        <div class="field-group">
+          <label>Execution / Due Date <span class="req">*</span></label>
+          <input type="date" formControlName="dueDate" class="erp-input" />
+          @if (
+          saudaForm.get("dueDate")?.touched &&
+          saudaForm.get("dueDate")?.invalid
+          ) {
+          <span class="field-err">Due Date is required for Forward Sauda.</span>
+          }
+        </div>
+        }
+
+        <div class="field-group">
+          <label>Firm <span class="req">*</span></label>
+          <select formControlName="firmId" class="erp-input">
+            <option [ngValue]="null">Select Firm</option>
+            @for (firm of lookupFirms; track firm.id) {
+            <option [ngValue]="firm.id">{{ firm.name }}</option>
+            }
+            @if (!hasOptionForFirm(saudaForm.get("firmId")?.value)) {
+            <option [ngValue]="saudaForm.get('firmId')?.value">
+              {{ selectedSauda?.clientFirm || ("Firm #" + saudaForm.get("firmId")?.value) }} (Inactive)
+            </option>
+            }
+          </select>
+          @if (
+          saudaForm.get("firmId")?.touched &&
+          saudaForm.get("firmId")?.invalid
+          ) {
+          <span class="field-err">Firm is required.</span>
+          }
+        </div>
+      </div>
+
+      @if (
+      saudaForm.get("saudaType")?.value === "Purchase" ||
+      saudaForm.get("saudaType")?.value === "Sales"
+      ) {
+      <div class="mt-3">
+        <label class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded border bg-light"
+          style="cursor: pointer;">
+          <input type="checkbox" formControlName="isUnsold" class="form-check-input mt-0" />
+          <span class="fw-semibold text-dark">Unsold Sauda</span>
+          <span class="text-muted small">
+            (Mark this {{ saudaForm.get("saudaType")?.value }} contract as Unsold Sauda)
+          </span>
+        </label>
+      </div>
       }
 
-      <!-- Section 1: Create Sauda Header Info -->
-      <div class="erp-card section-card">
-        <h2 class="section-card-title">
-          {{ isEditMode ? "Sauda Agreement Details" : "Create Sauda" }}
-        </h2>
-
-        <div class="form-grid-4">
-          <div class="field-group">
-            <label>Sauda Type <span class="req">*</span></label>
-            <select formControlName="saudaType" class="erp-input">
-              <option value="Brokerage">Brokerage</option>
-              <option value="Purchase">Purchase</option>
-              <option value="Sales">Sales</option>
-              <option value="Forward">Forward</option>
-            </select>
-          </div>
-
-          <div class="field-group">
-            <label>Sauda Date <span class="req">*</span></label>
-            <input type="date" formControlName="saudaDate" class="erp-input" />
-          </div>
-
-          @if (saudaForm.get("saudaType")?.value === "Forward") {
-            <div class="field-group">
-              <label>Execution / Due Date <span class="req">*</span></label>
-              <input type="date" formControlName="dueDate" class="erp-input" />
-              @if (
-                saudaForm.get("dueDate")?.touched &&
-                saudaForm.get("dueDate")?.invalid
-              ) {
-                <span class="field-err"
-                  >Due Date is required for Forward Sauda.</span
-                >
-              }
-            </div>
-          }
-
-          <div class="field-group">
-            <label>Firm <span class="req">*</span></label>
-            <select formControlName="clientFirm" class="erp-input">
-              <option value="">Select Firm</option>
-              @for (firm of activeFirms; track firm.id) {
-                <option [value]="firm.name">{{ firm.name }}</option>
-              }
-            </select>
-            @if (
-              saudaForm.get("clientFirm")?.touched &&
-              saudaForm.get("clientFirm")?.invalid
-            ) {
-              <span class="field-err">Firm is required.</span>
-            }
-          </div>
-        </div>
-
+      <!-- Party Selection Grid -->
+      <div class="form-grid-2 mt-3">
+        <!-- Seller Field: shown for Brokerage, Purchase, and Forward -->
         @if (
-          saudaForm.get("saudaType")?.value === "Purchase" ||
-          saudaForm.get("saudaType")?.value === "Sales"
+        saudaForm.get("saudaType")?.value === "Brokerage" ||
+        saudaForm.get("saudaType")?.value === "Purchase" ||
+        saudaForm.get("saudaType")?.value === "Forward"
         ) {
-          <div class="mt-3">
-            <label
-              class="d-inline-flex align-items-center gap-2 px-3 py-2 rounded border bg-light"
-              style="cursor: pointer;"
-            >
-              <input
-                type="checkbox"
-                formControlName="isUnsold"
-                class="form-check-input mt-0"
-              />
-              <span class="fw-semibold text-dark">Unsold Sauda</span>
-              <span class="text-muted small">
-                (Mark this {{ saudaForm.get("saudaType")?.value }} contract as Unsold Sauda)
-              </span>
-            </label>
-          </div>
-        }
-
-        <!-- Party Selection Grid -->
-        <div class="form-grid-2 mt-3">
-          <!-- Seller Field: shown for Brokerage, Purchase, and Forward -->
-          @if (
-            saudaForm.get("saudaType")?.value === "Brokerage" ||
-            saudaForm.get("saudaType")?.value === "Purchase" ||
-            saudaForm.get("saudaType")?.value === "Forward"
-          ) {
-            <div class="field-group">
-              <label>
-                {{
-                  saudaForm.get("saudaType")?.value === "Purchase"
-                    ? "Seller (Supplier / Goods Owner)"
-                    : "Seller Party"
-                }}
-                <span class="req">*</span>
-              </label>
-              <ng-select
-                class="erp-ng-select-single"
-                formControlName="sellerName"
-                [items]="allPartyOptions"
-                [multiple]="false"
-                [searchable]="true"
-                [clearable]="true"
-                placeholder="Select Seller Party"
-                notFoundText="No party found"
-                appendTo="body"
-                (change)="onSellerSelected()"
-              >
-              </ng-select>
-              @if (
-                saudaForm.get("sellerName")?.touched &&
-                saudaForm.get("sellerName")?.invalid
-              ) {
-                <span class="field-err">Seller party is required.</span>
-              }
-            </div>
-          }
-
-          <!-- Buyer Field: shown for Brokerage, Sales, and Forward -->
-          @if (
-            saudaForm.get("saudaType")?.value === "Brokerage" ||
-            saudaForm.get("saudaType")?.value === "Sales" ||
-            saudaForm.get("saudaType")?.value === "Forward"
-          ) {
-            <div class="field-group">
-              <label>
-                {{
-                  saudaForm.get("saudaType")?.value === "Sales"
-                    ? "Buyer (Customer)"
-                    : saudaForm.get("saudaType")?.value === "Brokerage"
-                      ? "Buyer (Customer)"
-                      : "Buyer Party (Optional)"
-                }}
-                @if (saudaForm.get("saudaType")?.value !== "Forward") {
-                  <span class="req">*</span>
-                }
-              </label>
-              <ng-select
-                class="erp-ng-select-single"
-                formControlName="buyerName"
-                [items]="allPartyOptions"
-                [multiple]="false"
-                [searchable]="true"
-                [clearable]="true"
-                placeholder="Select Buyer Party"
-                notFoundText="No party found"
-                appendTo="body"
-                (change)="onBuyerSelected()"
-              >
-              </ng-select>
-              @if (
-                saudaForm.get("buyerName")?.touched &&
-                saudaForm.get("buyerName")?.invalid
-              ) {
-                <span class="field-err">Buyer party is required.</span>
-              }
-              @if (
-                saudaForm.get("sellerName")?.value &&
-                saudaForm.get("buyerName")?.value &&
-                saudaForm.get("sellerName")?.value?.trim().toLowerCase() ===
-                  saudaForm.get("buyerName")?.value?.trim().toLowerCase()
-              ) {
-                <span class="field-err text-danger"
-                  >The same party cannot be both Seller and Buyer in one deal
-                  (BR-SA-10, EX-02).</span
-                >
-              }
-            </div>
-          }
-        </div>
-      </div>
-
-      <!-- Section 2: Commodity Details -->
-      <div class="erp-card section-card">
-        <div class="section-head-row">
-          <div>
-            <h2 class="section-card-title mb-0">Commodity Details</h2>
-            <span class="text-muted small">
-              Select commodity, enter quantity in QTL (auto-converted to QTL),
-              and enter rate in ₹/Kg.
-            </span>
-          </div>
-          <button
-            type="button"
-            class="btn-erp-outline btn-sm-erp"
-            (click)="addCommodityRow()"
-          >
-            <i class="fa-solid fa-plus me-1"></i> Add Commodity
-          </button>
-        </div>
-
-        <div formArrayName="commodityItems" class="commodity-rows-stack mt-3">
-          @for (row of commodityRows.controls; track $index; let idx = $index) {
-            <div [formGroupName]="idx" class="commodity-row-box">
-              <div class="field-group">
-                <label>Commodity <span class="req">*</span></label>
-                <select
-                  formControlName="commodity"
-                  class="erp-input"
-                  (change)="onCommoditySelected(idx)"
-                >
-                  <option value="">Select Commodity</option>
-                  @for (opt of inventoryCommodityOptions; track opt.value) {
-                    <option [value]="opt.value">{{ opt.label }}</option>
-                  }
-                  @if (!hasOptionForCommodity(row.get("commodity")?.value)) {
-                    <option [value]="row.get('commodity')?.value">
-                      {{ row.get("commodity")?.value }}
-                    </option>
-                  }
-                </select>
-              </div>
-
-              <div class="field-group">
-                <label>Quantity (QTL) <span class="req">*</span></label>
-                <input
-                  type="number"
-                  step="0.001"
-                  min="0.001"
-                  formControlName="actualWeight"
-                  class="erp-input"
-                  placeholder="e.g. 50.000"
-                />
-              </div>
-
-              <div class="field-group">
-                <label>Rate (₹/Kg) <span class="req">*</span></label>
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  formControlName="rate"
-                  class="erp-input"
-                  placeholder="e.g. 55.00"
-                />
-              </div>
-
-              <div class="field-group">
-                <label>Equivalent Qty (MT)</label>
-                <input
-                  type="text"
-                  class="erp-input readonly-input fw-semibold"
-                  [value]="(getRowQuantityMt(row) | number: '1.3-3') + ' MT'"
-                  readonly
-                  tabindex="-1"
-                />
-              </div>
-
-              <div class="remove-btn-wrap">
-                <button
-                  type="button"
-                  class="btn-remove-row"
-                  [disabled]="commodityRows.length <= 1"
-                  (click)="removeCommodityRow(idx)"
-                  title="Remove this commodity row"
-                >
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
-            </div>
-          }
-        </div>
-      </div>
-
-      <!-- Section 3: Sauda Conditions -->
-      <div class="erp-card section-card">
-        <div class="section-head-row">
-          <div>
-            <h2 class="section-card-title mb-0">Sauda Conditions</h2>
-            <span class="text-muted small">
-              Predefined deal conditions are loaded by default. Edit or add
-              additional conditions.
-            </span>
-          </div>
-          <button
-            type="button"
-            class="btn-erp-outline btn-sm-erp"
-            (click)="addConditionRow()"
-          >
-            <i class="fa-solid fa-plus me-1"></i> Add Condition
-          </button>
-        </div>
-
-        <div formArrayName="conditions" class="conditions-list mt-3">
-          @if (conditionControls.length === 0) {
-            <div
-              class="helper-note-box d-flex align-items-center justify-content-between flex-wrap gap-2"
-            >
-              <span>No Sauda conditions added.</span>
-              <button
-                type="button"
-                class="btn-erp-outline btn-sm-erp"
-                (click)="restoreDefaultConditions()"
-              >
-                <i class="fa-solid fa-rotate-left me-1"></i> Load Default
-                Conditions
-              </button>
-            </div>
-          } @else {
-            @for (
-              condCtrl of conditionControls;
-              track $index;
-              let idx = $index
-            ) {
-              <div class="condition-row">
-                <span class="condition-index-badge">{{ idx + 1 }}</span>
-                <input
-                  type="text"
-                  [formControlName]="idx"
-                  class="erp-input"
-                  placeholder="Enter Sauda condition..."
-                />
-                <button
-                  type="button"
-                  class="btn-remove-row"
-                  (click)="removeConditionRow(idx)"
-                  title="Remove condition"
-                >
-                  <i class="fa-solid fa-trash-can"></i>
-                </button>
-              </div>
-            }
-          }
-        </div>
-      </div>
-
-      <!-- Section 3: Remarks & Save -->
-      <div class="erp-card section-card">
         <div class="field-group">
           <label>
-            Remarks
-            <span class="text-muted small">(Optional / Terms agreed)</span>
+            {{
+            saudaForm.get("saudaType")?.value === "Purchase"
+            ? "Seller (Supplier / Goods Owner)"
+            : "Seller Party"
+            }}
+            <span class="req">*</span>
           </label>
-          <textarea
-            rows="3"
-            formControlName="remarks"
-            class="erp-input"
-            placeholder="Optional deal remarks, terms agreed with parties..."
-          ></textarea>
+          <ng-select class="erp-ng-select-single" formControlName="sellerId" [items]="lookupParties" bindLabel="name"
+            bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true" placeholder="Select Seller Party"
+            notFoundText="No party found" appendTo="body" (change)="onSellerSelected()">
+          </ng-select>
+          @if (
+          saudaForm.get("sellerId")?.touched &&
+          saudaForm.get("sellerId")?.invalid
+          ) {
+          <span class="field-err">Seller party is required.</span>
+          }
         </div>
-
-        @if (isEditMode) {
-          <div class="field-group mt-3 revision-box">
-            <label>Reason for Revision <span class="req">*</span></label>
-            <input
-              type="text"
-              formControlName="revisionReason"
-              class="erp-input"
-              placeholder="Mandatory: Explain why this Sauda agreement is being revised (min 5 chars)"
-            />
-            @if (
-              saudaForm.get("revisionReason")?.touched &&
-              saudaForm.get("revisionReason")?.invalid
-            ) {
-              <span class="field-err">
-                Revision reason (min 5 characters) is mandatory when editing.
-              </span>
-            }
-          </div>
         }
 
-        <div class="form-actions-left mt-4">
-          <button type="submit" class="btn-erp-primary">
-            {{ isEditMode ? "Submit Amendment Request" : "Save Sauda" }}
-          </button>
-          <button type="button" class="btn-erp-ghost" (click)="backToListing()">
-            Cancel
-          </button>
+        <!-- Buyer Field: shown for Brokerage, Sales, and Forward -->
+        @if (
+        saudaForm.get("saudaType")?.value === "Brokerage" ||
+        saudaForm.get("saudaType")?.value === "Sales" ||
+        saudaForm.get("saudaType")?.value === "Forward"
+        ) {
+        <div class="field-group">
+          <label>
+            {{
+            saudaForm.get("saudaType")?.value === "Sales"
+            ? "Buyer (Customer)"
+            : saudaForm.get("saudaType")?.value === "Brokerage"
+            ? "Buyer (Customer)"
+            : "Buyer Party (Optional)"
+            }}
+            @if (saudaForm.get("saudaType")?.value !== "Forward") {
+            <span class="req">*</span>
+            }
+          </label>
+          <ng-select class="erp-ng-select-single" formControlName="buyerId" [items]="lookupParties" bindLabel="name"
+            bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true" placeholder="Select Buyer Party"
+            notFoundText="No party found" appendTo="body" (change)="onBuyerSelected()">
+          </ng-select>
+          @if (
+          saudaForm.get("buyerId")?.touched &&
+          saudaForm.get("buyerId")?.invalid
+          ) {
+          <span class="field-err">Buyer party is required.</span>
+          }
+          @if (
+          saudaForm.get("sellerId")?.value &&
+          saudaForm.get("buyerId")?.value &&
+          saudaForm.get("sellerId")?.value ===
+          saudaForm.get("buyerId")?.value
+          ) {
+          <span class="field-err text-danger">The same party cannot be both Seller and Buyer in one deal
+            (BR-SA-10, EX-02).</span>
+          }
         </div>
-        @if (isEditMode) {
-          <div class="text-muted small mt-2">
-            <i class="fa-solid fa-circle-info me-1 text-primary"></i>
-            Modifications to this contract are submitted as an
-            <strong>Amendment (Pending Approval)</strong>. An authorized Checker
-            must review and approve it before revisions become active (AF-04,
-            BR-SA-26).
-          </div>
         }
       </div>
-    </form>
+    </div>
+
+    <!-- Section 2: Commodity Details -->
+    <div class="erp-card section-card">
+      <div class="section-head-row">
+        <div>
+          <h2 class="section-card-title mb-0">Commodity Details</h2>
+          <span class="text-muted small">
+            Select commodity, enter quantity in QTL (auto-converted to QTL),
+            and enter rate in ₹/Kg.
+          </span>
+        </div>
+        <button type="button" class="btn-erp-outline btn-sm-erp" (click)="addCommodityRow()">
+          <i class="fa-solid fa-plus me-1"></i> Add Commodity
+        </button>
+      </div>
+
+      <div formArrayName="commodityItems" class="commodity-rows-stack mt-3">
+        @for (row of commodityRows.controls; track row; let idx = $index) {
+        <div [formGroupName]="idx" class="commodity-row-box">
+          <div class="field-group">
+            <label>Commodity <span class="req">*</span></label>
+            <select formControlName="productId" class="erp-input" (change)="onCommoditySelected(idx)">
+              <option [ngValue]="null">Select Commodity</option>
+              @for (opt of inventoryCommodityOptions; track opt.productId) {
+              <option [ngValue]="opt.productId">{{ opt.label }}</option>
+              }
+              @if (!hasOptionForCommodity(row.get("productId")?.value)) {
+              <option [ngValue]="row.get('productId')?.value">
+                {{
+                row.get("commodity")?.value ||
+                "Product #" + row.get("productId")?.value
+                }}
+              </option>
+              }
+            </select>
+          </div>
+
+          <div class="field-group">
+            <label>Quantity (QTL) <span class="req">*</span></label>
+            <input type="number" step="0.001" min="0.001" formControlName="actualWeight" class="erp-input"
+              (input)="onRowQuantityInput(row, $event)" placeholder="e.g. 50.000" />
+          </div>
+
+          <div class="field-group">
+            <label>Rate (₹/Kg) <span class="req">*</span></label>
+            <input type="number" step="0.01" min="0.01" formControlName="rate" class="erp-input"
+              placeholder="e.g. 55.00" />
+          </div>
+
+          <div class="field-group">
+            <label>Equivalent Qty (MT)</label>
+            <input type="text" class="erp-input readonly-input fw-semibold"
+              [value]="(getRowMtSignal(row)() | number: '1.3-3') + ' MT'" readonly tabindex="-1" />
+          </div>
+
+          <div class="remove-btn-wrap">
+            <button type="button" class="btn-remove-row" [disabled]="commodityRows.length <= 1"
+              (click)="removeCommodityRow(idx)" title="Remove this commodity row">
+              <i class="fa-solid fa-trash-can"></i>
+            </button>
+          </div>
+        </div>
+        }
+      </div>
+    </div>
+
+    <!-- Section 3: Sauda Conditions -->
+    <div class="erp-card section-card">
+      <div class="section-head-row">
+        <div>
+          <h2 class="section-card-title mb-0">Sauda Conditions</h2>
+          <span class="text-muted small">
+            Predefined deal conditions are loaded by default. Edit or add
+            additional conditions.
+          </span>
+        </div>
+        <button type="button" class="btn-erp-outline btn-sm-erp" (click)="addConditionRow()">
+          <i class="fa-solid fa-plus me-1"></i> Add Condition
+        </button>
+      </div>
+
+      <div formArrayName="conditions" class="conditions-list mt-3">
+        @if (conditionControls.length === 0) {
+        <div class="helper-note-box d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <span>No Sauda conditions added.</span>
+          <button type="button" class="btn-erp-outline btn-sm-erp" (click)="restoreDefaultConditions()">
+            <i class="fa-solid fa-rotate-left me-1"></i> Load Default
+            Conditions
+          </button>
+        </div>
+        } @else {
+        @for (
+        condCtrl of conditionControls;
+        track condCtrl;
+        let idx = $index
+        ) {
+        <div class="condition-row">
+          <span class="condition-index-badge">{{ idx + 1 }}</span>
+          <input type="text" [formControl]="condCtrl" class="erp-input" placeholder="Enter Sauda condition..." />
+          <button type="button" class="btn-remove-row" (click)="removeConditionRow(idx)" title="Remove condition">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </div>
+        }
+        }
+      </div>
+    </div>
+
+    <!-- Section 3: Remarks & Save -->
+    <div class="erp-card section-card">
+      <div class="field-group">
+        <label>
+          Remarks
+          <span class="text-muted small">(Optional / Terms agreed)</span>
+        </label>
+        <textarea rows="3" formControlName="remarks" class="erp-input"
+          placeholder="Optional deal remarks, terms agreed with parties..."></textarea>
+      </div>
+
+      @if (isEditMode) {
+      <div class="field-group mt-3 revision-box">
+        <label>Reason for Revision <span class="req">*</span></label>
+        <input type="text" formControlName="revisionReason" class="erp-input"
+          placeholder="Mandatory: Explain why this Sauda agreement is being revised (min 5 chars)" />
+        @if (
+        saudaForm.get("revisionReason")?.touched &&
+        saudaForm.get("revisionReason")?.invalid
+        ) {
+        <span class="field-err">
+          Revision reason (min 5 characters) is mandatory when editing.
+        </span>
+        }
+      </div>
+      }
+
+      <div class="form-actions-left mt-4">
+        <button type="submit" class="btn-erp-primary" [disabled]="isSubmitting">
+          {{
+          isSubmitting
+          ? "Saving..."
+          : isEditMode
+          ? isMaker
+          ? "Submit Amendment Request"
+          : "Update Sauda"
+          : "Save Sauda"
+          }}
+        </button>
+        <button type="button" class="btn-erp-ghost" (click)="backToListing()">
+          Cancel
+        </button>
+      </div>
+      @if (isEditMode && isMaker) {
+      <div class="text-muted small mt-2">
+        <i class="fa-solid fa-circle-info me-1 text-primary"></i>
+        Modifications to this contract are submitted as an
+        <strong>Amendment (Pending Approval)</strong>. An authorized Admin
+        must review and approve it before revisions become active (AF-04,
+        BR-SA-26).
+      </div>
+      } @else if (isEditMode && !isMaker) {
+      <div class="text-muted small mt-2">
+        <i class="fa-solid fa-circle-info me-1 text-primary"></i>
+        As Admin, updates are applied directly and recorded in the Sauda revision history.
+      </div>
+      }
+    </div>
+  </form>
   }
 </div>
 
@@ -809,871 +621,773 @@
 <!-- Screen 3: Sauda Details Modal (UC-SA-02)                           -->
 <!-- ══════════════════════════════════════════════════════════════════ -->
 @if (isDetailsOpen && selectedSauda) {
-  <div class="modal-backdrop-erp" (click)="closeAllModals()">
-    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
-      <div class="modal-header-erp">
-        <div>
-          <div class="d-flex align-items-center gap-2">
-            <h3 class="modal-title-erp mb-0">{{ selectedSauda.saudaNo }}</h3>
-            <span
-              class="status-badge"
-              [ngClass]="getRecordBadgeClass(selectedSauda.status)"
-            >
-              @if (selectedSauda.status === "On Hold") {
-                <i class="fa-solid fa-clock me-1"></i>On Hold
-              } @else {
-                {{ selectedSauda.status }}
-              }
-            </span>
-          </div>
-          <p class="modal-sub-erp">
-            {{
-              selectedSauda.saudaType === "Purchase"
-                ? "Purchase (Holding)"
-                : selectedSauda.saudaType === "Direct Sale"
-                  ? "Brokerage"
-                  : selectedSauda.saudaType
-            }}
-            Agreement &bull; Dated {{ selectedSauda.saudaDate }}
-          </p>
+<div class="modal-backdrop-erp" (click)="closeAllModals()">
+  <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+    <div class="modal-header-erp">
+      <div>
+        <div class="d-flex align-items-center gap-2">
+          <h3 class="modal-title-erp mb-0">{{ selectedSauda.saudaNo }}</h3>
+          <span class="status-badge" [ngClass]="getRecordBadgeClass(selectedSauda.status)">
+            @if (selectedSauda.status === "On Hold") {
+            <i class="fa-solid fa-clock me-1"></i>On Hold
+            } @else {
+            {{ selectedSauda.status }}
+            }
+          </span>
         </div>
-        <button type="button" class="close-btn" (click)="closeAllModals()">
-          <i class="fa-solid fa-xmark"></i>
+        <p class="modal-sub-erp">
+          {{
+          selectedSauda.saudaType === "Purchase"
+          ? "Purchase (Holding)"
+          : selectedSauda.saudaType === "Direct Sale"
+          ? "Brokerage"
+          : selectedSauda.saudaType
+          }}
+          Agreement &bull; Dated {{ selectedSauda.saudaDate }}
+        </p>
+      </div>
+      <button type="button" class="close-btn" (click)="closeAllModals()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="modal-body-erp">
+      @if (selectedSauda.pendingAmendment) {
+      <div class="alert-erp alert-warning-erp mb-3 d-flex justify-content-between align-items-center">
+        <div>
+          <strong><i class="fa-solid fa-hourglass-half me-2"></i>Amendment
+            Pending Approval (AF-04)</strong>
+          <div class="small mt-1">
+            Submitted by:
+            <strong>{{ selectedSauda.pendingAmendment.maker }}</strong> on
+            {{ selectedSauda.pendingAmendment.submittedAt }}
+          </div>
+          <div class="small mt-1 text-dark">
+            <strong>Reason:</strong>
+            {{ selectedSauda.pendingAmendment.reason }}
+          </div>
+        </div>
+        @if (isChecker) {
+        <button type="button" class="btn-erp-amber text-nowrap ms-3" (click)="openReviewModal(selectedSauda)">
+          <i class="fa-solid fa-clipboard-check me-1"></i> Review
+          Amendment
+        </button>
+        }
+      </div>
+      }
+
+      @if (
+      selectedSauda.saudaType === "Forward" &&
+      selectedSauda.status === "On Hold"
+      ) {
+      <div class="alert-erp alert-purple-erp mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div>
+          <strong class="text-purple"><i class="fa-solid fa-clock me-2"></i>Forward Sauda</strong>
+          <div class="small mt-1 text-dark">
+            This forward agreement is on hold until due date (<strong>{{
+              selectedSauda.dueDate || "—"
+              }}</strong>). You can execute it to convert it into an active deal.
+          </div>
+        </div>
+        <button type="button" class="btn-erp-primary text-nowrap" [disabled]="isExecutingForward"
+          (click)="executeForwardSauda(selectedSauda)">
+          <i class="fa-solid fa-play me-1"></i>
+          {{ isExecutingForward ? "Executing..." : "Execute Forward Sauda" }}
         </button>
       </div>
+      }
 
-      <div class="modal-body-erp">
-        @if (selectedSauda.pendingAmendment) {
-          <div
-            class="alert-erp alert-warning-erp mb-3 d-flex justify-content-between align-items-center"
-          >
-            <div>
-              <strong
-                ><i class="fa-solid fa-hourglass-half me-2"></i>Amendment
-                Pending Approval (AF-04)</strong
-              >
-              <div class="small mt-1">
-                Submitted by:
-                <strong>{{ selectedSauda.pendingAmendment.maker }}</strong> on
-                {{ selectedSauda.pendingAmendment.submittedAt }}
-              </div>
-              <div class="small mt-1 text-dark">
-                <strong>Reason:</strong>
-                {{ selectedSauda.pendingAmendment.reason }}
-              </div>
-            </div>
-            @if (isChecker) {
-              <button
-                type="button"
-                class="btn-erp-amber text-nowrap ms-3"
-                (click)="openReviewModal(selectedSauda)"
-              >
-                <i class="fa-solid fa-clipboard-check me-1"></i> Review
-                Amendment
-              </button>
-            }
-          </div>
+      @if (selectedSauda.voidInfo) {
+      <div class="alert-erp alert-danger-erp mb-3">
+        <strong>Voided on {{ selectedSauda.voidInfo.voidedAt }}</strong> by
+        {{ selectedSauda.voidInfo.voidedBy }} — Reason:
+        {{ selectedSauda.voidInfo.reason }}
+      </div>
+      }
+
+      <div class="detail-grid">
+        <div class="detail-item">
+          <span class="detail-label">Firm</span>
+          <span class="detail-value">{{ selectedSauda.clientFirm }}</span>
+        </div>
+
+        @if (selectedSauda.saudaType === "Forward" && selectedSauda.dueDate) {
+        <div class="detail-item">
+          <span class="detail-label">Execution / Due Date</span>
+          <span class="detail-value text-purple fw-bold">
+            {{ selectedSauda.dueDate }}
+          </span>
+        </div>
+        }
+
+        <!-- AF-02: Purchase Sauda Details -->
+        @if (selectedSauda.saudaType === "Purchase") {
+        <div class="detail-item">
+          <span class="detail-label">Seller (Goods Owner)</span>
+          <span class="detail-value">{{
+            selectedSauda.sellerName || "—"
+            }}</span>
+        </div>
+
+        @if (selectedSauda.isUnsold) {
+        <div class="detail-item">
+          <span class="detail-label">Sauda Classification</span>
+          <span class="detail-value">
+            <span class="badge badge-amber">Unsold Sauda</span>
+          </span>
+        </div>
+        }
+
+        <div class="detail-item">
+          <span class="detail-label">Held Stock Status</span>
+          <span class="detail-value">
+            <span class="badge badge-amber me-1">{{
+              selectedSauda.status
+              }}</span>
+            (Original:
+            {{
+            (selectedSauda.totalWeightQtl ?? selectedSauda.quantityMt * 10)
+            | number: "1.0-2"
+            }}
+            QTL
+            &bull; Held:
+            {{
+            (selectedSauda.heldQuantityMt !== undefined
+            ? selectedSauda.heldQuantityMt
+            : (selectedSauda.totalWeightQtl ??
+            selectedSauda.quantityMt * 10)
+            ) | number: "1.0-2"
+            }}
+            QTL &bull; Sold:
+            {{ selectedSauda.soldQuantityMt || 0 | number: "1.0-2" }} QTL)
+          </span>
+        </div>
+        }
+
+        <!-- AF-03: Sales Sauda Details -->
+        @if (selectedSauda.saudaType === "Sales") {
+        <div class="detail-item">
+          <span class="detail-label">Buyer</span>
+          <span class="detail-value">{{
+            selectedSauda.buyerName || "—"
+            }}</span>
+        </div>
+
+        @if (selectedSauda.isUnsold) {
+        <div class="detail-item">
+          <span class="detail-label">Sauda Classification</span>
+          <span class="detail-value">
+            <span class="badge badge-amber">Unsold Sauda</span>
+          </span>
+        </div>
         }
 
         @if (
-          selectedSauda.saudaType === "Forward" &&
-          selectedSauda.status === "On Hold"
+        selectedSauda.linkedPurchaseSaudaNo ||
+        selectedSauda.linkedPurchaseSaudaId
         ) {
-          <div
-            class="alert-erp alert-purple-erp mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
-          >
-            <div>
-              <strong class="text-purple"
-                ><i class="fa-solid fa-clock me-2"></i>Forward Sauda</strong
-              >
-              <div class="small mt-1 text-dark">
-                This forward agreement is on hold until due date (<strong>{{
-                  selectedSauda.dueDate || "—"
-                }}</strong
-                >). You can execute it to convert it into an active deal.
-              </div>
-            </div>
-            <button
-              type="button"
-              class="btn-erp-primary text-nowrap"
-              (click)="executeForwardSauda(selectedSauda)"
-            >
-              <i class="fa-solid fa-play me-1"></i> Execute Forward Sauda
-            </button>
-          </div>
-        }
-
-        @if (selectedSauda.voidInfo) {
-          <div class="alert-erp alert-danger-erp mb-3">
-            <strong>Voided on {{ selectedSauda.voidInfo.voidedAt }}</strong> by
-            {{ selectedSauda.voidInfo.voidedBy }} — Reason:
-            {{ selectedSauda.voidInfo.reason }}
-          </div>
-        }
-
-        <div class="detail-grid">
-          <div class="detail-item">
-            <span class="detail-label">Firm</span>
-            <span class="detail-value">{{ selectedSauda.clientFirm }}</span>
-          </div>
-
-          <div class="detail-item">
-            <span class="detail-label">Storage Warehouse</span>
-            <span class="detail-value fw-semibold text-dark">
-              {{ selectedSauda.warehouseName || "— (Direct / Booking Stage)" }}
-              @if (selectedSauda.godownName) {
-                <span class="text-muted fw-normal">
-                  &bull; {{ selectedSauda.godownName }}</span
-                >
-              }
-            </span>
-          </div>
-
-          @if (selectedSauda.saudaType === "Forward" && selectedSauda.dueDate) {
-            <div class="detail-item">
-              <span class="detail-label">Execution / Due Date</span>
-              <span class="detail-value text-purple fw-bold">
-                <i class="fa-solid fa-calendar-day me-1"></i
-                >{{ selectedSauda.dueDate }}
-              </span>
-            </div>
-          }
-
-          <!-- AF-02: Purchase Sauda Details -->
-          @if (selectedSauda.saudaType === "Purchase") {
-            <div class="detail-item">
-              <span class="detail-label">Seller (Goods Owner)</span>
-              <span class="detail-value">{{
-                selectedSauda.sellerName || "—"
-              }}</span>
-            </div>
-
-            @if (selectedSauda.isUnsold) {
-              <div class="detail-item">
-                <span class="detail-label">Sauda Classification</span>
-                <span class="detail-value">
-                  <span class="badge badge-amber">Unsold Sauda</span>
-                </span>
-              </div>
-            }
-
-            <div class="detail-item">
-              <span class="detail-label">Held Stock Status</span>
-              <span class="detail-value">
-                <span class="badge badge-amber me-1">{{
-                  selectedSauda.status
-                }}</span>
-                (Original: {{ selectedSauda.quantityMt | number: "1.0-2" }} QTL
-                &bull; Held:
-                {{
-                  (selectedSauda.heldQuantityMt !== undefined
-                    ? selectedSauda.heldQuantityMt
-                    : selectedSauda.quantityMt
-                  ) | number: "1.0-2"
-                }}
-                QTL &bull; Sold:
-                {{ selectedSauda.soldQuantityMt || 0 | number: "1.0-2" }} QTL)
-              </span>
-            </div>
-          }
-
-          <!-- AF-03: Sales Sauda Details -->
-          @if (selectedSauda.saudaType === "Sales") {
-            <div class="detail-item">
-              <span class="detail-label">Buyer</span>
-              <span class="detail-value">{{
-                selectedSauda.buyerName || "—"
-              }}</span>
-            </div>
-
-            @if (selectedSauda.isUnsold) {
-              <div class="detail-item">
-                <span class="detail-label">Sauda Classification</span>
-                <span class="detail-value">
-                  <span class="badge badge-amber">Unsold Sauda</span>
-                </span>
-              </div>
-            }
-
-            @if (
+        <div class="detail-item">
+          <span class="detail-label">Linked Purchase Sauda (Held Goods)</span>
+          <span class="detail-value">
+            <span class="badge badge-primary me-1">
+              <i class="fa-solid fa-link me-1"></i>{{
               selectedSauda.linkedPurchaseSaudaNo ||
               selectedSauda.linkedPurchaseSaudaId
-            ) {
-              <div class="detail-item">
-                <span class="detail-label"
-                  >Linked Purchase Sauda (Held Goods)</span
-                >
-                <span class="detail-value">
-                  <span class="badge badge-primary me-1">
-                    <i class="fa-solid fa-link me-1"></i
-                    >{{
-                      selectedSauda.linkedPurchaseSaudaNo ||
-                        selectedSauda.linkedPurchaseSaudaId
-                    }}
-                  </span>
-                  @if (selectedSauda.sellerName) {
-                    <span class="text-muted"
-                      >(Seller: {{ selectedSauda.sellerName }})</span
-                    >
-                  }
-                </span>
-              </div>
+              }}
+            </span>
+            @if (selectedSauda.sellerName) {
+            <span class="text-muted">(Seller: {{ selectedSauda.sellerName }})</span>
             }
-
-            <div class="detail-item">
-              <span class="detail-label">Total Goods Sale Value</span>
-              <span class="detail-value text-primary fw-bold">
-                {{
-                  selectedSauda.totalAmountInr
-                    | currency: "INR" : "symbol" : "1.0-0"
-                }}
-              </span>
-            </div>
-          }
-
-          <!-- AF-01: Brokerage Sauda Details -->
-          @if (
-            selectedSauda.saudaType === "Brokerage" ||
-            selectedSauda.saudaType === "Direct Sale"
-          ) {
-            <div class="detail-item">
-              <span class="detail-label">Seller</span>
-              <span class="detail-value">{{
-                selectedSauda.sellerName || "—"
-              }}</span>
-            </div>
-            <div class="detail-item">
-              <span class="detail-label">Buyer</span>
-              <span class="detail-value">{{
-                selectedSauda.buyerName || "—"
-              }}</span>
-            </div>
-            <div class="detail-item">
-              <span class="detail-label">Deal Value</span>
-              <span class="detail-value text-primary fw-bold">
-                {{
-                  selectedSauda.totalAmountInr
-                    | currency: "INR" : "symbol" : "1.0-0"
-                }}
-              </span>
-            </div>
-          }
-
-          @if (selectedSauda.saudaType === "Forward") {
-            <div class="detail-item">
-              <span class="detail-label">Party Details</span>
-              <span class="detail-value">
-                Seller: {{ selectedSauda.sellerName || "—" }}
-                @if (selectedSauda.buyerName) {
-                  &bull; Buyer: {{ selectedSauda.buyerName }}
-                }
-              </span>
-            </div>
-            <div class="detail-item">
-              <span class="detail-label">Estimated Deal Value</span>
-              <span class="detail-value text-purple fw-bold">
-                {{
-                  selectedSauda.totalAmountInr
-                    | currency: "INR" : "symbol" : "1.0-0"
-                }}
-              </span>
-            </div>
-          }
-
-          <!-- Total Dispatched vs Total Weight -->
-          <div class="detail-item">
-            <span class="detail-label">Truck Movement / Total</span>
-            <span class="detail-value">
-              {{
-                erpService.getDispatchedQtyMt(selectedSauda.id)
-                  | number: "1.0-2"
-              }}
-              QTL / {{ selectedSauda.quantityMt | number: "1.0-2" }} QTL
-              (Pending:
-              {{
-                erpService.getRemainingQtyMt(selectedSauda.id) | number: "1.0-2"
-              }}
-              QTL)
-            </span>
-          </div>
-
-          <div class="detail-item" style="grid-column: 1 / -1">
-            <span class="detail-label">Remarks</span>
-            <span class="detail-value">
-              {{ selectedSauda.remarks || "—" }}
-            </span>
-          </div>
+          </span>
         </div>
+        }
 
-        <!-- Commodity Line Items -->
-        <div class="mt-4">
-          <h4 class="sub-section-title">
-            Commodity Line Items ({{ selectedSauda.commodityItems.length }})
-          </h4>
-          <div class="table-responsive border rounded-3">
-            <table class="erp-table">
-              <thead>
-                <tr>
-                  <th>Commodity</th>
-                  <th class="text-end">Quantity (QTL)</th>
-                  <th class="text-end">Rate (₹/Kg)</th>
-                  <th class="text-end">Equivalent Qty (MT)</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (
-                  item of selectedSauda.commodityItems;
-                  track item.commodity
-                ) {
-                  <tr>
-                    <td class="fw-semibold text-dark">{{ item.commodity }}</td>
-                    <td class="text-end num fw-semibold">
-                      {{ getItemQuantityQtl(item) | number: "1.2-3" }} QTL
-                    </td>
-                    <td class="text-end num">
-                      ₹{{ item.rate || item.ratePerKg || 0 | number: "1.2-2" }}
-                    </td>
-                    <td class="text-end num text-muted fw-semibold">
-                      {{ getItemQuantityMt(item) | number: "1.3-3" }} MT
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+        <div class="detail-item">
+          <span class="detail-label">Total Goods Sale Value</span>
+          <span class="detail-value text-primary fw-bold">
+            {{
+            selectedSauda.totalAmountInr
+            | currency: "INR" : "symbol" : "1.0-0"
+            }}
+          </span>
         </div>
+        }
 
-        <!-- Sauda Conditions -->
-        <div class="mt-4">
-          <h4 class="sub-section-title">
-            Sauda Conditions ({{ selectedSauda.conditions?.length || 0 }})
-          </h4>
-          @if (
-            selectedSauda.conditions && selectedSauda.conditions.length > 0
-          ) {
-            <ol class="conditions-view-list">
-              @for (cond of selectedSauda.conditions; track $index) {
-                <li>{{ cond }}</li>
+        <!-- AF-01: Brokerage Sauda Details -->
+        @if (
+        selectedSauda.saudaType === "Brokerage" ||
+        selectedSauda.saudaType === "Direct Sale"
+        ) {
+        <div class="detail-item">
+          <span class="detail-label">Seller</span>
+          <span class="detail-value">{{
+            selectedSauda.sellerName || "—"
+            }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">Buyer</span>
+          <span class="detail-value">{{
+            selectedSauda.buyerName || "—"
+            }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">Deal Value</span>
+          <span class="detail-value text-primary fw-bold">
+            {{
+            selectedSauda.totalAmountInr
+            | currency: "INR" : "symbol" : "1.0-0"
+            }}
+          </span>
+        </div>
+        }
+
+        @if (selectedSauda.saudaType === "Forward") {
+        <div class="detail-item">
+          <span class="detail-label">Party Details</span>
+          <span class="detail-value">
+            Seller: {{ selectedSauda.sellerName || "—" }}
+            @if (selectedSauda.buyerName) {
+            &bull; Buyer: {{ selectedSauda.buyerName }}
+            }
+          </span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">Estimated Deal Value</span>
+          <span class="detail-value text-purple fw-bold">
+            {{
+            selectedSauda.totalAmountInr
+            | currency: "INR" : "symbol" : "1.0-0"
+            }}
+          </span>
+        </div>
+        }
+
+        <!-- Total Dispatched vs Total Weight -->
+
+
+        <div class="detail-item" style="grid-column: 1 / -1">
+          <span class="detail-label">Remarks</span>
+          <span class="detail-value">
+            {{ selectedSauda.remarks || "—" }}
+          </span>
+        </div>
+      </div>
+
+      <!-- Commodity Line Items -->
+      <div class="mt-4">
+        <h4 class="sub-section-title">
+          Commodity Line Items ({{ selectedSauda.commodityItems.length }})
+        </h4>
+        <div class="table-responsive border rounded-3">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>Commodity</th>
+                <th class="text-end">Quantity (QTL)</th>
+                <th class="text-end">Rate (₹/Kg)</th>
+                <th class="text-end">Equivalent Qty (MT)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (
+              item of selectedSauda.commodityItems;
+              track $index
+              ) {
+              <tr>
+                <td class="fw-semibold text-dark">{{ item.commodity }}</td>
+                <td class="text-end num fw-semibold">
+                  {{ getItemQuantityQtl(item) | number: "1.2-3" }} QTL
+                </td>
+                <td class="text-end num">
+                  ₹{{ item.rate || item.ratePerKg || 0 | number: "1.2-2" }}
+                </td>
+                <td class="text-end num text-muted fw-semibold">
+                  {{ getItemQuantityMt(item) | number: "1.3-3" }} MT
+                </td>
+              </tr>
               }
-            </ol>
-          } @else {
-            <div class="helper-note-box">
-              No conditions specified for this Sauda.
-            </div>
-          }
+            </tbody>
+          </table>
         </div>
+      </div>
 
-        <!-- Linked Trucks (UC-SA-02 step 9) -->
-        <div class="mt-4">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h4 class="sub-section-title mb-0">
-              Linked Truck Entries ({{ linkedTrucks.length }})
-            </h4>
-            @if (
-              selectedSauda.status !== "Voided" &&
-              selectedSauda.status !== "Sold"
-            ) {
-              <button
-                type="button"
-                class="btn-erp-outline btn-sm-erp"
-                (click)="addTruckEntryForSauda(selectedSauda)"
-                title="Open Truck Management with this Sauda selected (UC-SA-02 step 9)"
-              >
-                <i class="fa-solid fa-truck-moving me-1"></i> Add Truck Entry
-              </button>
-            }
-          </div>
-          <div class="table-responsive border rounded-3">
-            <table class="erp-table">
-              <thead>
-                <tr>
-                  <th>Entry No.</th>
-                  <th>Vehicle No.</th>
-                  <th>Warehouse Location</th>
-                  <th>Transporter</th>
-                  <th class="text-end">Loaded Qty</th>
-                  <th>Date</th>
-                  <th class="text-center">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                @if (linkedTrucks.length === 0) {
-                  <tr>
-                    <td colspan="7" class="text-center text-muted py-3">
-                      No truck entries recorded against this Sauda yet.
-                    </td>
-                  </tr>
-                } @else {
-                  @for (t of linkedTrucks; track t.id) {
-                    <tr>
-                      <td class="fw-semibold">{{ t.entryNo }}</td>
-                      <td>{{ t.vehicleNo }}</td>
-                      <td>
-                        {{ t.warehouse || selectedSauda.warehouseName || "—" }}
-                      </td>
-                      <td>{{ t.transporterName }}</td>
-                      <td class="text-end num fw-semibold">
-                        {{ t.loadedQtyMt | number: "1.0-2" }} QTL
-                      </td>
-                      <td>{{ t.dispatchDate }}</td>
-                      <td class="text-center">
-                        <span class="status-badge badge-slate">{{
-                          t.status
-                        }}</span>
-                      </td>
-                    </tr>
-                  }
-                }
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="modal-footer-erp">
-          <button
-            type="button"
-            class="btn-erp-outline"
-            (click)="openRevisionModal(selectedSauda)"
-          >
-            <i class="fa-solid fa-clock-rotate-left me-1"></i> Revision History
-          </button>
-          @if (selectedSauda.status !== "Voided") {
-            <button
-              type="button"
-              class="btn-erp-danger"
-              (click)="openVoidModal(selectedSauda)"
-            >
-              <i class="fa-solid fa-ban me-1"></i> Void Sauda
-            </button>
-            @if (
-              selectedSauda.saudaType === "Forward" &&
-              selectedSauda.status === "On Hold"
-            ) {
-              <button
-                type="button"
-                class="btn-erp-primary"
-                (click)="executeForwardSauda(selectedSauda)"
-                title="Execute Forward Sauda to convert it into an Active Deal"
-              >
-                <i class="fa-solid fa-play me-1"></i> Execute Forward Sauda
-              </button>
-            }
-            @if (selectedSauda.amendmentStatus === "Pending Approval") {
-              <button
-                type="button"
-                class="btn-erp-primary"
-                disabled
-                title="An amendment is currently pending Checker approval. Further edits are locked (AF-07)."
-              >
-                <i class="fa-solid fa-lock me-1"></i> Amendment Pending
-              </button>
-            } @else {
-              <button
-                type="button"
-                class="btn-erp-primary"
-                (click)="openEditForm(selectedSauda)"
-              >
-                <i class="fa-solid fa-pen-to-square me-1"></i> Edit Sauda
-              </button>
-            }
+      <!-- Sauda Conditions -->
+      <div class="mt-4">
+        <h4 class="sub-section-title">
+          Sauda Conditions ({{ selectedSauda.conditions?.length || 0 }})
+        </h4>
+        @if (
+        selectedSauda.conditions && selectedSauda.conditions.length > 0
+        ) {
+        <ol class="conditions-view-list">
+          @for (cond of selectedSauda.conditions; track $index) {
+          <li>{{ cond }}</li>
           }
+        </ol>
+        } @else {
+        <div class="helper-note-box">
+          No conditions specified for this Sauda.
         </div>
+        }
+      </div>
+
+      <div class="modal-footer-erp">
+        <button type="button" class="btn-erp-outline" (click)="openRevisionModal(selectedSauda)">
+          <i class="fa-solid fa-clock-rotate-left me-1"></i> Revision History
+        </button>
+        @if (selectedSauda.status !== "Voided") {
+        <button type="button" class="btn-erp-danger" (click)="openVoidModal(selectedSauda)">
+          <i class="fa-solid fa-ban me-1"></i> Void Sauda
+        </button>
+        @if (
+        selectedSauda.saudaType === "Forward" &&
+        selectedSauda.status === "On Hold"
+        ) {
+        <button type="button" class="btn-erp-primary" [disabled]="isExecutingForward"
+          (click)="executeForwardSauda(selectedSauda)" title="Execute Forward Sauda to convert it into an Active Deal">
+          <i class="fa-solid fa-play me-1"></i>
+          {{ isExecutingForward ? "Executing..." : "Execute Forward Sauda" }}
+        </button>
+        }
+        @if (selectedSauda.amendmentStatus === "Pending Approval") {
+        <button type="button" class="btn-erp-primary" disabled
+          title="An amendment is currently pending Checker approval. Further edits are locked (AF-07).">
+          <i class="fa-solid fa-lock me-1"></i> Amendment Pending
+        </button>
+        } @else {
+        <button type="button" class="btn-erp-primary" (click)="openEditForm(selectedSauda)">
+          <i class="fa-solid fa-pen-to-square me-1"></i> Edit Sauda
+        </button>
+        }
+        }
       </div>
     </div>
   </div>
+</div>
 }
 
 <!-- ══════════════════════════════════════════════════════════════════ -->
 <!-- Screen 4: Sauda Revision History Modal                             -->
 <!-- ══════════════════════════════════════════════════════════════════ -->
 @if (isRevisionOpen && selectedSauda) {
-  <div class="modal-backdrop-erp" (click)="closeAllModals()">
-    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
-      <div class="modal-header-erp">
-        <div>
-          <h3 class="modal-title-erp">
-            Revision History — {{ selectedSauda.saudaNo }}
-          </h3>
-          <p class="modal-sub-erp">
-            Complete audit trail of all contract changes ({{
-              selectedSauda.revisions.length
-            }}
-            versions)
-          </p>
-        </div>
-        <button type="button" class="close-btn" (click)="closeAllModals()">
-          <i class="fa-solid fa-xmark"></i>
+<div class="modal-backdrop-erp" (click)="closeAllModals()">
+  <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+    <div class="modal-header-erp">
+      <div>
+        <h3 class="modal-title-erp">
+          Revision &amp; Amendment History — {{ selectedSauda.saudaNo }}
+        </h3>
+        <p class="modal-sub-erp">
+          Complete audit trail ({{ revisionsList.length }} revisions &bull;
+          {{ amendmentHistoryList.length }} amendments)
+        </p>
+      </div>
+      <button type="button" class="close-btn" (click)="closeAllModals()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="modal-body-erp">
+      <div class="d-flex gap-2 mb-3">
+        <button type="button" [class]="
+              revisionActiveTab === 'revisions'
+                ? 'btn-erp-primary btn-sm-erp'
+                : 'btn-erp-outline btn-sm-erp'
+            " (click)="revisionActiveTab = 'revisions'">
+          Revisions ({{ revisionsList.length }})
+        </button>
+        <button type="button" [class]="
+              revisionActiveTab === 'amendments'
+                ? 'btn-erp-primary btn-sm-erp'
+                : 'btn-erp-outline btn-sm-erp'
+            " (click)="revisionActiveTab = 'amendments'">
+          Amendment History ({{ amendmentHistoryList.length }})
         </button>
       </div>
 
-      <div class="modal-body-erp">
-        <div class="timeline-list">
-          @for (
-            rev of selectedSauda.revisions.slice().reverse();
-            track rev.version
-          ) {
-            <div class="timeline-card">
-              <div class="timeline-head">
-                <div class="d-flex align-items-center gap-2">
-                  <span class="fw-bold text-dark">{{ rev.action }}</span>
-                </div>
-                <span class="text-muted small">
-                  {{ rev.changedBy }} &bull; {{ rev.changedAt }}
-                </span>
-              </div>
-              <div class="timeline-reason">
-                <strong>Reason:</strong> {{ rev.reason }}
-              </div>
-              @if (rev.changes.length > 0) {
-                <table class="diff-table">
-                  <thead>
-                    <tr>
-                      <th>Field</th>
-                      <th>Previous Value</th>
-                      <th>Updated Value</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (diff of rev.changes; track diff.field) {
-                      <tr>
-                        <td class="fw-semibold">{{ diff.field }}</td>
-                        <td class="text-muted">{{ diff.oldValue }}</td>
-                        <td class="text-primary fw-semibold">
-                          {{ diff.newValue }}
-                        </td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              }
+      @if (isRevisionLoading) {
+      <div class="text-center text-muted py-4">
+        Loading history...
+      </div>
+      } @else if (revisionActiveTab === "revisions") {
+      @if (revisionsList.length === 0) {
+      <div class="helper-note-box">
+        No revisions recorded for this Sauda yet.
+      </div>
+      } @else {
+      <div class="timeline-list">
+        @for (rev of revisionsList.slice().reverse(); track $index) {
+        <div class="timeline-card">
+          <div class="timeline-head">
+            <div class="d-flex align-items-center gap-2">
+              <span class="fw-bold text-dark">
+                v{{ rev.version }} &bull; {{ rev.action }}
+              </span>
             </div>
+            <span class="text-muted small">
+              {{ rev.changedBy }} &bull; {{ rev.changedAt }}
+            </span>
+          </div>
+          <div class="timeline-reason">
+            <strong>Reason:</strong> {{ rev.reason }}
+          </div>
+          @if (rev.changes.length > 0) {
+          <table class="diff-table">
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Previous Value</th>
+                <th>Updated Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (diff of rev.changes; track $index) {
+              <tr>
+                <td class="fw-semibold">{{ diff.field }}</td>
+                <td class="text-muted">{{ diff.oldValue }}</td>
+                <td class="text-primary fw-semibold">
+                  {{ diff.newValue }}
+                </td>
+              </tr>
+              }
+            </tbody>
+          </table>
           }
         </div>
-
-        <div class="modal-footer-erp">
-          <button
-            type="button"
-            class="btn-erp-primary"
-            (click)="closeAllModals()"
-          >
-            Close
-          </button>
+        }
+      </div>
+      }
+      } @else {
+      @if (amendmentHistoryList.length === 0) {
+      <div class="helper-note-box">
+        No amendment history found for this Sauda.
+      </div>
+      } @else {
+      <div class="timeline-list">
+        @for (am of amendmentHistoryList; track am.id) {
+        <div class="timeline-card">
+          <div class="timeline-head">
+            <div class="d-flex align-items-center gap-2">
+              <span class="fw-bold text-dark">
+                Amendment #{{ am.id }}
+              </span>
+              <span class="status-badge" [ngClass]="getAmendmentBadgeClass(am.status)">
+                {{ am.status }}
+              </span>
+            </div>
+            <span class="text-muted small">
+              {{ am.makerName }} &bull; {{ am.submittedAt }}
+            </span>
+          </div>
+          <div class="timeline-reason">
+            <strong>Reason:</strong> {{ am.reason }}
+          </div>
+          @if (am.checkerName || am.decidedAt) {
+          <div class="small text-muted mb-2">
+            Reviewed by <strong>{{ am.checkerName || "Admin" }}</strong>
+            @if (am.decidedAt) {
+            &bull; {{ am.decidedAt }}
+            }
+          </div>
+          }
+          @if (am.rejectionReason) {
+          <div class="small text-danger mb-2">
+            <strong>Rejection Reason:</strong> {{ am.rejectionReason }}
+          </div>
+          }
+          @if (am.changes.length > 0) {
+          <table class="diff-table">
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Previous Value</th>
+                <th>Proposed Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (diff of am.changes; track $index) {
+              <tr>
+                <td class="fw-semibold">{{ diff.field }}</td>
+                <td class="text-muted">{{ diff.oldValue }}</td>
+                <td class="text-primary fw-semibold">
+                  {{ diff.newValue }}
+                </td>
+              </tr>
+              }
+            </tbody>
+          </table>
+          }
         </div>
+        }
+      </div>
+      }
+      }
+
+      <div class="modal-footer-erp">
+        <button type="button" class="btn-erp-primary" (click)="closeAllModals()">
+          Close
+        </button>
       </div>
     </div>
   </div>
+</div>
 }
 
 <!-- ══════════════════════════════════════════════════════════════════ -->
 <!-- Screen 5: Void Confirmation Modal                                  -->
 <!-- ══════════════════════════════════════════════════════════════════ -->
 @if (isVoidOpen && selectedSauda) {
-  <div class="modal-backdrop-erp" (click)="closeAllModals()">
-    <div class="modal-panel modal-md" (click)="$event.stopPropagation()">
-      <div class="modal-header-erp">
-        <div>
-          <h3 class="modal-title-erp text-danger">
-            Void Sauda — {{ selectedSauda.saudaNo }}
-          </h3>
-          <p class="modal-sub-erp">
-            Voiding locks this contract permanently and keeps it in audit
-            records.
-          </p>
-        </div>
-        <button type="button" class="close-btn" (click)="closeAllModals()">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
+<div class="modal-backdrop-erp" (click)="closeAllModals()">
+  <div class="modal-panel modal-md" (click)="$event.stopPropagation()">
+    <div class="modal-header-erp">
+      <div>
+        <h3 class="modal-title-erp text-danger">
+          Void Sauda — {{ selectedSauda.saudaNo }}
+        </h3>
+        <p class="modal-sub-erp">
+          Voiding locks this contract permanently and keeps it in audit
+          records.
+        </p>
+      </div>
+      <button type="button" class="close-btn" (click)="closeAllModals()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <form [formGroup]="voidForm" (ngSubmit)="confirmVoid()" class="modal-body-erp">
+      @if (linkedTrucks.length > 0) {
+      <div class="alert-erp alert-danger-erp mb-3">
+        <strong>Business Rule Block:</strong>
+        {{ linkedTrucks.length }} active truck entry(s) are linked to
+        <strong>{{ selectedSauda.saudaNo }}</strong>. Remove active truck entries first before voiding this Sauda.
+      </div>
+      } @else {
+      <div class="alert-erp alert-warning-erp mb-3">
+        You are about to void <strong>{{ selectedSauda.partyName }}</strong>'s contract for <strong>{{
+          selectedSauda.commodity }}</strong>. This action cannot be undone.
+      </div>
+      }
+
+      @if (voidError) {
+      <div class="alert-erp alert-danger-erp mb-3">{{ voidError }}</div>
+      }
+
+      <div class="field-group">
+        <label>Mandatory Void Reason <span class="req">*</span></label>
+        <textarea rows="3" formControlName="reason" class="erp-input"
+          placeholder="State clear reason for voiding (minimum 10 characters)..."></textarea>
+        @if (
+        voidForm.get("reason")?.touched && voidForm.get("reason")?.invalid
+        ) {
+        <span class="field-err">Please enter at least 10 characters.</span>
+        }
       </div>
 
-      <form
-        [formGroup]="voidForm"
-        (ngSubmit)="confirmVoid()"
-        class="modal-body-erp"
-      >
-        @if (linkedTrucks.length > 0) {
-          <div class="alert-erp alert-danger-erp mb-3">
-            <strong>Business Rule Block:</strong>
-            {{ linkedTrucks.length }} active truck entry(s) are linked to
-            <strong>{{ selectedSauda.saudaNo }}</strong
-            >. Remove active truck entries first before voiding this Sauda.
-          </div>
-        } @else {
-          <div class="alert-erp alert-warning-erp mb-3">
-            You are about to void <strong>{{ selectedSauda.partyName }}</strong
-            >'s contract for <strong>{{ selectedSauda.commodity }}</strong
-            >. This action cannot be undone.
-          </div>
-        }
+      <label class="confirm-check mt-3">
+        <input type="checkbox" formControlName="confirmed" />
+        <span>I confirm this Sauda contract should be permanently voided.</span>
+      </label>
 
-        @if (voidError) {
-          <div class="alert-erp alert-danger-erp mb-3">{{ voidError }}</div>
-        }
-
-        <div class="field-group">
-          <label>Mandatory Void Reason <span class="req">*</span></label>
-          <textarea
-            rows="3"
-            formControlName="reason"
-            class="erp-input"
-            placeholder="State clear reason for voiding (minimum 10 characters)..."
-          ></textarea>
-          @if (
-            voidForm.get("reason")?.touched && voidForm.get("reason")?.invalid
-          ) {
-            <span class="field-err">Please enter at least 10 characters.</span>
-          }
-        </div>
-
-        <label class="confirm-check mt-3">
-          <input type="checkbox" formControlName="confirmed" />
-          <span
-            >I confirm this Sauda contract should be permanently voided.</span
-          >
-        </label>
-
-        <div class="modal-footer-erp">
-          <button
-            type="button"
-            class="btn-erp-ghost"
-            (click)="closeAllModals()"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            class="btn-erp-danger"
-            [disabled]="linkedTrucks.length > 0"
-          >
-            <i class="fa-solid fa-ban me-1"></i> Confirm Void Sauda
-          </button>
-        </div>
-      </form>
-    </div>
+      <div class="modal-footer-erp">
+        <button type="button" class="btn-erp-ghost" (click)="closeAllModals()">
+          Cancel
+        </button>
+        <button type="submit" class="btn-erp-danger" [disabled]="linkedTrucks.length > 0 || isSubmittingVoid">
+          <i class="fa-solid fa-ban me-1"></i>
+          {{ isSubmittingVoid ? "Voiding..." : "Confirm Void Sauda" }}
+        </button>
+      </div>
+    </form>
   </div>
+</div>
 }
 
 <!-- ══════════════════════════════════════════════════════════════════ -->
 <!-- Screen 6: Checker Review Amendment Modal (AF-05, AF-06, BR-SA-26)   -->
 <!-- ══════════════════════════════════════════════════════════════════ -->
-@if (isReviewOpen && selectedSauda && selectedSauda.pendingAmendment) {
-  <div class="modal-backdrop-erp" (click)="closeAllModals()">
-    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
-      <div class="modal-header-erp">
-        <div>
-          <div class="d-flex align-items-center gap-2">
-            <h3 class="modal-title-erp mb-0">
-              Review Amendment — {{ selectedSauda.saudaNo }}
-            </h3>
-            <span class="status-badge badge-amber">Pending Approval</span>
-          </div>
-          <p class="modal-sub-erp">
-            Maker-Checker Review &bull; Submitted by
-            <strong>{{ selectedSauda.pendingAmendment.maker }}</strong> on
-            {{ selectedSauda.pendingAmendment.submittedAt }}
-          </p>
+@if (isReviewOpen && selectedSauda && (selectedSauda.pendingAmendment || isReviewLoading)) {
+<div class="modal-backdrop-erp" (click)="closeAllModals()">
+  <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+    <div class="modal-header-erp">
+      <div>
+        <div class="d-flex align-items-center gap-2">
+          <h3 class="modal-title-erp mb-0">
+            Review Amendment — {{ selectedSauda.pendingAmendment?.saudaNo || selectedSauda.saudaNo }}
+          </h3>
+          <span class="status-badge badge-amber">{{ selectedSauda.pendingAmendment?.status || "Pending Approval"
+            }}</span>
         </div>
-        <button type="button" class="close-btn" (click)="closeAllModals()">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
+        @if (selectedSauda.pendingAmendment) {
+        <p class="modal-sub-erp">
+          Maker-Checker Review &bull; Submitted by
+          <strong>{{ selectedSauda.pendingAmendment.maker }}</strong> on
+          {{ selectedSauda.pendingAmendment.submittedAt }}
+        </p>
+        }
+      </div>
+      <button type="button" class="close-btn" (click)="closeAllModals()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <div class="modal-body-erp">
+      @if (reviewError) {
+      <div class="alert-erp alert-danger-erp mb-3">
+        <i class="fa-solid fa-triangle-exclamation me-2"></i>{{ reviewError }}
+      </div>
+      }
+
+      @if (isReviewLoading && !selectedSauda.pendingAmendment) {
+      <div class="text-center text-muted py-4">
+        Loading amendment details...
+      </div>
+      } @else if (selectedSauda.pendingAmendment) {
+      <div class="amendment-callout-card mb-3">
+        <div class="callout-head">
+          <i class="fa-solid fa-comment-dots text-primary me-2"></i>
+          <strong>Proposed Reason for Revision:</strong>
+        </div>
+        <div class="callout-text">
+          {{ selectedSauda.pendingAmendment.reason }}
+        </div>
       </div>
 
-      <div class="modal-body-erp">
-        @if (reviewError) {
-          <div class="alert-erp alert-danger-erp mb-3">
-            <i class="fa-solid fa-triangle-exclamation me-2"></i
-            >{{ reviewError }}
-          </div>
-        }
-
-        <div class="amendment-callout-card mb-3">
-          <div class="callout-head">
-            <i class="fa-solid fa-comment-dots text-primary me-2"></i>
-            <strong>Proposed Reason for Revision:</strong>
-          </div>
-          <div class="callout-text">
-            {{ selectedSauda.pendingAmendment.reason }}
-          </div>
+      <div class="mb-3">
+        <h4 class="sub-section-title">
+          Comparison: Active Contract vs Proposed Revision ({{
+          selectedSauda.pendingAmendment.changes.length
+          }}
+          differences)
+        </h4>
+        <div class="table-responsive border rounded-3">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th style="width: 25%">Field</th>
+                <th style="width: 35%">Active Contract Value</th>
+                <th style="width: 40%">Proposed Amendment Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (
+              diff of selectedSauda.pendingAmendment.changes;
+              track $index
+              ) {
+              <tr>
+                <td class="fw-semibold text-dark">{{ diff.field }}</td>
+                <td class="text-muted">{{ diff.oldValue }}</td>
+                <td class="text-primary fw-semibold">
+                  {{ diff.newValue }}
+                </td>
+              </tr>
+              }
+            </tbody>
+          </table>
         </div>
+      </div>
 
-        <div class="mb-3">
-          <h4 class="sub-section-title">
-            Comparison: Active Contract vs Proposed Revision ({{
-              selectedSauda.pendingAmendment.changes.length
-            }}
-            differences)
-          </h4>
-          <div class="table-responsive border rounded-3">
-            <table class="erp-table">
-              <thead>
-                <tr>
-                  <th style="width: 25%">Field</th>
-                  <th style="width: 35%">Active Contract Value</th>
-                  <th style="width: 40%">Proposed Amendment Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (
-                  diff of selectedSauda.pendingAmendment.changes;
-                  track diff.field
-                ) {
-                  <tr>
-                    <td class="fw-semibold text-dark">{{ diff.field }}</td>
-                    <td class="text-muted">{{ diff.oldValue }}</td>
-                    <td class="text-primary fw-semibold">
-                      {{ diff.newValue }}
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
+      @if (showRejectionInput) {
+      <div class="rejection-box-panel mb-3">
+        <div class="field-group">
+          <label class="fw-bold text-danger mb-1">
+            <i class="fa-solid fa-circle-exclamation me-1"></i>Mandatory
+            Rejection Reason (min 5 characters, BR-SA-30):
+          </label>
+          <textarea rows="3" [(ngModel)]="rejectionReason" class="erp-input"
+            placeholder="State reason why this proposed amendment is rejected..."></textarea>
         </div>
-
-        @if (showRejectionInput) {
-          <div class="rejection-box-panel mb-3">
-            <label class="fw-bold text-danger mb-2">
-              <i class="fa-solid fa-circle-exclamation me-1"></i>Mandatory
-              Rejection Reason (min 5 characters, BR-SA-30):
-            </label>
-            <textarea
-              rows="3"
-              [(ngModel)]="rejectionReason"
-              class="erp-input"
-              placeholder="State reason why this proposed amendment is rejected..."
-            ></textarea>
-            <div class="d-flex justify-content-end gap-2 mt-2">
-              <button
-                type="button"
-                class="btn-erp-ghost"
-                (click)="showRejectionInput = false"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                class="btn-erp-danger"
-                (click)="confirmRejection()"
-              >
-                <i class="fa-solid fa-ban me-1"></i> Confirm Rejection
-              </button>
-            </div>
-          </div>
-        }
-
-        <div class="modal-footer-erp">
-          <button
-            type="button"
-            class="btn-erp-ghost"
-            (click)="closeAllModals()"
-          >
-            Close
+        <div class="d-flex justify-content-end gap-2 mt-3">
+          <button type="button" class="btn-erp-ghost" [disabled]="isSubmittingReview"
+            (click)="showRejectionInput = false">
+            Cancel
           </button>
-          @if (!showRejectionInput) {
-            <button
-              type="button"
-              class="btn-erp-danger"
-              (click)="startRejection()"
-            >
-              <i class="fa-solid fa-xmark me-1"></i> Reject Amendment
-            </button>
-            <button
-              type="button"
-              class="btn-erp-primary"
-              (click)="approvePendingAmendment()"
-            >
-              <i class="fa-solid fa-check me-1"></i> Approve Amendment
-            </button>
-          }
+          <button type="button" class="btn-erp-danger" [disabled]="isSubmittingReview" (click)="confirmRejection()">
+            <i class="fa-solid fa-ban me-1"></i>
+            {{ isSubmittingReview ? "Rejecting..." : "Confirm Rejection" }}
+          </button>
         </div>
       </div>
+      }
+
+      <div class="modal-footer-erp">
+        <button type="button" class="btn-erp-ghost" [disabled]="isSubmittingReview" (click)="closeAllModals()">
+          Close
+        </button>
+        @if (!showRejectionInput) {
+        <button type="button" class="btn-erp-danger" [disabled]="isSubmittingReview" (click)="startRejection()">
+          <i class="fa-solid fa-xmark me-1"></i> Reject Amendment
+        </button>
+        <button type="button" class="btn-erp-primary" [disabled]="isSubmittingReview"
+          (click)="approvePendingAmendment()">
+          <i class="fa-solid fa-check me-1"></i>
+          {{ isSubmittingReview ? "Approving..." : "Approve Amendment" }}
+        </button>
+        }
+      </div>
+      }
     </div>
   </div>
+</div>
 }
 
 <!-- Add Party Modal (UC-FIN-03 & Sauda Management) -->
 @if (showAddPartyModal) {
-  <div class="modal-backdrop-erp" (click)="closeAddPartyModal()">
-    <div class="modal-panel modal-md" (click)="$event.stopPropagation()">
-      <div class="modal-header-erp">
-        <div>
-          <h3 class="modal-title-erp">Add New Party</h3>
-          <p class="modal-sub-erp">
-            New parties become available in Sauda Management &amp; Party
-            Management
-          </p>
+<div class="modal-backdrop-erp" (click)="closeAddPartyModal()">
+  <div class="modal-panel modal-md" (click)="$event.stopPropagation()">
+    <div class="modal-header-erp">
+      <div>
+        <h3 class="modal-title-erp">Add New Party</h3>
+        <p class="modal-sub-erp">
+          New parties become available in Sauda Management &amp; Party
+          Management
+        </p>
+      </div>
+      <button type="button" class="close-btn" (click)="closeAddPartyModal()">
+        <i class="fa-solid fa-xmark"></i>
+      </button>
+    </div>
+
+    <form (ngSubmit)="submitNewParty()" class="modal-body-erp">
+      @if (partyError) {
+      <div class="alert-erp alert-danger-erp mb-3">{{ partyError }}</div>
+      }
+
+      <div class="form-grid-2">
+        <div class="field-group ledger-span-2">
+          <label>Party Name <span class="req">*</span></label>
+          <input type="text" class="erp-input" name="name" [(ngModel)]="newPartyForm.name"
+            placeholder="e.g. Goyal Cold Storage" />
         </div>
-        <button type="button" class="close-btn" (click)="closeAddPartyModal()">
-          <i class="fa-solid fa-xmark"></i>
-        </button>
+
+        <div class="field-group">
+          <label>Contact Phone <span class="req">*</span></label>
+          <input type="text" maxlength="10" class="erp-input" name="phone" [(ngModel)]="newPartyForm.phone"
+            placeholder="10-digit mobile number" />
+        </div>
+
+        <div class="field-group">
+          <label>Email Address</label>
+          <input type="email" class="erp-input" name="email" [(ngModel)]="newPartyForm.email"
+            placeholder="e.g. contact@party.com" />
+        </div>
+
+        <div class="field-group ledger-span-2">
+          <label>Default Credit Days</label>
+          <input type="number" min="0" class="erp-input" name="defaultCreditDays"
+            [(ngModel)]="newPartyForm.defaultCreditDays" placeholder="e.g. 15" />
+        </div>
       </div>
 
-      <form (ngSubmit)="submitNewParty()" class="modal-body-erp">
-        @if (partyError) {
-          <div class="alert-erp alert-danger-erp mb-3">{{ partyError }}</div>
-        }
-
-        <div class="form-grid-2">
-          <div class="field-group ledger-span-2">
-            <label>Party Name <span class="req">*</span></label>
-            <input
-              type="text"
-              class="erp-input"
-              name="name"
-              [(ngModel)]="newPartyForm.name"
-              placeholder="e.g. Goyal Cold Storage"
-            />
-          </div>
-
-          <div class="field-group">
-            <label>Contact Phone</label>
-            <input
-              type="text"
-              maxlength="10"
-              class="erp-input"
-              name="phone"
-              [(ngModel)]="newPartyForm.phone"
-              placeholder="10-digit mobile number"
-            />
-          </div>
-
-          <div class="field-group">
-            <label>Email Address</label>
-            <input
-              type="email"
-              class="erp-input"
-              name="email"
-              [(ngModel)]="newPartyForm.email"
-              placeholder="e.g. contact@party.com"
-            />
-          </div>
-
-          <div class="field-group ledger-span-2">
-            <label>Default Credit Days</label>
-            <input
-              type="number"
-              min="0"
-              class="erp-input"
-              name="defaultCreditDays"
-              [(ngModel)]="newPartyForm.defaultCreditDays"
-              placeholder="e.g. 15"
-            />
-          </div>
-        </div>
-
-        <div class="modal-footer-erp">
-          <button
-            type="button"
-            class="btn-erp-ghost"
-            (click)="closeAddPartyModal()"
-          >
-            Cancel
-          </button>
-          <button type="submit" class="btn-erp-primary">
-            <i class="fa-solid fa-check"></i>
-            <span>Add Party</span>
-          </button>
-        </div>
-      </form>
-    </div>
+      <div class="modal-footer-erp">
+        <button type="button" class="btn-erp-ghost" (click)="closeAddPartyModal()">
+          Cancel
+        </button>
+        <button type="submit" class="btn-erp-primary" [disabled]="isAddingParty">
+          <i class="fa-solid fa-check"></i>
+          <span>{{ isAddingParty ? "Adding..." : "Add Party" }}</span>
+        </button>
+      </div>
+    </form>
   </div>
+</div>
 }
