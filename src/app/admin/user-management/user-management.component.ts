@@ -71,8 +71,9 @@ export class UserManagementComponent implements OnInit {
   filteredUsers: UserViewRecord[] = [];
   firmsList: LookupFirm[] = [];
 
-  // Currently logged-in admin ID
+  // Currently logged-in user ID & role
   currentLoggedInUserId = 0;
+  isOperationsExecutive = false;
 
   // KPI Metrics
   totalUsers = 0;
@@ -116,6 +117,10 @@ export class UserManagementComponent implements OnInit {
 
   ngOnInit(): void {
     this.currentLoggedInUserId = this.jwtService.getpanelUserId();
+    const role =
+      this.jwtService.getadmiRole() || this.jwtService.getUser()?.role || '';
+    this.isOperationsExecutive =
+      String(role).trim().toLowerCase() === 'operations executive';
     this.initForm();
     this.loadFirmsLookup();
     this.loadUsers();
@@ -137,7 +142,13 @@ export class UserManagementComponent implements OnInit {
         [Validators.required, Validators.email, Validators.maxLength(191)],
       ],
       mobile: ['', [Validators.required, Validators.pattern(/^\d{10}$/)]],
-      role: ['Operations Executive', [Validators.required]],
+      role: [
+        {
+          value: 'Operations Executive',
+          disabled: this.isOperationsExecutive,
+        },
+        [Validators.required],
+      ],
       firmIds: [[], [Validators.required, Validators.minLength(1)]],
     });
   }
@@ -282,6 +293,11 @@ export class UserManagementComponent implements OnInit {
       role: 'Operations Executive',
       firmIds: [],
     });
+    if (this.isOperationsExecutive) {
+      this.userForm.get('role')?.disable({ emitEvent: false });
+    } else {
+      this.userForm.get('role')?.enable({ emitEvent: false });
+    }
 
     this.isFormModalOpen = true;
   }
@@ -308,6 +324,11 @@ export class UserManagementComponent implements OnInit {
       role: user.role,
       firmIds: user.firms.map((f) => f.id),
     });
+    if (this.isOperationsExecutive) {
+      this.userForm.get('role')?.disable({ emitEvent: false });
+    } else {
+      this.userForm.get('role')?.enable({ emitEvent: false });
+    }
     this.isFormModalOpen = true;
 
     // Fetch latest user details by ID to prefill edit form
@@ -352,7 +373,7 @@ export class UserManagementComponent implements OnInit {
       return;
     }
 
-    const formVal = this.userForm.value;
+    const formVal = this.userForm.getRawValue();
     const firmIds: number[] = Array.isArray(formVal.firmIds)
       ? formVal.firmIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
       : [];
@@ -363,11 +384,16 @@ export class UserManagementComponent implements OnInit {
       return;
     }
 
+    const effectiveRole: 'Admin' | 'Operations Executive' =
+      this.isOperationsExecutive && !this.isEditMode
+        ? 'Operations Executive'
+        : formVal.role;
+
     const payload: UserPayload = {
       name: (formVal.name || '').trim(),
       email: (formVal.email || '').trim().toLowerCase(),
       mobile: (formVal.mobile || '').trim(),
-      role: formVal.role,
+      role: effectiveRole,
       firm_ids: firmIds,
     };
 

@@ -308,7 +308,9 @@
         <div class="field-group mb-3">
           <label>User Type (Role Access) <span class="req">*</span></label>
           <select formControlName="role" class="erp-select">
+            @if (!isOperationsExecutive || isEditMode) {
             <option value="Admin">Business Owner / Admin</option>
+            }
             <option value="Operations Executive">Operations Executive</option>
           </select>
           <div class="role-help-text">
