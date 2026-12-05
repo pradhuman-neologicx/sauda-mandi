@@ -138,9 +138,13 @@ export interface WarehouseApiItem {
   party?: { id: number; name: string } | null;
   address: string;
   city: string;
+  remarks?: string | null;
+  description?: string | null;
   is_active: boolean;
-  created_by?: number | null;
-  updated_by?: number | null;
+  created_by?: number | { id: number; name: string } | null;
+  updated_by?: number | { id: number; name: string } | null;
+  created_by_name?: string | null;
+  updated_by_name?: string | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -150,6 +154,7 @@ export interface WarehousePayload {
   name: string;
   address: string;
   city: string;
+  remarks?: string | null;
 }
 
 export interface WarehouseListParams extends MasterListParams {

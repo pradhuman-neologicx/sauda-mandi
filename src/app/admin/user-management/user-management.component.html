@@ -42,14 +42,14 @@
 
         <!-- Role Filter -->
         <select class="filter-select" name="selectedRole" [(ngModel)]="selectedRole" (ngModelChange)="onFilterChange()">
-          <option value="All">All Roles</option>
+          <option [ngValue]="'All'">All Roles</option>
           <option value="Admin">Admin Only</option>
           <option value="Operations Executive">Operations Exec Only</option>
         </select>
 
         <!-- Firm Filter -->
         <select class="filter-select" name="selectedFirm" [(ngModel)]="selectedFirm" (ngModelChange)="onFilterChange()">
-          <option value="All">All Firms</option>
+          <option [ngValue]="'All'">All Firms</option>
           @for (f of firmsList; track f.id) {
           <option [ngValue]="f.id">{{ f.name }}</option>
           }
@@ -184,12 +184,12 @@
                 </button>
 
                 <!-- Resend Invite (if pending) -->
-                @if (u.passwordSetupStatus === 'Pending') {
+                <!-- @if (u.passwordSetupStatus === 'Pending') {
                 <button type="button" class="icon-btn btn-resend" (click)="resendInvitation(u)"
                   title="Resend Setup Invitation">
                   <i class="fa-regular fa-paper-plane"></i>
                 </button>
-                }
+                } -->
 
                 <!-- Quick Activate/Deactivate -->
                 <button type="button" class="icon-btn"
@@ -263,7 +263,7 @@
             } @else if (userForm.get('name')?.errors?.['maxlength']) {
             Full name cannot exceed 100 characters.
             } @else if (userForm.get('name')?.errors?.['pattern']) {
-            Full name cannot be blank or contain &lt; or &gt; characters.
+            Full name can only contain letters (A-Z, a-z), spaces, hyphens (-), apostrophes ('), and periods (.). Numbers and special symbols are not allowed.
             }
           </span>
           }

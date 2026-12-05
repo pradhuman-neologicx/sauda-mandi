@@ -415,10 +415,10 @@
           <label>
             {{
             saudaForm.get("saudaType")?.value === "Sales"
-            ? "Buyer (Customer)"
+            ? "Buyer Party"
             : saudaForm.get("saudaType")?.value === "Brokerage"
-            ? "Buyer (Customer)"
-            : "Buyer Party (Optional)"
+            ? "Buyer Party"
+            : "Buyer Party"
             }}
             @if (saudaForm.get("saudaType")?.value !== "Forward") {
             <span class="req">*</span>

@@ -134,7 +134,7 @@ export class UserManagementComponent implements OnInit {
           Validators.required,
           Validators.minLength(2),
           Validators.maxLength(100),
-          Validators.pattern(/^[^<>]*\S[^<>]*$/),
+          Validators.pattern(/^(?=.*[A-Za-z])[A-Za-z\s.'-]+$/),
         ],
       ],
       email: [

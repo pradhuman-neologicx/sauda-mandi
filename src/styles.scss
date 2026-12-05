@@ -76,6 +76,27 @@ body {
 }
 
 
+.ng-dropdown-panel {
+  z-index: 1070 !important;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.14), 0 8px 10px -6px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+
+  .ng-dropdown-panel-items {
+    max-height: 220px !important;
+    overflow-y: auto !important;
+
+    .ng-option {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-size: 13px;
+      padding: 8px 12px;
+    }
+  }
+}
+
 :root {
   color-scheme: light only;
   --background: #f4f7fb;

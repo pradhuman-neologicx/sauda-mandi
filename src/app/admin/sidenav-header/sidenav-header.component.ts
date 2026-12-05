@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Component,
   ElementRef,
   OnInit,
@@ -8,6 +9,7 @@ import {
   OnDestroy,
   inject,
 } from '@angular/core';
+import { finalize } from 'rxjs/operators';
 import { Router, RouterLink } from '@angular/router';
 import {
   AbstractControl,
@@ -72,6 +74,7 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
   private apiService = inject(ApiService);
   private loginService = inject(LoginService);
   private notificationService = inject(NotificationService);
+  private cdr = inject(ChangeDetectorRef);
 
   readonly isMobile = input<boolean>(false);
   readonly toggleCollapsed = output<void>();
@@ -286,23 +289,31 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
     this.isChangingPassword = true;
     this.loginService
       .changePassword(this.changePasswordForm.value)
+      .pipe(
+        finalize(() => {
+          this.isChangingPassword = false;
+          this.cdr.detectChanges();
+        }),
+      )
       .subscribe({
         next: (res: any) => {
-          this.isChangingPassword = false;
           if (res?.status === 200) {
+            this.closeChangePasswordModal();
+            this.jwtService.clearStorage();
+            this.isLoggedIn = false;
             this.notificationService.show(
-              res.message || 'Password changed successfully',
+              res.message ||
+                'Password changed successfully. Please sign in again.',
               'success',
               3000,
             );
-            this.closeChangePasswordModal();
+            this.router.navigate(['/sign_in'], { replaceUrl: true });
           } else {
             this.changePasswordError =
               res?.message || 'Failed to change password';
           }
         },
         error: (err: any) => {
-          this.isChangingPassword = false;
           this.changePasswordError =
             err?.error?.message || err?.message || 'Failed to change password';
         },
@@ -326,24 +337,26 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
   successName: any = '';
 
   logout() {
-    this.apiService.post('auth/logout', {}).subscribe({
+    this.loginService.Adminlogout().subscribe({
       next: (response: any) => {
-        if (response.status === 200 || response.status === 204) {
+        if (response?.status === 200 || response?.status === 204) {
           this.jwtService.clearStorage();
-          this.router.navigate(['/sign_in']);
+          this.isLoggedIn = false;
+          this.router.navigate(['/sign_in'], { replaceUrl: true });
           this.notificationService.show(
             response.message || 'Logged out successfully',
             'success',
             3000,
           );
         } else {
-          this.errorMessage = response.message || 'Logout failed';
+          this.errorMessage = response?.message || 'Logout failed';
         }
       },
       error: (err: any) => {
         // Even on error, it's safer to clear storage and logout
         this.jwtService.clearStorage();
-        this.router.navigate(['/sign_in']);
+        this.isLoggedIn = false;
+        this.router.navigate(['/sign_in'], { replaceUrl: true });
         this.notificationService.show(err.message, 'error', 2000);
       },
     });

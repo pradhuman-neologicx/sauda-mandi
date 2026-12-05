@@ -15,6 +15,7 @@ import {
   Validators,
 } from '@angular/forms';
 import { NgxPaginationModule } from 'ngx-pagination';
+import { NgSelectModule } from '@ng-select/ng-select';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   MastersService,
@@ -38,7 +39,10 @@ export interface WarehouseViewModel {
   name: string;
   address: string;
   city: string;
+  remarks: string;
   isActive: boolean;
+  createdBy: string;
+  updatedBy: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -46,7 +50,13 @@ export interface WarehouseViewModel {
 @Component({
   selector: 'app-warehouse',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, NgxPaginationModule],
+  imports: [
+    CommonModule,
+    ReactiveFormsModule,
+    FormsModule,
+    NgxPaginationModule,
+    NgSelectModule,
+  ],
   templateUrl: './warehouse.component.html',
   styleUrl: './warehouse.component.scss',
   changeDetection: ChangeDetectionStrategy.Eager,
@@ -60,6 +70,9 @@ export class WarehouseComponent implements OnInit {
 
   warehouses: WarehouseViewModel[] = [];
   parties: PartyLookupItem[] = [];
+  partyFilterOptions: Array<{ label: string; value: number | 'all' }> = [
+    { label: 'All Parties', value: 'all' },
+  ];
 
   // Search & Filter controls
   searchTerm = '';
@@ -143,6 +156,7 @@ export class WarehouseComponent implements OnInit {
           Validators.pattern(/^[^<>]*$/),
         ],
       ],
+      remarks: ['', [Validators.maxLength(500)]],
     });
   }
 
@@ -158,10 +172,15 @@ export class WarehouseComponent implements OnInit {
             id: Number(p.id),
             name: p.name ?? '',
           }));
+          this.partyFilterOptions = [
+            { label: 'All Parties', value: 'all' },
+            ...this.parties.map((p) => ({ label: p.name, value: p.id })),
+          ];
           this.cdr.detectChanges();
         },
         error: () => {
           this.parties = [];
+          this.partyFilterOptions = [{ label: 'All Parties', value: 'all' }];
           this.cdr.detectChanges();
         },
       });
@@ -227,6 +246,17 @@ export class WarehouseComponent implements OnInit {
       this.parties.find((p) => p.id === partyId)?.name ||
       '—';
 
+    const createdBy =
+      typeof item.created_by === 'object' && item.created_by !== null
+        ? item.created_by.name
+        : item.created_by_name ||
+          (item.created_by ? String(item.created_by) : 'System');
+    const updatedBy =
+      typeof item.updated_by === 'object' && item.updated_by !== null
+        ? item.updated_by.name
+        : item.updated_by_name ||
+          (item.updated_by ? String(item.updated_by) : 'System');
+
     return {
       id: Number(item.id),
       partyId,
@@ -234,7 +264,10 @@ export class WarehouseComponent implements OnInit {
       name: item.name ?? '',
       address: item.address ?? '',
       city: item.city ?? '',
+      remarks: item.remarks ?? item.description ?? '',
       isActive: Boolean(item.is_active),
+      createdBy,
+      updatedBy,
       createdAt: this.formatDate(item.created_at),
       updatedAt: this.formatDate(item.updated_at),
     };
@@ -268,7 +301,10 @@ export class WarehouseComponent implements OnInit {
     this.onSearch();
   }
 
-  onPartyFilterChange(): void {
+  onPartyFilterChange(value?: number | 'all' | null): void {
+    if (value !== undefined) {
+      this.partyFilter = value ?? 'all';
+    }
     this.onSearch();
   }
 
@@ -357,6 +393,7 @@ export class WarehouseComponent implements OnInit {
       name: '',
       address: '',
       city: '',
+      remarks: '',
     });
     this.isModalOpen = true;
   }
@@ -370,6 +407,7 @@ export class WarehouseComponent implements OnInit {
       name: w.name,
       address: w.address,
       city: w.city,
+      remarks: w.remarks || '',
     });
     this.isModalOpen = true;
 
@@ -387,6 +425,7 @@ export class WarehouseComponent implements OnInit {
               name: mapped.name,
               address: mapped.address,
               city: mapped.city,
+              remarks: mapped.remarks || '',
             });
             this.cdr.detectChanges();
           }
@@ -408,6 +447,7 @@ export class WarehouseComponent implements OnInit {
       name: typeof raw.name === 'string' ? raw.name.trim() : raw.name,
       address: typeof raw.address === 'string' ? raw.address.trim() : raw.address,
       city: typeof raw.city === 'string' ? raw.city.trim() : raw.city,
+      remarks: typeof raw.remarks === 'string' ? raw.remarks.trim() : raw.remarks,
     });
 
     if (this.warehouseForm.invalid) {
@@ -417,11 +457,13 @@ export class WarehouseComponent implements OnInit {
     }
 
     const val = this.warehouseForm.value;
+    const remarksTrimmed = typeof val.remarks === 'string' ? val.remarks.trim() : '';
     const payload: WarehousePayload = {
       party_id: Number(val.party_id),
       name: val.name,
       address: val.address,
       city: val.city,
+      remarks: remarksTrimmed ? remarksTrimmed : null,
     };
 
     this.isSubmitting = true;

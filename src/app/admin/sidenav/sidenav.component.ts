@@ -195,7 +195,7 @@ export class SidenavComponent implements OnInit {
     this.loginService.Adminlogout().subscribe({
       next: (response: any) => {
         this.jwtService.clearStorage();
-        this.router.navigate(['/sign_in']);
+        this.router.navigate(['/sign_in'], { replaceUrl: true });
         this.notificationService.show(
           response.message || 'Logged out successfully',
           'success',
@@ -204,7 +204,7 @@ export class SidenavComponent implements OnInit {
       },
       error: (err: any) => {
         this.jwtService.clearStorage();
-        this.router.navigate(['/sign_in']);
+        this.router.navigate(['/sign_in'], { replaceUrl: true });
         this.notificationService.show(err.message, 'error', 3000);
       },
     });

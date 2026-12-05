@@ -36,13 +36,22 @@
 
         <!-- Party Filter Dropdown -->
         <div class="filter-group">
-          <select class="filter-select" [(ngModel)]="partyFilter" name="partyFilter"
-            (ngModelChange)="onPartyFilterChange()">
-            <option value="all">All Parties</option>
-            @for (p of parties; track p.id) {
-            <option [ngValue]="p.id">{{ p.name }}</option>
-            }
-          </select>
+          <ng-select
+            class="erp-ng-select-single warehouse-filter-party-select"
+            [(ngModel)]="partyFilter"
+            name="partyFilter"
+            [items]="partyFilterOptions"
+            bindLabel="label"
+            bindValue="value"
+            [multiple]="false"
+            [searchable]="true"
+            [clearable]="partyFilter !== 'all'"
+            placeholder="All Parties"
+            notFoundText="No party found"
+            appendTo="body"
+            (ngModelChange)="onPartyFilterChange($event)"
+          >
+          </ng-select>
         </div>
       </div>
 
@@ -226,12 +235,20 @@
         <!-- Party -->
         <div class="field-group mb-3">
           <label>Party <span class="req">*</span></label>
-          <select formControlName="party_id" class="erp-input">
-            <option [ngValue]="null">Select Party...</option>
-            @for (p of parties; track p.id) {
-            <option [ngValue]="p.id">{{ p.name }}</option>
-            }
-          </select>
+          <ng-select
+            class="erp-ng-select-single warehouse-party-select"
+            formControlName="party_id"
+            [items]="parties"
+            bindLabel="name"
+            bindValue="id"
+            [multiple]="false"
+            [searchable]="true"
+            [clearable]="true"
+            placeholder="Select Party..."
+            notFoundText="No party found"
+            appendTo="body"
+          >
+          </ng-select>
           @if (warehouseForm.get('party_id')?.touched && warehouseForm.get('party_id')?.invalid) {
           <span class="field-error">Party selection is mandatory.</span>
           }
@@ -292,6 +309,16 @@
           }
         </div>
 
+        <!-- Description / Remarks (Optional) -->
+        <div class="field-group mb-3">
+          <label>Description / Remarks <span class="text-muted small">(Optional)</span></label>
+          <textarea rows="2" formControlName="remarks" class="erp-input erp-textarea" maxlength="500"
+            placeholder="Optional notes, landmarks, or storage remarks..."></textarea>
+          @if (warehouseForm.get('remarks')?.touched && warehouseForm.get('remarks')?.errors?.['maxlength']) {
+          <span class="field-error">Description / Remarks cannot exceed 500 characters.</span>
+          }
+        </div>
+
 
       </div>
 
@@ -333,11 +360,9 @@
 
 
       <div class="detail-grid">
-        <div class="detail-item full-width-item">
-          <span class="detail-label">Party</span>
-          <span class="detail-val fw-bold text-primary fs-6">
-            <i class="fa-solid fa-user-group me-1"></i>{{ viewingWarehouse.partyName }}
-          </span>
+        <div class="detail-item">
+          <span class="detail-label">Warehouse ID</span>
+          <span class="detail-val fw-semibold text-dark">#{{ viewingWarehouse.id }}</span>
         </div>
 
         <div class="detail-item">
@@ -351,6 +376,13 @@
         </div>
 
         <div class="detail-item">
+          <span class="detail-label">Party</span>
+          <span class="detail-val fw-bold text-primary">
+            <i class="fa-solid fa-user-group me-1"></i>{{ viewingWarehouse.partyName }}
+          </span>
+        </div>
+
+        <div class="detail-item">
           <span class="detail-label">City / Mandi Hub</span>
           <span class="detail-val fw-semibold text-dark">
             <i class="fa-solid fa-location-dot text-danger me-1"></i>{{ viewingWarehouse.city }}
@@ -361,6 +393,11 @@
           <span class="detail-label">Physical Premises Address</span>
           <span class="detail-val text-dark">{{ viewingWarehouse.address }}</span>
         </div>
+
+        <div class="detail-item full-width-item">
+          <span class="detail-label">Description / Remarks</span>
+          <span class="detail-val text-dark">{{ viewingWarehouse.remarks || '—' }}</span>
+        </div>
       </div>
 
       <!-- Audit Metadata Section -->
@@ -369,10 +406,14 @@
         <div class="audit-row">
           <span>Created:</span>
           <strong>{{ viewingWarehouse.createdAt }}</strong>
+          <span class="ms-2">by</span>
+          <strong>{{ viewingWarehouse.createdBy }}</strong>
         </div>
         <div class="audit-row">
           <span>Last Updated:</span>
           <strong>{{ viewingWarehouse.updatedAt }}</strong>
+          <span class="ms-2">by</span>
+          <strong>{{ viewingWarehouse.updatedBy }}</strong>
         </div>
       </div>
     </div>

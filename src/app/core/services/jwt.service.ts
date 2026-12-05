@@ -275,6 +275,13 @@ export class JwtService {
       window.localStorage.removeItem(key);
     });
 
+    // Also remove any other dynamic `sauda_*` keys
+    Object.keys(window.localStorage).forEach((key) => {
+      if (key.startsWith('sauda_')) {
+        window.localStorage.removeItem(key);
+      }
+    });
+
     // Clean up legacy unprefixed keys if present
     [
       'isloggedIn',
