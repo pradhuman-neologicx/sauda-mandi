@@ -1,0 +1,519 @@
+<div class="erp-page">
+  <!-- Header -->
+  <div class="erp-header">
+    <div>
+      <div class="erp-breadcrumb">
+        <a routerLink="/admin/party-management" class="breadcrumb-link">
+          JP-BROCKERS ERP &bull; Party
+        </a>
+        <span> &bull; Party Details</span>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <h1 class="erp-title mb-0">
+          {{ selectedParty?.name || 'Party Details' }}
+        </h1>
+        @if (selectedParty) {
+        <span class="badge-erp" [class.badge-green]="selectedParty.isActive"
+          [class.badge-gray]="!selectedParty.isActive">
+          {{ selectedParty.isActive ? "Active" : "Inactive" }}
+        </span>
+        }
+      </div>
+      <p class="erp-subtitle">
+        Party Profile &bull; All Sauda Deals &bull; Payments &amp; Receipts
+      </p>
+    </div>
+
+    <div class="erp-actions">
+      @if (selectedParty) {
+      <button type="button" class="btn-erp-primary" (click)="openCreatePaymentModal()">
+        <i class="fa-solid fa-plus"></i>
+        <span>New Payment Entry</span>
+      </button>
+      <button type="button" class="btn-erp-outline" (click)="editParty()">
+        <i class="fa-solid fa-pen-to-square"></i>
+        <span>Edit Party</span>
+      </button>
+      }
+      <button type="button" class="btn-erp-ghost" (click)="goBack()">
+        <i class="fa-solid fa-arrow-left"></i>
+        <span>Back to Parties</span>
+      </button>
+    </div>
+  </div>
+
+  @if (isLoading && !selectedParty) {
+  <div class="erp-card p-5 text-center text-muted">
+    <i class="fa-solid fa-spinner fa-spin fs-4 text-primary mb-2"></i>
+    <p class="mb-0">Loading party details...</p>
+  </div>
+  } @else if (loadError && !selectedParty) {
+  <div class="erp-card p-4">
+    <div class="alert-erp alert-danger-erp mb-3">
+      <i class="fa-solid fa-circle-exclamation me-2"></i>{{ loadError }}
+    </div>
+    <button type="button" class="btn-erp-ghost" (click)="goBack()">
+      <i class="fa-solid fa-arrow-left"></i>
+      <span>Back to Parties</span>
+    </button>
+  </div>
+  } @else if (selectedParty) {
+  <div class="erp-card">
+    <!-- Navigation Tabs -->
+    <div class="party-modal-tabs">
+      <button type="button" class="party-tab-btn" [class.active]="activeDetailTab === 'overview'"
+        (click)="setActiveDetailTab('overview')">
+        <i class="fa-solid fa-id-card me-1"></i> Overview &amp; Profile
+      </button>
+
+      <button type="button" class="party-tab-btn" [class.active]="activeDetailTab === 'saudas'"
+        (click)="setActiveDetailTab('saudas')">
+        <i class="fa-solid fa-handshake me-1"></i> Sauda Deals
+        <span class="tab-badge">{{ totalSaudas }}</span>
+      </button>
+
+      <button type="button" class="party-tab-btn" [class.active]="activeDetailTab === 'payments'"
+        (click)="setActiveDetailTab('payments')">
+        <i class="fa-solid fa-money-bill-transfer me-1"></i> Payments &amp;
+        Receipts
+        <span class="tab-badge">{{ totalPaymentsCount }}</span>
+      </button>
+    </div>
+
+    <div class="party-details-body">
+      <!-- ========================================== -->
+      <!-- TAB 1: OVERVIEW & PROFILE                  -->
+      <!-- ========================================== -->
+      @if (activeDetailTab === "overview") {
+      <!-- 1. Party Profile Card -->
+      <div class="view-detail-card mb-3">
+        <div class="view-grid">
+          <div class="view-item">
+            <span class="view-label">Contact Phone</span>
+            <span class="view-val fw-bold">
+              @if (selectedParty.phone) {
+              <a [href]="'tel:' + selectedParty.phone" class="text-decoration-none text-dark">
+                <i class="fa-solid fa-phone text-primary me-1"></i>+91
+                {{ selectedParty.phone }}
+              </a>
+              } @else {
+              <span class="text-muted">Not Provided</span>
+              }
+            </span>
+          </div>
+
+          <div class="view-item">
+            <span class="view-label">Email Address</span>
+            <span class="view-val">
+              @if (selectedParty.email) {
+              <a [href]="'mailto:' + selectedParty.email" class="text-decoration-none text-dark">
+                <i class="fa-solid fa-envelope text-primary me-1"></i>{{ selectedParty.email }}
+              </a>
+              } @else {
+              <span class="text-muted">Not Provided</span>
+              }
+            </span>
+          </div>
+
+          <div class="view-item">
+            <span class="view-label">Default Credit Terms</span>
+            <span class="view-val fw-bold text-primary">
+              {{
+              selectedParty.defaultCreditDays !== null &&
+              selectedParty.defaultCreditDays > 0
+              ? selectedParty.defaultCreditDays + " Days"
+              : "0 Days (Immediate)"
+              }}
+            </span>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- Quick Metrics Grid -->
+      <div class="row g-3">
+        <div class="col-md-6">
+          <div class="p-3 bg-light rounded border text-center cursor-pointer" (click)="setActiveDetailTab('saudas')">
+            <div class="text-muted small text-uppercase fw-bold mb-1">
+              <i class="fa-solid fa-handshake text-primary me-1"></i> Total
+              Saudas
+            </div>
+            <div class="fs-4 fw-bold text-dark">
+              {{ totalSaudas }} Deals
+            </div>
+            <div class="small text-primary mt-1">
+              Click to view all deals &rarr;
+            </div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="p-3 bg-light rounded border text-center cursor-pointer" (click)="setActiveDetailTab('payments')">
+            <div class="text-muted small text-uppercase fw-bold mb-1">
+              <i class="fa-solid fa-money-bill-transfer text-success me-1"></i>
+              Payments Recorded
+            </div>
+            <div class="fs-4 fw-bold text-dark">
+              {{ totalPaymentsCount }} Vouchers
+            </div>
+            <div class="small text-primary mt-1">
+              Click to view payments &rarr;
+            </div>
+          </div>
+        </div>
+      </div>
+      }
+
+      <!-- ========================================== -->
+      <!-- TAB 2: ALL SAUDA DEALS                     -->
+      <!-- ========================================== -->
+      @if (activeDetailTab === "saudas") {
+      <div class="erp-card mb-2">
+        <div class="p-3 border-bottom bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <h4 class="mb-0 fw-bold fs-6 text-dark">
+            <i class="fa-solid fa-handshake me-2 text-primary"></i>
+            All Sauda Deals
+          </h4>
+        </div>
+
+        <div class="table-responsive">
+          <table class="erp-table mb-0">
+            <thead>
+              <tr>
+                <th>Sauda Number</th>
+                <th>Date</th>
+                <th>Type</th>
+                <th>Client Firm</th>
+                <th>Commodities</th>
+                <th class="text-end">Quantity (QTL)</th>
+                <th class="text-end">Deal Value</th>
+                <th>Due Date</th>
+                <th class="text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (isSaudasLoading) {
+              <tr>
+                <td colspan="9" class="text-center py-4 text-muted">
+                  <i class="fa-solid fa-spinner fa-spin me-2 text-primary"></i>Loading sauda deals...
+                </td>
+              </tr>
+              } @else {
+              @for (
+              sauda of partySaudas
+              | paginate
+              : {
+              id: "partySaudasPagination",
+              itemsPerPage: saudaPageSize,
+              currentPage: saudaPage,
+              totalItems: totalSaudas,
+              };
+              track sauda.id
+              ) {
+              <tr>
+                <td class="fw-semibold text-primary font-monospace">
+                  {{ sauda.saudaNo }}
+                </td>
+                <td class="text-nowrap text-muted small">
+                  {{ sauda.saudaDate }}
+                </td>
+                <td>
+                  <span class="fw-semibold" [ngClass]="{
+                            'text-warning': sauda.saudaType === 'Purchase',
+                            'text-success': sauda.saudaType === 'Sales',
+                            'text-primary':
+                              sauda.saudaType === 'Brokerage' ||
+                              sauda.saudaType === 'Direct Sale',
+                            'text-purple': sauda.saudaType === 'Forward',
+                          }">
+                    {{ sauda.saudaType }}
+                  </span>
+                </td>
+                <td class="small">{{ sauda.clientFirm }}</td>
+                <td>{{ sauda.commodity }}</td>
+                <td class="text-end fw-semibold text-dark">
+                  {{ sauda.quantityQtl | number: "1.2-3" }} QTL
+                </td>
+                <td class="text-end fw-bold text-dark">
+                  {{
+                  sauda.totalAmountInr
+                  | currency: "INR" : "symbol" : "1.0-0"
+                  }}
+                </td>
+                <td>
+                  @if (sauda.dueDate) {
+                  <span class="small">{{ sauda.dueDate }}</span>
+                  } @else {
+                  <span class="text-muted">&mdash;</span>
+                  }
+                </td>
+                <td class="text-center">
+                  <span class="status-badge" [ngClass]="getSaudaBadgeClass(sauda.status)">
+                    {{ sauda.status }}
+                  </span>
+                </td>
+              </tr>
+              } @empty {
+              <tr>
+                <td colspan="9" class="erp-table-empty py-4 text-center text-muted">
+                  <i class="fa-solid fa-handshake-slash mb-1 fs-4 text-secondary"></i>
+                  <p class="mb-0">
+                    No Sauda deals recorded for this party yet.
+                  </p>
+                </td>
+              </tr>
+              }
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (!isSaudasLoading && totalSaudas > 0) {
+        <div class="table-footer">
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <div class="table-size-selector">
+              <span>Show</span>
+              <select class="limit-select" [(ngModel)]="saudaPageSize" (ngModelChange)="onSaudaPageSizeChange()">
+                @for (size of pageSizeOptions; track size) {
+                <option [ngValue]="size">{{ size }}</option>
+                }
+              </select>
+              <span>entries</span>
+            </div>
+            <div class="pagination-info">
+              Showing {{ saudaShowingStart }} to {{ saudaShowingEnd }} of
+              {{ totalSaudas }} entries
+            </div>
+          </div>
+          <pagination-controls id="partySaudasPagination" (pageChange)="onSaudaPageChange($event)" [maxSize]="5"
+            [responsive]="true" previousLabel="Prev" nextLabel="Next" class="my-pagination"></pagination-controls>
+        </div>
+        }
+      </div>
+      }
+
+      <!-- ========================================== -->
+      <!-- TAB 3: PAYMENTS & RECEIPTS                 -->
+      <!-- ========================================== -->
+      @if (activeDetailTab === "payments") {
+      <div class="erp-card mb-3">
+        <div class="p-3 border-bottom bg-light d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>
+            <h4 class="mb-0 fw-bold fs-6 text-dark">
+              <i class="fa-solid fa-receipt me-2 text-primary"></i>
+              Payment Entries ({{ totalPaymentsCount }})
+            </h4>
+            <span class="text-muted small">Direct Payment &amp; Receipt Vouchers recorded for {{ selectedParty.name
+              }}</span>
+          </div>
+          <button type="button" class="btn-erp-primary btn-sm" (click)="openCreatePaymentModal()">
+            <i class="fa-solid fa-plus"></i>
+            <span>New Payment Entry</span>
+          </button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="erp-table mb-0">
+            <thead>
+              <tr>
+                <th style="width: 110px">Date</th>
+                <th>Voucher Details</th>
+                <th class="text-end text-success">Received (₹)</th>
+                <th class="text-end text-danger">Payment (₹)</th>
+                <th>Narration</th>
+              </tr>
+            </thead>
+            <tbody>
+              @if (isPaymentsLoading) {
+              <tr>
+                <td colspan="5" class="text-center py-4 text-muted">
+                  <i class="fa-solid fa-spinner fa-spin me-2 text-primary"></i>Loading payment entries...
+                </td>
+              </tr>
+              } @else {
+              @for (
+              pe of partyPaymentEntries
+              | paginate
+              : {
+              id: "partyPaymentsPagination",
+              itemsPerPage: paymentPageSize,
+              currentPage: paymentPage,
+              totalItems: totalPayments,
+              };
+              track pe.id
+              ) {
+              <tr>
+                <td class="text-muted small">{{ pe.entryDate }}</td>
+                <td class="fw-semibold text-dark font-monospace">
+                  <div>{{ pe.voucherDetails }}</div>
+                  @if (pe.invoiceNo) {
+                  <div class="small text-muted fw-normal">Inv: {{ pe.invoiceNo }}</div>
+                  }
+                </td>
+                <td class="text-end fw-bold text-success">
+                  {{
+                  pe.receivedAmount > 0
+                  ? "₹" + (pe.receivedAmount | number: "1.2-2")
+                  : "—"
+                  }}
+                </td>
+                <td class="text-end fw-bold text-danger">
+                  {{
+                  pe.paymentAmount > 0
+                  ? "₹" + (pe.paymentAmount | number: "1.2-2")
+                  : "—"
+                  }}
+                </td>
+                <td class="text-muted small">
+                  {{ pe.narration || "—" }}
+                </td>
+              </tr>
+              } @empty {
+              <tr>
+                <td colspan="5" class="erp-table-empty py-4 text-center text-muted">
+                  <i class="fa-solid fa-receipt mb-1 fs-4 text-secondary"></i>
+                  <p class="mb-0">
+                    No payment entries recorded for this party yet.
+                  </p>
+                </td>
+              </tr>
+              }
+              }
+            </tbody>
+          </table>
+        </div>
+
+        @if (!isPaymentsLoading && totalPayments > 0) {
+        <div class="table-footer">
+          <div class="d-flex align-items-center gap-3 flex-wrap">
+            <div class="table-size-selector">
+              <span>Show</span>
+              <select class="limit-select" [(ngModel)]="paymentPageSize" (ngModelChange)="onPaymentPageSizeChange()">
+                @for (size of pageSizeOptions; track size) {
+                <option [ngValue]="size">{{ size }}</option>
+                }
+              </select>
+              <span>entries</span>
+            </div>
+            <div class="pagination-info">
+              Showing {{ paymentShowingStart }} to {{ paymentShowingEnd }} of
+              {{ totalPayments }} entries
+            </div>
+          </div>
+          <pagination-controls id="partyPaymentsPagination" (pageChange)="onPaymentPageChange($event)" [maxSize]="5"
+            [responsive]="true" previousLabel="Prev" nextLabel="Next" class="my-pagination"></pagination-controls>
+        </div>
+        }
+      </div>
+      }
+    </div>
+  </div>
+  }
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: CREATE PAYMENT ENTRY                                          -->
+  <!-- ==================================================================== -->
+  @if (showCreatePaymentModal) {
+  <div class="modal-backdrop-erp" (click)="closeCreatePaymentModal()">
+    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+      <div class="modal-header-erp">
+        <div class="d-flex align-items-center gap-3">
+          <div class="modal-icon-wrap bg-primary-subtle">
+            <i class="fa-solid fa-receipt text-primary fs-5"></i>
+          </div>
+          <div>
+            <h3 class="modal-title-erp">Create Payment Entry</h3>
+            <p class="modal-sub-erp">
+              Enter Voucher Details &amp; select Party to record payment
+            </p>
+          </div>
+        </div>
+        <button type="button" class="close-btn" (click)="closeCreatePaymentModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="modal-body-erp p-4">
+        <div class="row g-3 mb-3">
+          <!-- DATE -->
+          <div class="col-md-3">
+            <label class="erp-field-label">DATE <span class="text-danger">*</span></label>
+            <input type="date" class="erp-input" [(ngModel)]="entryForm.date" />
+          </div>
+
+          <!-- PARTY -->
+          <div class="col-md-4">
+            <label class="erp-field-label">
+              PARTY <span class="text-danger">*</span>
+            </label>
+            <ng-select class="erp-ng-select-single fw-semibold" [(ngModel)]="entryForm.partyId"
+              (ngModelChange)="onPartySelect($event)" [items]="partiesList" bindLabel="name" bindValue="id"
+              [loading]="isPartiesLoading" [multiple]="false" [searchable]="true" [clearable]="true"
+              placeholder="-- Select Party --" notFoundText="No party found" appendTo="body">
+            </ng-select>
+          </div>
+
+          <!-- VOUCHER (Searchable ng-select with addTag) -->
+          <div class="col-md-5">
+            <label class="erp-field-label">
+              VOUCHER <span class="text-danger">*</span>
+            </label>
+            <ng-select class="erp-ng-select-single fw-semibold" [(ngModel)]="entryForm.voucherDetails"
+              (ngModelChange)="onVoucherChange($event)" [items]="voucherSelectItems" bindLabel="displayLabel"
+              bindValue="value" [addTag]="addManualVoucherTag" [loading]="isVoucherOptionsLoading"
+              [disabled]="!entryForm.partyId" [multiple]="false" [searchable]="true" [clearable]="true"
+              [placeholder]="entryForm.partyId ? 'Select Journal Voucher or type CHQ/UTR...' : 'Select Party first...'"
+              notFoundText="Type to add manual voucher" appendTo="body">
+            </ng-select>
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <!-- RECEIVED -->
+          <div class="col-md-6">
+            <label class="erp-field-label text-success">
+              <i class="fa-solid fa-circle-arrow-down me-1"></i> RECEIVED (₹)
+            </label>
+            <input type="number" min="0" class="erp-input text-success fw-bold" [(ngModel)]="entryForm.received"
+              placeholder="0.00" />
+            <span class="field-hint">Credit / Amount received</span>
+          </div>
+
+          <!-- PAYMENT -->
+          <div class="col-md-6">
+            <label class="erp-field-label text-danger">
+              <i class="fa-solid fa-circle-arrow-up me-1"></i> PAYMENT (₹)
+            </label>
+            <input type="number" min="0" class="erp-input text-danger fw-bold" [(ngModel)]="entryForm.payment"
+              placeholder="0.00" />
+            <span class="field-hint">Debit / Amount paid</span>
+          </div>
+        </div>
+
+        <!-- NARRATION -->
+        <div class="row g-3 mb-2">
+          <div class="col-md-12">
+            <label class="erp-field-label">NARRATION</label>
+            <input type="text" class="erp-input" [(ngModel)]="entryForm.narration"
+              placeholder="Enter payment description, party remarks, or deal settlement reference..." />
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer-erp">
+        <button type="button" class="btn-erp-ghost" (click)="closeCreatePaymentModal()"
+          [disabled]="isSubmittingPayment">
+          Cancel
+        </button>
+        <button type="button" class="btn-erp-outline px-3" (click)="resetEntryForm()" [disabled]="isSubmittingPayment">
+          <i class="fa-solid fa-rotate-left me-1"></i> Clear
+        </button>
+        <button type="button" class="btn-erp-success px-4" (click)="savePaymentEntry()"
+          [disabled]="isSubmittingPayment">
+          <i class="fa-solid" [ngClass]="isSubmittingPayment ? 'fa-spinner fa-spin me-1' : 'fa-floppy-disk me-1'"></i>
+          {{ isSubmittingPayment ? "Saving..." : "Save Payment Entry" }}
+        </button>
+      </div>
+    </div>
+  </div>
+  }
+</div>

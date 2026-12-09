@@ -484,6 +484,132 @@
   }
 }
 
+.sauda-summary-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+
+  .pill-sep {
+    opacity: 0.6;
+    margin: 0 2px;
+  }
+}
+
+.sauda-summary-pill {
+  padding: 6px 14px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  background: #ffffff;
+  color: #1e293b;
+  border: 1px solid #cbd5e1;
+}
+
+::ng-deep .ng-select.ng-select-locked .ng-select-container {
+  background-color: #f1f5f9 !important;
+  cursor: not-allowed;
+  opacity: 0.8;
+}
+
+.sauda-selected-label {
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.sauda-option-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 2px 0;
+  white-space: normal;
+}
+
+.sauda-option-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #0f172a;
+}
+
+.sauda-option-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+
+  &.badge-sales {
+    background: #eff6ff;
+    color: #1d4ed8;
+  }
+
+  &.badge-purchase {
+    background: #ecfdf5;
+    color: #047857;
+  }
+}
+
+.sauda-option-unsold {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.sauda-option-date {
+  font-size: 11.5px;
+  color: #64748b;
+  margin-left: auto;
+}
+
+.sauda-option-sub {
+  font-size: 12px;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sauda-items-breakdown {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.sauda-detail-mini-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12.5px;
+
+  th {
+    background: #f1f5f9;
+    color: #475569;
+    font-weight: 700;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 8px 12px;
+    border-bottom: 1px solid #e2e8f0;
+    text-align: left;
+  }
+
+  td {
+    padding: 9px 12px;
+    color: #0f172a;
+    border-bottom: 1px solid #f1f5f9;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+}
+
 .sauda-picker-container {
   display: flex;
   flex-direction: column;
@@ -608,7 +734,7 @@
 
 .commodity-row-box {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.9fr) minmax(0, 0.85fr) minmax(0, 0.95fr) minmax(0, 0.85fr) 38px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.9fr) minmax(0, 0.85fr) minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 0.75fr) 38px;
   gap: 12px;
   align-items: end;
   padding: 12px 14px;
@@ -621,11 +747,22 @@
     min-width: 0;
     max-width: 100%;
 
-    .erp-input {
+    .erp-input,
+    .erp-ng-select-single {
       width: 100%;
       max-width: 100%;
       min-width: 0;
       text-overflow: ellipsis;
+
+      &.ng-invalid.ng-touched {
+        border-color: #dc2626;
+        background-color: #fef2f2;
+      }
+    }
+
+    ::ng-deep .erp-ng-select-single.ng-invalid.ng-touched .ng-select-container {
+      border-color: #dc2626 !important;
+      background-color: #fef2f2 !important;
     }
   }
 

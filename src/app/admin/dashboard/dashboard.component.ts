@@ -14,10 +14,7 @@ import {
   BsDatepickerConfig,
   BsDatepickerModule,
 } from 'ngx-bootstrap/datepicker';
-import {
-  FirmRecord,
-  SaudaErpMockService,
-} from 'src/app/core/services/sauda-erp-mock.service';
+import { MastersService } from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
 interface CommodityStockItem {
@@ -64,7 +61,7 @@ interface RecentSaudaItem {
   },
 })
 export class DashboardComponent implements OnInit {
-  public erpService = inject(SaudaErpMockService);
+  private mastersService = inject(MastersService);
   private notificationService = inject(NotificationService);
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
@@ -340,12 +337,22 @@ export class DashboardComponent implements OnInit {
 
   ngOnInit(): void {
     this.updateSelectedPeriodText();
-    // Populate firms list from ERP service
-    this.erpService.firms$
+    // Populate firms list from Masters lookup API
+    this.mastersService
+      .getLookups(['firms'])
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((firms: FirmRecord[]) => {
-        const names = firms.map((f) => f.name);
-        this.firmsList = ['All Firms', ...names];
+      .subscribe({
+        next: (res: any) => {
+          const rawFirms = Array.isArray(res?.data?.firms)
+            ? res.data.firms
+            : Array.isArray(res?.firms)
+              ? res.firms
+              : [];
+          const names = rawFirms
+            .map((f: any) => String(f?.name || '').trim())
+            .filter((name: string) => name.length > 0);
+          this.firmsList = ['All Firms', ...names];
+        },
       });
   }
 

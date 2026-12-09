@@ -14,15 +14,10 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { finalize } from 'rxjs/operators';
 import { NgxPaginationModule } from 'ngx-pagination';
-import {
-  SaudaErpMockService,
-  SaudaRecord,
-  LedgerSettlementRecord,
-} from 'src/app/core/services/sauda-erp-mock.service';
 import {
   MastersService,
   PartyApiItem,
@@ -52,21 +47,16 @@ export interface UnifiedParty {
 })
 export class PartyMangementComponent implements OnInit {
   private fb = inject(FormBuilder);
-  private erpService = inject(SaudaErpMockService);
   private mastersService = inject(MastersService);
   private notificationService = inject(NotificationService);
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   private destroyRef = inject(DestroyRef);
   private cdr = inject(ChangeDetectorRef);
 
   // Master lists
   filteredParties: UnifiedParty[] = [];
   totalParties = 0;
-  saudas: SaudaRecord[] = [];
-  settlements: LedgerSettlementRecord[] = [];
-  partySaudas: SaudaRecord[] = [];
-  partySettlements: LedgerSettlementRecord[] = [];
-  activeDetailTab: 'overview' | 'saudas' | 'payments' = 'overview';
 
   // Filter States
   statusFilter: 'All' | 'Active' | 'Inactive' = 'All';
@@ -83,11 +73,9 @@ export class PartyMangementComponent implements OnInit {
   // Modal States
   showAddModal = false;
   showEditModal = false;
-  showViewModal = false;
   showToggleModal = false;
   isSubmitting = false;
 
-  selectedParty: UnifiedParty | null = null;
   partyToToggle: UnifiedParty | null = null;
 
   modalError = '';
@@ -143,19 +131,27 @@ export class PartyMangementComponent implements OnInit {
 
     this.loadParties();
 
-    // Keep mock saudas/settlements for view modal until Sauda/Payments APIs are integrated
-    this.erpService.saudas$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((saudas) => (this.saudas = saudas));
-    this.erpService.ledgerSettlements$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((settlements) => (this.settlements = settlements));
-
     this.route.queryParams
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((params) => {
         if (params['action'] === 'add') {
           this.openAddModal();
+        } else if (params['editId']) {
+          const editId = Number(params['editId']);
+          if (editId) {
+            const existing = this.filteredParties.find((p) => p.id === editId);
+            this.openEditModal(
+              existing || {
+                id: editId,
+                name: '',
+                role: 'Seller',
+                phone: '',
+                email: '',
+                defaultCreditDays: null,
+                isActive: true,
+              },
+            );
+          }
         }
       });
   }
@@ -423,50 +419,10 @@ export class PartyMangementComponent implements OnInit {
       });
   }
 
-  setActiveDetailTab(tab: 'overview' | 'saudas' | 'payments'): void {
-    this.activeDetailTab = tab;
-  }
-
-  getSaudaBadgeClass(status: string): string {
-    switch (status) {
-      case 'Completed':
-        return 'badge-green';
-      case 'Partial':
-        return 'badge-amber';
-      case 'Open':
-        return 'badge-blue';
-      case 'Voided':
-        return 'badge-gray';
-      default:
-        return 'badge-gray';
-    }
-  }
-
-  openViewModal(party: UnifiedParty): void {
-    this.selectedParty = party;
-    const pName = party.name.trim().toLowerCase();
-
-    this.partySaudas = this.saudas.filter(
-      (s) =>
-        (s.partyName && s.partyName.trim().toLowerCase() === pName) ||
-        (s.sellerName && s.sellerName.trim().toLowerCase() === pName) ||
-        (s.buyerName && s.buyerName.trim().toLowerCase() === pName) ||
-        (s.partyName && s.partyName.toLowerCase().includes(pName)),
-    );
-
-    this.partySettlements = this.settlements.filter(
-      (st) => st.partyName && st.partyName.trim().toLowerCase() === pName,
-    );
-
-    this.activeDetailTab = 'overview';
-    this.showViewModal = true;
-  }
-
-  closeViewModal(): void {
-    this.selectedParty = null;
-    this.partySaudas = [];
-    this.partySettlements = [];
-    this.showViewModal = false;
+  openViewPage(party: UnifiedParty): void {
+    this.router.navigate(['/admin/party-management', party.id], {
+      state: { party },
+    });
   }
 
   // ── Active / Inactive Status Toggle ──

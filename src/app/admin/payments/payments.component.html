@@ -1,34 +1,25 @@
 <div class="erp-page-wrapper">
   <!-- Top Header with Actions -->
-  <div
-    class="erp-header-row mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
-  >
+  <div class="erp-header-row mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div>
       <h1 class="erp-title">
         <i class="fa-solid fa-money-bill-transfer text-primary me-2"></i>Payment
         Entries
       </h1>
       <p class="erp-subtitle">
-        Voucher Entries with Real-Time Automatic Running Balance
+        Payment &amp; Receipt Vouchers
       </p>
     </div>
 
-    <!-- Top Action Buttons (Including client requested: UPLOAD EXCEL & Report Generation) -->
+    <!-- Top Action Buttons -->
     <div class="d-flex align-items-center gap-2 flex-wrap">
-      <button
-        type="button"
-        class="btn-erp-success"
-        (click)="openExcelUploadModal()"
-      >
-        <i class="fa-solid fa-file-excel me-1"></i> UPLOAD EXCEL
+      <button type="button" class="btn-erp-success" (click)="openExcelUploadModal()">
+        <i class="fa-solid fa-file-csv me-1"></i> IMPORT CSV
       </button>
 
-      <button
-        type="button"
-        class="btn-erp-outline"
-        (click)="exportReportToCsv()"
-      >
-        <i class="fa-solid fa-file-arrow-down me-1"></i> Export Report (CSV)
+      <button type="button" class="btn-erp-outline" (click)="exportReportToCsv()" [disabled]="isExportingCsv">
+        <i class="fa-solid" [ngClass]="isExportingCsv ? 'fa-spinner fa-spin me-1' : 'fa-file-arrow-down me-1'"></i>
+        {{ isExportingCsv ? "Exporting..." : "Export CSV" }}
       </button>
 
       <button type="button" class="btn-erp-primary" (click)="openCreateModal()">
@@ -60,21 +51,6 @@
         ₹{{ totalPaymentSum | number: "1.2-2" }}
       </div>
     </div>
-
-    <!-- Automatic Balance -->
-    <div class="sauda-kpi-card">
-      <div class="sauda-kpi-label">
-        <i class="fa-solid fa-scale-balanced text-primary me-1"></i> Automatic
-        Closing Balance
-      </div>
-      <div
-        class="sauda-kpi-val"
-        [class.text-primary]="currentClosingBalance >= 0"
-        [class.text-danger]="currentClosingBalance < 0"
-      >
-        ₹{{ currentClosingBalance | number: "1.2-2" }}
-      </div>
-    </div>
   </div>
 
   <!-- ==================================================================== -->
@@ -82,40 +58,35 @@
   <!-- ==================================================================== -->
   <div class="erp-card mb-3 p-3">
     <div class="row g-2 align-items-end">
-      <!-- Search (User Request: Search on button click) -->
-      <div class="col-md-3">
+      <!-- Search -->
+      <div class="col-md-2">
         <label class="erp-field-label mb-1">Search Vouchers</label>
         <div class="input-group-search">
           <i class="fa-solid fa-magnifying-glass search-icon"></i>
-          <input
-            type="text"
-            class="erp-input search-input"
-            [(ngModel)]="searchTerm"
-            (keyup.enter)="onSearch()"
-            placeholder="Search by Voucher, Party, Narration..."
-          />
+          <input type="text" class="erp-input search-input" [(ngModel)]="searchTerm" (keyup.enter)="onSearch()"
+            placeholder="Voucher, Party, Narration..." />
         </div>
       </div>
 
-      <!-- Party Filter (User Request 1: Filter by A/C ki jgh p Party ayga) -->
-      <div class="col-md-3">
+      <!-- Party Filter -->
+      <div class="col-md-2">
         <label class="erp-field-label mb-1">Party</label>
-        <ng-select
-          class="erp-ng-select-single"
-          [(ngModel)]="selectedPartyFilter"
-          (ngModelChange)="selectedPartyFilter = $event || 'All'"
-          [items]="partyFilterOptions"
-          bindLabel="label"
-          bindValue="value"
-          [multiple]="false"
-          [searchable]="true"
-          [clearable]="selectedPartyFilter !== 'All'"
-          placeholder="All Parties"
-          notFoundText="No party found"
-          appendTo="body"
-        >
+        <ng-select class="erp-ng-select-single" [(ngModel)]="selectedPartyFilter" [items]="partiesList" bindLabel="name"
+          bindValue="id" [loading]="isPartiesLoading" [multiple]="false" [searchable]="true" [clearable]="true"
+          placeholder="All Parties" notFoundText="No party found" appendTo="body">
         </ng-select>
       </div>
+
+      <!-- Type Filter -->
+      <div class="col-md-2">
+        <label class="erp-field-label mb-1">Type</label>
+        <ng-select class="erp-ng-select-single" [(ngModel)]="selectedTypeFilter"
+          (ngModelChange)="selectedTypeFilter = $event ?? ''" [items]="typeFilterOptions" bindLabel="label"
+          bindValue="value" [multiple]="false" [searchable]="false" [clearable]="false" appendTo="body">
+        </ng-select>
+      </div>
+
+
 
       <!-- From Date -->
       <div class="col-md-2">
@@ -129,31 +100,23 @@
         <input type="date" class="erp-input" [(ngModel)]="endDateFilter" />
       </div>
 
-      <!-- Search on Button click & Reset (User Request 3) -->
+      <!-- Search & Reset -->
       <div class="col-md-2 d-flex gap-2">
-        <button
-          type="button"
-          class="btn-erp-primary flex-grow-1"
-          (click)="onSearch()"
-        >
+        <button type="button" class="btn-erp-primary flex-grow-1" (click)="onSearch()" [disabled]="isListLoading">
           <i class="fa-solid fa-magnifying-glass me-1"></i> Search
         </button>
         @if (showReset) {
-          <button
-            type="button"
-            class="btn-erp-outline px-3"
-            (click)="resetFilters()"
-            title="Reset Filters"
-          >
-            <i class="fa-solid fa-rotate-left me-1"></i> Reset
-          </button>
+        <button type="button" class="btn-erp-outline px-2" (click)="resetFilters()" [disabled]="isListLoading"
+          title="Reset Filters">
+          <i class="fa-solid fa-rotate-left"></i>
+        </button>
         }
       </div>
     </div>
   </div>
 
   <!-- ==================================================================== -->
-  <!-- 3. RUNNING BALANCE TABLE (Matching Client Sheet Layout)              -->
+  <!-- 3. RUNNING BALANCE TABLE                                             -->
   <!-- ==================================================================== -->
   <div class="erp-card" id="printableReport">
     <div class="table-responsive">
@@ -163,397 +126,633 @@
             <th style="width: 110px">DATE</th>
             <th>VOUCHER DETAILS</th>
             <th>PARTY</th>
-            <th class="text-end text-success" style="width: 140px">
+            <th class="text-end text-success" style="width: 130px">
               RECEIVED (₹)
             </th>
-            <th class="text-end text-danger" style="width: 140px">
+            <th class="text-end text-danger" style="width: 130px">
               PAYMENT (₹)
             </th>
-            <th class="text-end text-primary" style="width: 160px">
-              AUTOMATIC BALANCE (₹)
-            </th>
             <th>NARRATION</th>
+            <th class="text-center" style="width: 185px">ACTION</th>
           </tr>
         </thead>
         <tbody>
+          @if (isListLoading) {
+          <tr>
+            <td colspan="7" class="text-center py-4 text-muted">
+              <i class="fa-solid fa-spinner fa-spin me-2 text-primary"></i>Loading payment entries...
+            </td>
+          </tr>
+          } @else {
           @for (
-            e of filteredEntries
-              | paginate: { itemsPerPage: pageSize, currentPage: page };
-            track e.id
+          e of paymentEntries
+          | paginate: { itemsPerPage: pageSize, currentPage: page, totalItems: totalItems };
+          track e.id
           ) {
-            <tr>
-              <td class="text-muted small">{{ e.entryDate }}</td>
-              <td class="fw-bold font-monospace text-dark">
-                {{ e.voucherDetails }}
-              </td>
-              <td>
-                <span class="fw-semibold text-dark">
-                  <i class="fa-solid fa-user-group me-1 text-primary"></i
-                  >{{ e.partyName || e.accountName }}
-                </span>
-              </td>
-              <td class="text-end fw-bold text-success">
-                {{
-                  e.receivedAmount > 0
-                    ? (e.receivedAmount | number: "1.2-2")
-                    : "—"
-                }}
-              </td>
-              <td class="text-end fw-bold text-danger">
-                {{
-                  e.paymentAmount > 0
-                    ? (e.paymentAmount | number: "1.2-2")
-                    : "—"
-                }}
-              </td>
-              <td
-                class="text-end fw-bold fs-6"
-                [class.text-primary]="e.balanceAfter >= 0"
-                [class.text-danger]="e.balanceAfter < 0"
-              >
-                ₹{{ e.balanceAfter | number: "1.2-2" }}
-              </td>
-              <td
-                class="small text-muted text-truncate"
-                style="max-width: 260px"
-                [title]="e.narration"
-              >
-                {{ e.narration }}
-              </td>
-            </tr>
+          <tr>
+            <td class="text-muted small">{{ e.entryDate }}</td>
+            <td class="fw-bold font-monospace text-dark">
+              <div>{{ e.voucherDetails }}</div>
+              @if (e.invoiceNo) {
+              <div class="small text-muted fw-normal">Inv: {{ e.invoiceNo }}</div>
+              }
+            </td>
+            <td>
+              <span class="fw-semibold text-dark">
+                <i class="fa-solid fa-user-group me-1 text-primary"></i>{{ e.partyName }}
+              </span>
+            </td>
+            <td class="text-end fw-bold text-success">
+              {{
+              e.receivedAmount > 0
+              ? (e.receivedAmount | number: "1.2-2")
+              : "—"
+              }}
+            </td>
+            <td class="text-end fw-bold text-danger">
+              {{
+              e.paymentAmount > 0
+              ? (e.paymentAmount | number: "1.2-2")
+              : "—"
+              }}
+            </td>
+            <td class="small text-muted text-truncate" style="max-width: 220px" [title]="e.narration">
+              {{ e.narration || "—" }}
+            </td>
+            <td class="text-center">
+              <div class="d-inline-flex align-items-center gap-1">
+                <button type="button" class="btn-action-view" (click)="openDetailModal(e)" title="View Payment Details">
+                  <i class="fa-solid fa-eye me-1"></i> View
+                </button>
+                @if (isAdmin) {
+                <button type="button" class="btn-action-view" (click)="openEditModal(e)" title="Edit Payment Entry">
+                  <i class="fa-solid fa-pen-to-square me-1"></i> Edit
+                </button>
+                <button type="button" class="btn-action-view text-danger border-danger-subtle"
+                  (click)="openDeleteModal(e)" title="Delete Payment Entry">
+                  <i class="fa-solid fa-trash"></i>
+                </button>
+                }
+              </div>
+            </td>
+          </tr>
           } @empty {
-            <tr>
-              <td colspan="7" class="erp-table-empty">
-                <i class="fa-solid fa-receipt"></i>
-                <p>No payment entries found matching your filters.</p>
-              </td>
-            </tr>
+          <tr>
+            <td colspan="7" class="erp-table-empty">
+              <i class="fa-solid fa-receipt"></i>
+              <p>No payment entries found matching your filters.</p>
+            </td>
+          </tr>
+          }
           }
         </tbody>
       </table>
     </div>
 
-    <!-- Table Pagination & Client Sheet note: Report generation outside -->
-    <div
-      class="table-footer p-3 d-flex justify-content-between align-items-center flex-wrap gap-2"
-    >
+    <!-- Table Pagination & Report Generation -->
+    <div class="table-footer p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div class="d-flex align-items-center gap-3">
-        <span class="text-muted small"
-          >Showing {{ filteredEntries.length }} entries</span
-        >
-        <button
-          type="button"
-          class="btn-erp-outline btn-sm py-1 px-3"
-          (click)="exportReportToCsv()"
-        >
-          <i class="fa-solid fa-file-csv me-1 text-primary"></i> Generate Report
-          Outside
-        </button>
+        <span class="text-muted small">Showing {{ paymentEntries.length }} of {{ totalItems }} entries</span>
+
       </div>
 
-      <pagination-controls (pageChange)="page = $event"></pagination-controls>
+      <pagination-controls (pageChange)="onPageChange($event)"></pagination-controls>
     </div>
   </div>
 
   <!-- ==================================================================== -->
-  <!-- MODAL: UPLOAD EXCEL (Client Image: UPLOAD EXCEL)                     -->
+  <!-- MODAL: UPLOAD EXCEL                                                  -->
   <!-- ==================================================================== -->
   @if (showExcelUploadModal) {
-    <div class="modal-backdrop-erp" (click)="closeExcelUploadModal()">
-      <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
-        <div class="modal-header-erp">
-          <div class="d-flex align-items-center gap-3">
-            <div class="modal-icon-wrap bg-green-subtle">
-              <i class="fa-solid fa-file-excel text-success fs-5"></i>
-            </div>
-            <div>
-              <h3 class="modal-title-erp">
-                UPLOAD EXCEL &bull; Batch Payment Entry
-              </h3>
-              <p class="modal-sub-erp">
-                Import multiple payment and receipt vouchers from spreadsheet
-              </p>
-            </div>
+  <div class="modal-backdrop-erp" (click)="closeExcelUploadModal()">
+    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+      <div class="modal-header-erp">
+        <div class="d-flex align-items-center gap-3">
+          <div class="modal-icon-wrap bg-green-subtle">
+            <i class="fa-solid fa-file-csv text-success fs-5"></i>
           </div>
-          <button
-            type="button"
-            class="close-btn"
-            (click)="closeExcelUploadModal()"
-          >
-            <i class="fa-solid fa-xmark"></i>
+          <div>
+            <h3 class="modal-title-erp">
+              IMPORT CSV &bull; Batch Payment Entry
+            </h3>
+            <p class="modal-sub-erp">
+              Download sample template, run validation check (Dry Run), and import payment entries
+            </p>
+          </div>
+        </div>
+        <button type="button" class="close-btn" (click)="closeExcelUploadModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="modal-body-erp">
+        <!-- Step 1: Template Download Banner -->
+        <div
+          class="template-download-box p-3 mb-4 rounded d-flex justify-content-between align-items-center flex-wrap gap-2">
+          <div>
+            <h6 class="mb-1 fw-bold text-dark">Step 1: Download Sample CSV Template</h6>
+            <small class="text-muted">Use the official backend CSV format before uploading</small>
+          </div>
+          <button type="button" class="btn-erp-outline btn-sm px-3 text-success fw-bold" (click)="downloadSampleExcel()"
+            [disabled]="isDownloadingTemplate">
+            <i class="fa-solid" [ngClass]="isDownloadingTemplate ? 'fa-spinner fa-spin me-1' : 'fa-download me-1'"></i>
+            {{ isDownloadingTemplate ? "Downloading..." : "Download Template (CSV)" }}
           </button>
         </div>
 
-        <div class="modal-body-erp">
-          <!-- Template Download Banner -->
-          <div
-            class="template-download-box p-3 mb-4 rounded d-flex justify-content-between align-items-center flex-wrap gap-2"
-          >
-            <div>
-              <h6 class="mb-1 fw-bold text-dark">Need the format template?</h6>
-              <small class="text-muted"
-                >Columns: DATE, VOUCHER DETAILS, RECEIVED, PAYMENT, A/C,
-                NARRATION</small
-              >
-            </div>
-            <button
-              type="button"
-              class="btn-erp-outline btn-sm px-3 text-success fw-bold"
-              (click)="downloadSampleExcel()"
-            >
-              <i class="fa-solid fa-download me-1"></i> Download Sample Excel /
-              CSV
+        <!-- Step 2: File Upload Dropzone (Auto runs Dry Run) -->
+        <div class="upload-dropzone p-4 rounded text-center mb-4" [class.drag-active]="isCsvDragOver"
+          (click)="!isDryRunningCsv && !isImportingCsv && csvFileInput.click()" (dragover)="onCsvDragOver($event)"
+          (dragleave)="onCsvDragLeave($event)" (drop)="onCsvDrop($event)">
+          <i class="fa-solid fa-cloud-arrow-up fs-2 text-primary mb-2"></i>
+          <h6 class="fw-bold mb-1">Step 2: Select CSV File for Validation (Dry Run)</h6>
+          <p class="text-muted small mb-3">
+            Click below or drag &amp; drop your <code>.csv</code> file &mdash; selecting a file automatically runs
+            validation
+          </p>
+          <input #csvFileInput type="file" accept=".csv,text/csv" (change)="onFileSelected($event)"
+            [disabled]="isDryRunningCsv || isImportingCsv" />
+
+          <div class="d-flex justify-content-center align-items-center gap-2 flex-wrap">
+            <button type="button" class="btn-erp-primary px-4" (click)="$event.stopPropagation(); csvFileInput.click()"
+              [disabled]="isDryRunningCsv || isImportingCsv">
+              <i class="fa-solid fa-upload me-1"></i>
+              {{ selectedFile ? "Change CSV File" : "Choose CSV File" }}
             </button>
           </div>
 
-          <!-- File Upload Dropzone -->
-          <div class="upload-dropzone p-4 rounded text-center mb-4">
-            <i class="fa-solid fa-cloud-arrow-up fs-2 text-primary mb-2"></i>
-            <h6 class="fw-bold mb-1">Select Excel or CSV File to Upload</h6>
-            <p class="text-muted small mb-3">
-              Supports .csv, .txt, .xls, .xlsx
-            </p>
-            <input
-              type="file"
-              accept=".csv, .txt, .xls, .xlsx"
-              (change)="onFileSelected($event)"
-              class="erp-input"
-              style="max-width: 400px; margin: 0 auto"
-            />
+          @if (selectedFile) {
+          <div class="mt-3 d-flex justify-content-center align-items-center gap-2 flex-wrap"
+            (click)="$event.stopPropagation()">
+            <span class="acct-pill">
+              <i class="fa-solid fa-file-csv text-primary me-1"></i>{{ selectedFile.name }}
+            </span>
+            <button type="button" class="btn-erp-outline btn-sm py-1 px-2" (click)="runCsvDryRun()"
+              [disabled]="isDryRunningCsv || isImportingCsv">
+              <i class="fa-solid" [ngClass]="isDryRunningCsv ? 'fa-spinner fa-spin me-1' : 'fa-rotate-right me-1'"></i>
+              Re-check (Dry Run)
+            </button>
           </div>
-
-          <!-- Parsed Rows Preview -->
-          @if (excelParsedRows.length > 0) {
-            <div class="border rounded p-3 mb-3">
-              <div
-                class="d-flex justify-content-between align-items-center mb-2"
-              >
-                <h6 class="fw-bold text-success mb-0">
-                  <i class="fa-solid fa-check-circle me-1"></i> Ready to Import:
-                  {{ excelParsedRows.length }} Entries
-                </h6>
-              </div>
-              <div
-                class="table-responsive"
-                style="max-height: 220px; overflow-y: auto"
-              >
-                <table class="erp-table">
-                  <thead>
-                    <tr>
-                      <th>Date</th>
-                      <th>Voucher Details</th>
-                      <th class="text-end text-success">Received</th>
-                      <th class="text-end text-danger">Payment</th>
-                      <th>A/C</th>
-                      <th>Narration</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    @for (r of excelParsedRows; track $index) {
-                      <tr>
-                        <td>{{ r.date }}</td>
-                        <td class="font-monospace fw-semibold">
-                          {{ r.voucherDetails }}
-                        </td>
-                        <td class="text-end text-success">
-                          {{ r.received | number: "1.2-2" }}
-                        </td>
-                        <td class="text-end text-danger">
-                          {{ r.payment | number: "1.2-2" }}
-                        </td>
-                        <td>{{ r.account }}</td>
-                        <td class="small">{{ r.narration }}</td>
-                      </tr>
-                    }
-                  </tbody>
-                </table>
-              </div>
-            </div>
           }
         </div>
 
-        <div class="modal-footer-erp">
-          <button
-            type="button"
-            class="btn-erp-ghost"
-            (click)="closeExcelUploadModal()"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn-erp-success px-4"
-            [disabled]="excelParsedRows.length === 0"
-            (click)="confirmExcelImport()"
-          >
-            <i class="fa-solid fa-file-import me-1"></i> Import
-            {{ excelParsedRows.length }} Entries
-          </button>
+        <!-- Dry Run Loading State -->
+        @if (isDryRunningCsv) {
+        <div class="alert alert-info py-3 px-3 small mb-3 d-flex align-items-center gap-2">
+          <i class="fa-solid fa-spinner fa-spin"></i>
+          <span>Running Dry Run validation on CSV file...</span>
         </div>
+        }
+
+        <!-- Dry Run Validation Result -->
+        @if (!isDryRunningCsv && csvDryRunValidated) {
+        <div class="border rounded p-3 mb-3"
+          [ngClass]="csvDryRunCanImport ? 'border-success bg-light' : 'border-danger bg-light'">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <h6 class="fw-bold mb-0" [ngClass]="csvDryRunCanImport ? 'text-success' : 'text-danger'">
+              <i class="fa-solid me-1"
+                [ngClass]="csvDryRunCanImport ? 'fa-circle-check' : 'fa-triangle-exclamation'"></i>
+              {{ csvDryRunCanImport ? "Validation Passed (Ready to Import)" : "Validation Failed" }}
+            </h6>
+            <div class="d-flex align-items-center gap-2 flex-wrap small">
+              @if (csvDryRunTotalRows !== null) {
+              <span class="badge bg-secondary">Total: {{ csvDryRunTotalRows }}</span>
+              }
+              @if (csvDryRunValidRows !== null) {
+              <span class="badge bg-success">Valid: {{ csvDryRunValidRows }}</span>
+              }
+              @if (csvDryRunErrorRows !== null) {
+              <span class="badge bg-danger">Errors: {{ csvDryRunErrorRows }}</span>
+              }
+            </div>
+          </div>
+
+          @if (csvDryRunMessage) {
+          <p class="small mb-2" [ngClass]="csvDryRunCanImport ? 'text-success' : 'text-danger'">
+            {{ csvDryRunMessage }}
+          </p>
+          }
+
+          @if (csvValidationErrors.length > 0) {
+          <div class="table-responsive mt-2" style="max-height: 220px; overflow-y: auto">
+            <table class="erp-table">
+              <thead>
+                <tr>
+                  <th style="width: 80px">Row</th>
+                  <th style="width: 150px">Field</th>
+                  <th>Validation Error</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (err of csvValidationErrors; track $index) {
+                <tr>
+                  <td class="fw-bold">{{ err.row }}</td>
+                  <td class="font-monospace small">{{ err.field }}</td>
+                  <td class="text-danger small">{{ err.message }}</td>
+                </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          }
+
+          @if (csvDryRunCanImport && csvPreviewRows.length > 0) {
+          <div class="table-responsive mt-2" style="max-height: 220px; overflow-y: auto">
+            <table class="erp-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Voucher Details</th>
+                  <th>Party</th>
+                  <th class="text-end text-success">Received</th>
+                  <th class="text-end text-danger">Payment</th>
+                  <th>Narration</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (r of csvPreviewRows; track $index) {
+                <tr>
+                  <td>{{ r.date }}</td>
+                  <td class="font-monospace fw-semibold">{{ r.voucherDetails }}</td>
+                  <td>{{ r.partyName }}</td>
+                  <td class="text-end text-success">{{ r.received | number: "1.2-2" }}</td>
+                  <td class="text-end text-danger">{{ r.payment | number: "1.2-2" }}</td>
+                  <td class="small">{{ r.narration }}</td>
+                </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          }
+        </div>
+        }
+      </div>
+
+      <div class="modal-footer-erp">
+        <button type="button" class="btn-erp-ghost" (click)="closeExcelUploadModal()">
+          Cancel
+        </button>
+        <button type="button" class="btn-erp-success px-4"
+          [disabled]="!selectedFile || !csvDryRunValidated || !csvDryRunCanImport || isDryRunningCsv || isImportingCsv"
+          (click)="confirmExcelImport()">
+          <i class="fa-solid" [ngClass]="isImportingCsv ? 'fa-spinner fa-spin me-1' : 'fa-file-import me-1'"></i>
+          {{ isImportingCsv ? "Importing..." : "Confirm Import" }}
+        </button>
       </div>
     </div>
+  </div>
   }
 
   <!-- ==================================================================== -->
-  <!-- MODAL: CREATE PAYMENT ENTRY (User Request 4, 5, 6)                  -->
+  <!-- MODAL: CREATE / EDIT PAYMENT ENTRY                                   -->
   <!-- ==================================================================== -->
   @if (showCreateModal) {
-    <div class="modal-backdrop-erp" (click)="closeCreateModal()">
-      <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
-        <div class="modal-header-erp">
-          <div class="d-flex align-items-center gap-3">
-            <div class="modal-icon-wrap bg-primary-subtle">
-              <i class="fa-solid fa-receipt text-primary fs-5"></i>
-            </div>
-            <div>
-              <h3 class="modal-title-erp">Create Payment Entry</h3>
-              <p class="modal-sub-erp">
-                Enter Voucher Details &amp; select Party to record payment
-              </p>
-            </div>
+  <div class="modal-backdrop-erp" (click)="closeCreateModal()">
+    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+      <div class="modal-header-erp">
+        <div class="d-flex align-items-center gap-3">
+          <div class="modal-icon-wrap bg-primary-subtle">
+            <i class="fa-solid fa-receipt text-primary fs-5"></i>
           </div>
-          <button type="button" class="close-btn" (click)="closeCreateModal()">
-            <i class="fa-solid fa-xmark"></i>
-          </button>
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <h3 class="modal-title-erp">
+                {{ isEditMode ? "Edit Payment Entry" : "Create Payment Entry" }}
+              </h3>
+              @if (isEditMode) {
+              <span class="badge bg-primary-subtle text-primary fw-semibold">
+                v{{ editingVersion }}
+              </span>
+              }
+              @if (isEntryLoading) {
+              <span class="small text-muted">
+                <i class="fa-solid fa-spinner fa-spin me-1"></i>Loading...
+              </span>
+              }
+            </div>
+            <p class="modal-sub-erp">
+              Select Party &amp; Journal Voucher to record payment
+            </p>
+          </div>
         </div>
+        <button type="button" class="close-btn" (click)="closeCreateModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
 
-        <div class="modal-body-erp p-4">
-          <div class="row g-3 mb-3">
-            <!-- DATE -->
-            <div class="col-md-3">
-              <label class="erp-field-label"
-                >DATE <span class="text-danger">*</span></label
-              >
-              <input
-                type="date"
-                class="erp-input"
-                [(ngModel)]="entryForm.date"
-              />
-            </div>
-
-            <!-- VOUCHER DETAILS -->
-            <div class="col-md-5">
-              <label class="erp-field-label">
-                VOUCHER DETAILS <span class="text-danger">*</span>
-              </label>
-              <input
-                type="text"
-                class="erp-input fw-semibold"
-                [(ngModel)]="entryForm.voucherDetails"
-                placeholder="e.g. VCH-2026-001, NEFT, Cheque No..."
-              />
-            </div>
-
-            <!-- PARTY (User Request 5: A/C ki jagah Party select) -->
-            <div class="col-md-4">
-              <label class="erp-field-label">
-                PARTY <span class="text-danger">*</span>
-              </label>
-              <ng-select
-                class="erp-ng-select-single fw-semibold"
-                [(ngModel)]="entryForm.party"
-                [items]="allParties"
-                [multiple]="false"
-                [searchable]="true"
-                [clearable]="true"
-                placeholder="-- Select Party --"
-                notFoundText="No party found"
-                appendTo="body"
-              >
-              </ng-select>
-            </div>
+      <div class="modal-body-erp p-4">
+        <div class="row g-3 mb-3">
+          <!-- DATE -->
+          <div class="col-md-3">
+            <label class="erp-field-label">DATE <span class="text-danger">*</span></label>
+            <input type="date" class="erp-input" [(ngModel)]="entryForm.date" />
           </div>
 
-          <div class="row g-3 mb-3">
-            <!-- RECEIVED -->
-            <div class="col-md-6">
-              <label class="erp-field-label text-success">
-                <i class="fa-solid fa-circle-arrow-down me-1"></i> RECEIVED (₹)
-              </label>
-              <input
-                type="number"
-                min="0"
-                class="erp-input text-success fw-bold"
-                [(ngModel)]="entryForm.received"
-                placeholder="0.00"
-              />
-              <span class="field-hint">Credit / Amount received</span>
-            </div>
-
-            <!-- PAYMENT -->
-            <div class="col-md-6">
-              <label class="erp-field-label text-danger">
-                <i class="fa-solid fa-circle-arrow-up me-1"></i> PAYMENT (₹)
-              </label>
-              <input
-                type="number"
-                min="0"
-                class="erp-input text-danger fw-bold"
-                [(ngModel)]="entryForm.payment"
-                placeholder="0.00"
-              />
-              <span class="field-hint">Debit / Amount paid</span>
-            </div>
+          <!-- PARTY -->
+          <div class="col-md-4">
+            <label class="erp-field-label">
+              PARTY <span class="text-danger">*</span>
+            </label>
+            <ng-select class="erp-ng-select-single fw-semibold" [(ngModel)]="entryForm.partyId"
+              (ngModelChange)="onPartySelect($event)" [items]="partiesList" bindLabel="name" bindValue="id"
+              [loading]="isPartiesLoading" [multiple]="false" [searchable]="true" [clearable]="true"
+              placeholder="-- Select Party --" notFoundText="No party found" appendTo="body">
+            </ng-select>
           </div>
 
-          <!-- NARRATION & AUTOMATIC BALANCE -->
-          <div class="row g-3 mb-2">
-            <div class="col-md-7">
-              <label class="erp-field-label">NARRATION</label>
-              <input
-                type="text"
-                class="erp-input"
-                [(ngModel)]="entryForm.narration"
-                placeholder="Enter payment description, party remarks, or deal settlement reference..."
-              />
-            </div>
-
-            <div class="col-md-5">
-              <label class="erp-field-label text-primary">
-                <i class="fa-solid fa-calculator me-1"></i> AUTOMATIC BALANCE
-                (AFTER ENTRY)
-              </label>
-              <div
-                class="p-2 border rounded bg-light d-flex justify-content-between align-items-center"
-                style="height: 42px"
-              >
-                <span class="text-muted small">Projected:</span>
-                <span
-                  class="fs-5 fw-bold"
-                  [class.text-primary]="projectedNewBalance >= 0"
-                  [class.text-danger]="projectedNewBalance < 0"
-                >
-                  ₹{{ projectedNewBalance | number: "1.2-2" }}
-                </span>
-              </div>
-            </div>
+          <!-- VOUCHER DETAILS / JOURNAL VOUCHER -->
+          <div class="col-md-5">
+            <label class="erp-field-label">
+              VOUCHER <span class="text-danger">*</span>
+            </label>
+            <ng-select class="erp-ng-select-single fw-semibold" [(ngModel)]="entryForm.voucherDetails"
+              (ngModelChange)="onVoucherChange($event)" [items]="voucherSelectItems" bindLabel="displayLabel"
+              bindValue="value" [addTag]="addManualVoucherTag" [loading]="isVoucherOptionsLoading"
+              [disabled]="!entryForm.partyId" [multiple]="false" [searchable]="true" [clearable]="true"
+              [placeholder]="entryForm.partyId ? 'Select Journal Voucher or type CHQ/UTR...' : 'Select Party first...'"
+              notFoundText="Type to add manual voucher" appendTo="body">
+            </ng-select>
           </div>
         </div>
 
-        <div class="modal-footer-erp">
-          <button
-            type="button"
-            class="btn-erp-ghost"
-            (click)="closeCreateModal()"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="btn-erp-outline px-3"
-            (click)="resetEntryForm()"
-          >
-            <i class="fa-solid fa-rotate-left me-1"></i> Clear
-          </button>
-          <button
-            type="button"
-            class="btn-erp-success px-4"
-            (click)="savePaymentEntry()"
-          >
-            <i class="fa-solid fa-floppy-disk me-1"></i> Save Payment Entry
-          </button>
+        <div class="row g-3 mb-3">
+          <!-- RECEIVED -->
+          <div class="col-md-6">
+            <label class="erp-field-label text-success">
+              <i class="fa-solid fa-circle-arrow-down me-1"></i> RECEIVED (₹)
+            </label>
+            <input type="number" min="0" class="erp-input text-success fw-bold" [(ngModel)]="entryForm.received"
+              placeholder="0.00" />
+            <span class="field-hint">Credit / Amount received</span>
+          </div>
+
+          <!-- PAYMENT -->
+          <div class="col-md-6">
+            <label class="erp-field-label text-danger">
+              <i class="fa-solid fa-circle-arrow-up me-1"></i> PAYMENT (₹)
+            </label>
+            <input type="number" min="0" class="erp-input text-danger fw-bold" [(ngModel)]="entryForm.payment"
+              placeholder="0.00" />
+            <span class="field-hint">Debit / Amount paid</span>
+          </div>
         </div>
+
+        <!-- NARRATION -->
+        <div class="row g-3 mb-2">
+          <div class="col-md-12">
+            <label class="erp-field-label">NARRATION</label>
+            <input type="text" class="erp-input" [(ngModel)]="entryForm.narration"
+              placeholder="Enter payment description, party remarks, or deal settlement reference..." />
+          </div>
+        </div>
+
+        @if (isEditMode) {
+        <div class="mt-3">
+          <label class="erp-field-label">
+            REVISION REASON <span class="text-danger">*</span>
+          </label>
+          <input type="text" class="erp-input" [(ngModel)]="editReason" placeholder="e.g. Cheque amount corrected" />
+        </div>
+        }
+      </div>
+
+      <div class="modal-footer-erp">
+        <button type="button" class="btn-erp-ghost" (click)="closeCreateModal()" [disabled]="isSubmitting">
+          Cancel
+        </button>
+        @if (!isEditMode) {
+        <button type="button" class="btn-erp-outline px-3" (click)="resetEntryForm()" [disabled]="isSubmitting">
+          <i class="fa-solid fa-rotate-left me-1"></i> Clear
+        </button>
+        }
+        <button type="button" class="btn-erp-success px-4" (click)="savePaymentEntry()"
+          [disabled]="isSubmitting || isEntryLoading">
+          <i class="fa-solid" [ngClass]="isSubmitting ? 'fa-spinner fa-spin me-1' : 'fa-floppy-disk me-1'"></i>
+          {{ isSubmitting ? "Saving..." : (isEditMode ? "Update Payment Entry" : "Save Payment Entry") }}
+        </button>
       </div>
     </div>
+  </div>
+  }
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: SHOW PAYMENT ENTRY & REVISIONS                                -->
+  <!-- ==================================================================== -->
+  @if (showDetailModal && selectedDetailEntry) {
+  <div class="modal-backdrop-erp" (click)="closeDetailModal()">
+    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+      <div class="modal-header-erp">
+        <div class="d-flex align-items-center gap-3">
+          <div class="modal-icon-wrap bg-primary-subtle">
+            <i class="fa-solid fa-file-invoice-dollar text-primary fs-5"></i>
+          </div>
+          <div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+              <h3 class="modal-title-erp">
+                Payment Entry &bull; {{ selectedDetailEntry.voucherDetails }}
+              </h3>
+              <span class="status-badge"
+                [ngClass]="selectedDetailEntry.receivedAmount > 0 ? 'badge-green' : 'badge-blue'">
+                {{ selectedDetailEntry.entryType | titlecase }}
+              </span>
+            </div>
+            <p class="modal-sub-erp">
+              {{ selectedDetailEntry.partyName }} &bull; Dated: {{ selectedDetailEntry.entryDate }}
+            </p>
+          </div>
+        </div>
+        <button type="button" class="close-btn" (click)="closeDetailModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <!-- Tabs -->
+      <div class="detail-tabs-bar px-4 pt-2 d-flex align-items-center gap-2 border-bottom">
+        <button type="button" class="tab-btn-erp" [class.active]="detailActiveTab === 'details'"
+          (click)="detailActiveTab = 'details'">
+          <i class="fa-solid fa-receipt me-1"></i> Entry Details
+        </button>
+        <button type="button" class="tab-btn-erp" [class.active]="detailActiveTab === 'revisions'"
+          (click)="detailActiveTab = 'revisions'">
+          <i class="fa-solid fa-clock-rotate-left me-1"></i> Revision History ({{ detailRevisionsList.length }})
+        </button>
+      </div>
+
+      <div class="modal-body-erp">
+        @if (detailError) {
+        <div class="alert alert-danger py-2 px-3 small mb-3">{{ detailError }}</div>
+        }
+
+        @if (detailActiveTab === 'details') {
+        @if (isDetailLoading) {
+        <div class="text-center text-muted py-4">
+          <i class="fa-solid fa-spinner fa-spin me-2 text-primary"></i>Loading entry details...
+        </div>
+        } @else {
+        <div class="view-detail-card mb-3">
+          <div class="view-grid">
+            <div class="view-item">
+              <span class="view-label">Voucher Details</span>
+              <span class="view-val fw-bold font-monospace text-primary">
+                {{ selectedDetailEntry.voucherDetails }}
+              </span>
+            </div>
+            <div class="view-item">
+              <span class="view-label">Entry Date</span>
+              <span class="view-val fw-bold">{{ selectedDetailEntry.entryDate }}</span>
+            </div>
+            <div class="view-item">
+              <span class="view-label">Party</span>
+              <span class="view-val fw-semibold">{{ selectedDetailEntry.partyName }}</span>
+            </div>
+
+            <div class="view-item">
+              <span class="view-label">Received (₹)</span>
+              <span class="view-val fw-bold text-success">
+                ₹{{ selectedDetailEntry.receivedAmount | number: "1.2-2" }}
+              </span>
+            </div>
+            <div class="view-item">
+              <span class="view-label">Payment (₹)</span>
+              <span class="view-val fw-bold text-danger">
+                ₹{{ selectedDetailEntry.paymentAmount | number: "1.2-2" }}
+              </span>
+            </div>
+
+            @if (selectedDetailEntry.journalVoucherNo) {
+            <div class="view-item">
+              <span class="view-label">Linked Journal Voucher</span>
+              <span class="view-val fw-semibold font-monospace">{{ selectedDetailEntry.journalVoucherNo }}</span>
+            </div>
+            }
+            @if (selectedDetailEntry.invoiceNo) {
+            <div class="view-item">
+              <span class="view-label">Linked Invoice</span>
+              <span class="view-val fw-semibold">{{ selectedDetailEntry.invoiceNo }}</span>
+            </div>
+            }
+            <div class="view-item">
+              <span class="view-label">Recorded By</span>
+              <span class="view-val">{{ selectedDetailEntry.recordedBy || "—" }}</span>
+            </div>
+            @if (selectedDetailEntry.updatedBy) {
+            <div class="view-item">
+              <span class="view-label">Last Updated By</span>
+              <span class="view-val">{{ selectedDetailEntry.updatedBy }}</span>
+            </div>
+            }
+          </div>
+        </div>
+
+        <div class="narration-box p-3 rounded">
+          <strong class="text-secondary small text-uppercase d-block mb-1">NARRATION</strong>
+          <div>{{ selectedDetailEntry.narration || "—" }}</div>
+        </div>
+        }
+        } @else {
+        @if (isRevisionsLoading) {
+        <div class="text-center text-muted py-4">
+          <i class="fa-solid fa-spinner fa-spin me-2 text-primary"></i>Loading revision history...
+        </div>
+        } @else if (detailRevisionsList.length === 0) {
+        <div class="helper-note-box">
+          No revisions recorded for this Payment Entry yet.
+        </div>
+        } @else {
+        <div class="timeline-list">
+          @for (rev of detailRevisionsList.slice().reverse(); track $index) {
+          <div class="timeline-card">
+            <div class="timeline-head">
+              <span class="fw-bold text-dark">
+                v{{ rev.version }} &bull; {{ rev.action }}
+              </span>
+              <span class="text-muted small">
+                {{ rev.changedBy }} &bull; {{ rev.changedAt }}
+              </span>
+            </div>
+            <div class="timeline-reason">
+              <strong>Reason:</strong> {{ rev.reason }}
+            </div>
+            @if (rev.changes.length > 0) {
+            <table class="diff-table">
+              <thead>
+                <tr>
+                  <th>Field</th>
+                  <th>Previous Value</th>
+                  <th>Updated Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (diff of rev.changes; track $index) {
+                <tr>
+                  <td class="fw-semibold">{{ diff.field }}</td>
+                  <td class="text-muted">{{ diff.oldValue }}</td>
+                  <td class="text-primary fw-semibold">{{ diff.newValue }}</td>
+                </tr>
+                }
+              </tbody>
+            </table>
+            }
+          </div>
+          }
+        </div>
+        }
+        }
+      </div>
+
+      <div class="modal-footer-erp">
+        @if (isAdmin && selectedDetailEntry) {
+        <button type="button" class="btn-erp-outline" (click)="closeDetailModal(); openEditModal(selectedDetailEntry)">
+          <i class="fa-solid fa-pen-to-square me-1"></i> Edit Entry
+        </button>
+        }
+        <button type="button" class="btn-erp-primary" (click)="closeDetailModal()">
+          Close
+        </button>
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- ==================================================================== -->
+  <!-- MODAL: DELETE PAYMENT ENTRY (ADMIN)                                  -->
+  <!-- ==================================================================== -->
+  @if (showDeleteModal && entryToDelete) {
+  <div class="modal-backdrop-erp" (click)="closeDeleteModal()">
+    <div class="modal-panel" style="max-width: 480px" (click)="$event.stopPropagation()">
+      <div class="modal-header-erp">
+        <div>
+          <h3 class="modal-title-erp text-danger">Delete Payment Entry</h3>
+          <p class="modal-sub-erp">
+            Voucher: <strong>{{ entryToDelete.voucherDetails }}</strong> &bull; Party: {{ entryToDelete.partyName }}
+          </p>
+        </div>
+        <button type="button" class="close-btn" (click)="closeDeleteModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="modal-body-erp">
+        @if (deleteError) {
+        <div class="alert alert-danger py-2 px-3 small mb-3">{{ deleteError }}</div>
+        }
+        <label class="erp-field-label">
+          Deletion Reason <span class="text-danger">*</span>
+        </label>
+        <textarea class="erp-input" rows="3" [(ngModel)]="deleteReason"
+          placeholder="e.g. Duplicate of bank import"></textarea>
+      </div>
+
+      <div class="modal-footer-erp">
+        <button type="button" class="btn-erp-ghost" (click)="closeDeleteModal()" [disabled]="isDeleting">
+          Cancel
+        </button>
+        <button type="button" class="btn btn-danger fw-bold px-3" (click)="confirmDelete()" [disabled]="isDeleting">
+          <i class="fa-solid" [ngClass]="isDeleting ? 'fa-spinner fa-spin me-1' : 'fa-trash me-1'"></i>
+          {{ isDeleting ? "Deleting..." : "Confirm Delete" }}
+        </button>
+      </div>
+    </div>
+  </div>
   }
 </div>

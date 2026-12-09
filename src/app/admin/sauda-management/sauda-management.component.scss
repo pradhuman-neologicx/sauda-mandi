@@ -1082,10 +1082,14 @@
   gap: 10px;
   align-items: center;
 
+
   .erp-input {
-    height: 38px;
+    height: auto;
+    min-height: 60px;
     width: 100%;
     min-width: 0;
+    resize: vertical;
+    line-height: 1.45;
   }
 }
 

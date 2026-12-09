@@ -1,27 +1,37 @@
 import { CommonModule, DecimalPipe } from '@angular/common';
-import { Component, DestroyRef, inject, OnInit } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  inject,
+  OnInit,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
-import { combineLatest } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
+import { catchError, finalize, switchMap } from 'rxjs/operators';
 import {
   ChamberConfig,
   CommodityRecord,
   FirmRecord,
   GodownRecord,
-  InvCategoryRecord,
-  InvProductRecord,
-  InvSubCategoryRecord,
   InventoryRecord,
+  InventoryService,
   PackagingUom,
   PackagingUomRecord,
-  SaudaErpMockService,
   StockAdjustmentRecord,
   StockMovementRecord,
   WarehouseRecord,
-} from '../../../core/services/sauda-erp-mock.service';
+} from '../../../core/services/inventory.service';
+import {
+  GodownApiItem,
+  MastersService,
+} from '../../../core/services/masters.service';
 import { NotificationService } from '../../../core/services/notificationnew.service';
+import { JwtService } from '../../../core/services/jwt.service';
 
 export interface CommodityWarehouseLot {
   warehouseId: string;
@@ -45,8 +55,20 @@ export interface CommodityPartyShare {
   percentage: number;
 }
 
+export interface StackOption {
+  id: number | null;
+  stackNo: string;
+}
+
+export interface StockAdjustmentViewRecord extends StockAdjustmentRecord {
+  makerId?: number | null;
+  stockAdjustmentId?: number | string | null;
+  isMovementLedger?: boolean;
+}
+
 export interface CommodityGroupedRecord {
   commodity: string;
+  productIds: string[];
   productNames: string[];
   parties: string[];
   warehouses: string[];
@@ -71,12 +93,26 @@ export interface CommodityGroupedRecord {
   ],
   templateUrl: './inventory.component.html',
   styleUrl: './inventory.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class InventoryComponent implements OnInit {
   protected readonly Math = Math;
-  private readonly erp = inject(SaudaErpMockService);
+  private readonly inventoryService = inject(InventoryService);
+  private readonly mastersService = inject(MastersService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly notification = inject(NotificationService);
+  private readonly jwtService = inject(JwtService);
+  private readonly cdr = inject(ChangeDetectorRef);
+
+  // Loading states
+  isStockLoading = false;
+  isAdjLoading = false;
+  isCreateAdjSubmitting = false;
+  isReviewDetailLoading = false;
+  isReviewSubmitting = false;
+  isMovLoading = false;
+  isCommodityMovLoading = false;
+  isMovementDetailLoading = false;
 
   // Active Tab
   activeTab: 'current-stock' | 'adjustments' | 'history' = 'current-stock';
@@ -85,8 +121,7 @@ export class InventoryComponent implements OnInit {
   currentActorRole:
     | 'Operations Executive (Maker)'
     | 'Business Owner / Admin (Checker)' = 'Business Owner / Admin (Checker)';
-  currentActorName = 'Rajesh Sharma';
-  readonly assignedPrimaryFirm = 'Desert Fresh Traders';
+  currentActorName = '';
 
   isChecker = true;
   isMaker = false;
@@ -103,91 +138,35 @@ export class InventoryComponent implements OnInit {
   selectedCommodityMovements: StockMovementRecord[] = [];
   commodityModalTab: 'warehouses' | 'parties' | 'history' = 'warehouses';
 
-  stockAdjustments: StockAdjustmentRecord[] = [];
-  filteredAdjustments: StockAdjustmentRecord[] = [];
+  stockAdjustments: StockAdjustmentViewRecord[] = [];
+  filteredAdjustments: StockAdjustmentViewRecord[] = [];
 
   stockMovements: StockMovementRecord[] = [];
   filteredMovements: StockMovementRecord[] = [];
 
   warehouses: WarehouseRecord[] = [];
   godowns: GodownRecord[] = [];
+  chamberStacksMap: Record<string, StackOption[]> = {};
   parties: string[] = [];
+  lookupParties: Array<{ id: number; name: string }> = [];
+  lookupFirms: Array<{ id: number; name: string }> = [];
+  lookupWarehouses: Array<{
+    id: number;
+    name: string;
+    isActive: boolean;
+    partyId?: number | null;
+    partyName?: string;
+  }> = [];
+  lookupProducts: Array<{ id: number; name: string }> = [];
   commodities: CommodityRecord[] = [];
   commodityFilterOptions: Array<{ label: string; value: string }> = [
     { label: 'All Commodities', value: 'All' },
   ];
-  partyFilterOptions: Array<{ label: string; value: string }> = [
+  partyFilterOptions: Array<{ label: string; value: string | number }> = [
     { label: 'All Parties', value: 'All' },
   ];
   firms: FirmRecord[] = [];
-  products: InvProductRecord[] = [];
-  categories: InvCategoryRecord[] = [];
-  subCategories: InvSubCategoryRecord[] = [];
-  packagingUomRecords: PackagingUomRecord[] = [
-    {
-      id: 'PUOM-001',
-      name: 'Bag',
-      bagQuantity: 50,
-      unit: 'Kg',
-      isActive: true,
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 'PUOM-002',
-      name: 'Crate',
-      bagQuantity: 20,
-      unit: 'Kg',
-      isActive: true,
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 'PUOM-003',
-      name: 'Box',
-      bagQuantity: 25,
-      unit: 'Kg',
-      isActive: true,
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 'PUOM-004',
-      name: 'Carton',
-      bagQuantity: 30,
-      unit: 'Kg',
-      isActive: true,
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 'PUOM-005',
-      name: 'Sack',
-      bagQuantity: 100,
-      unit: 'Kg',
-      isActive: true,
-      createdAt: '',
-      updatedAt: '',
-    },
-    {
-      id: 'PUOM-006',
-      name: 'Loose',
-      bagQuantity: 1,
-      unit: 'Kg',
-      isActive: true,
-      createdAt: '',
-      updatedAt: '',
-    },
-  ];
-
-  readonly packagingUoms: PackagingUom[] = [
-    'Bag',
-    'Crate',
-    'Box',
-    'Carton',
-    'Sack',
-    'Loose',
-  ];
+  packagingUomRecords: PackagingUomRecord[] = [];
   readonly tableSizes: Array<number | 'all'> = [10, 25, 50, 'all'];
 
   // ── Tab 1: Current Stock Filters & State (UC-INV-01) ──
@@ -198,7 +177,7 @@ export class InventoryComponent implements OnInit {
   stockUomFilter = 'All';
   stockAvailabilityFilter: 'All' | 'Available Stock' | 'Zero Stock' = 'All';
   stockFirmFilter = 'All';
-  stockPartyFilter = 'All';
+  stockPartyFilter: string | number = 'All';
   showStockReset = false;
   stockPage = 1;
   stockTableSize: number | 'all' = 10;
@@ -209,10 +188,11 @@ export class InventoryComponent implements OnInit {
   appliedAdjSearchTerm = '';
   adjWarehouseFilter = 'All';
   adjFirmFilter = 'All';
-  adjPartyFilter = 'All';
+  adjPartyFilter: string | number = 'All';
   showAdjReset = false;
   adjPage = 1;
   adjTableSize: number | 'all' = 10;
+  totalAdjustments = 0;
 
   getPackagingDisplay(name: string): string {
     const pkg = this.packagingUomRecords.find(
@@ -228,19 +208,43 @@ export class InventoryComponent implements OnInit {
   // Create Adjustment Modal (UC-INV-04)
   showCreateAdjModal = false;
   createAdjError = '';
+  createAdjSubmitted = false;
+  todayDate = new Date().toISOString().slice(0, 10);
+  createAdjErrors: Partial<
+    Record<
+      | 'partyId'
+      | 'productId'
+      | 'firmId'
+      | 'warehouseId'
+      | 'godownId'
+      | 'chamberId'
+      | 'stackId'
+      | 'adjustmentDate'
+      | 'uomId'
+      | 'totalWeightMt'
+      | 'reason',
+      string
+    >
+  > = {};
+  availableWarehouses: WarehouseRecord[] = [];
+  isModalWarehousesLoading = false;
   availableGodowns: GodownRecord[] = [];
   availableChambers: ChamberConfig[] = [];
-  availableStacks: string[] = [];
+  availableStacks: StackOption[] = [];
 
   createAdjForm = {
+    firmId: '' as number | string,
+    partyId: null as number | string | null,
     clientFirm: '',
     partyName: '',
-    warehouseId: '',
-    godownId: '',
-    chamberId: '',
+    warehouseId: '' as number | string,
+    godownId: '' as number | string,
+    chamberId: '' as number | string,
+    stackId: null as number | null,
     stackNumber: '',
     commodity: '',
-    productId: '',
+    productId: '' as number | string,
+    uomId: '' as number | string,
     adjustmentType: 'Increase' as 'Increase' | 'Decrease',
     packagingUom: 'Bag' as PackagingUom,
     quantity: null as number | null,
@@ -251,16 +255,23 @@ export class InventoryComponent implements OnInit {
 
   // Review Adjustment Modal (UC-INV-05)
   showReviewAdjModal = false;
-  selectedAdj: StockAdjustmentRecord | null = null;
+  selectedAdj: StockAdjustmentViewRecord | null = null;
   reviewError = '';
   isRejecting = false;
   rejectionReasonInput = '';
+  rejectionReasonError = '';
+  currentUserId: number | null = null;
+
+  // Movement Detail Modal (Tab 3 View)
+  showMovementDetailModal = false;
+  selectedMovement: StockMovementRecord | null = null;
+  selectedMovementAdjustment: StockAdjustmentViewRecord | null = null;
 
   // ── Tab 3: Movement History Filters & State (UC-INV-06) ──
   movSearchTerm = '';
   appliedMovSearchTerm = '';
   movFirmFilter = 'All';
-  movPartyFilter = 'All';
+  movPartyFilter: string | number = 'All';
   movWarehouseFilter = 'All';
   movCommodityFilter = 'All';
   movTypeFilter:
@@ -275,136 +286,950 @@ export class InventoryComponent implements OnInit {
   movPage = 1;
   movTableSize: number | 'all' = 10;
 
+  private initUserRole(): void {
+    const user = this.jwtService.getUser();
+    const role = this.jwtService.getadmiRole() || user?.role || '';
+    const isOperationsExecutive =
+      String(role).trim().toLowerCase() === 'operations executive';
+    this.isMaker = isOperationsExecutive;
+    this.isChecker = !isOperationsExecutive;
+    this.currentActorRole = isOperationsExecutive
+      ? 'Operations Executive (Maker)'
+      : 'Business Owner / Admin (Checker)';
+    const displayName = user?.name || this.jwtService.getadminame();
+    if (displayName) {
+      this.currentActorName = displayName;
+    }
+    this.currentUserId = user?.id ? Number(user.id) : null;
+  }
+
+  totalMovements = 0;
+
   ngOnInit(): void {
-    // Inventory stream
-    this.erp.inventory$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.inventoryList = list;
-        this.applyStockFilters();
-      });
+    this.initUserRole();
+    this.loadLookups();
+    this.loadCurrentStock();
+    this.loadStockAdjustments();
+    this.loadStockMovements();
+  }
 
-    // Stock Adjustments stream
-    this.erp.stockAdjustments$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.stockAdjustments = list;
-        this.applyAdjFilters();
-      });
+  private loadLookups(): void {
+    this.mastersService
+      .getLookups([
+        'firms',
+        'parties',
+        'products',
+        'warehouses',
+        'uoms',
+        'godowns',
+      ])
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.cdr.detectChanges()),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const data = res?.data ?? res ?? {};
 
-    // Stock Movements stream
-    this.erp.stockMovements$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.stockMovements = list;
-        this.applyMovFilters();
-      });
-
-    // Warehouses stream
-    this.erp.warehouses$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.warehouses = list;
-      });
-
-    // Godowns stream
-    this.erp.godowns$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.godowns = list.filter((g) => g.isActive);
-      });
-
-    // Parties stream
-    combineLatest([this.erp.sellers$, this.erp.buyers$])
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(([sellers, buyers]) => {
-        const set = new Set<string>();
-        sellers.filter((s) => s.isActive).forEach((s) => set.add(s.name));
-        buyers.filter((b) => b.isActive).forEach((b) => set.add(b.name));
-        this.parties = Array.from(set).sort();
-        if (this.parties.length === 0) {
-          this.parties = [
-            'Sharma Grain Traders',
-            'Desert Fresh Traders',
-            'Rajasthan Agro Traders',
-            'Kota Grain Mandi Agency',
+          const rawParties = Array.isArray(data.parties) ? data.parties : [];
+          this.lookupParties = rawParties
+            .map((p: any) => ({
+              id: Number(p.id),
+              name: (p.name || '').trim(),
+            }))
+            .filter((p: { id: number; name: string }) => p.id && p.name);
+          this.parties = this.lookupParties.map((p) => p.name);
+          this.partyFilterOptions = [
+            { label: 'All Parties', value: 'All' },
+            ...this.lookupParties.map((p) => ({ label: p.name, value: p.id })),
           ];
-        }
-        this.partyFilterOptions = [
-          { label: 'All Parties', value: 'All' },
-          ...this.parties.map((p) => ({ label: p, value: p })),
-        ];
-      });
 
-    // Commodities stream
-    this.erp.commodities$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.commodities = list.filter((c) => c.isActive);
-        this.commodityFilterOptions = [
-          { label: 'All Commodities', value: 'All' },
-          ...this.commodities.map((c) => ({ label: c.name, value: c.name })),
-        ];
-      });
+          const rawWarehouses = Array.isArray(data.warehouses)
+            ? data.warehouses
+            : [];
+          this.lookupWarehouses = rawWarehouses.map((w: any) => ({
+            id: Number(w.id),
+            name: (w.name || '').trim(),
+            isActive: w.is_active !== false,
+            partyId:
+              w.party_id != null
+                ? Number(w.party_id)
+                : w.party?.id != null
+                  ? Number(w.party.id)
+                  : null,
+            partyName: w.party?.name ?? w.party_name ?? '',
+          }));
+          this.warehouses = this.lookupWarehouses.map((w) => ({
+            id: String(w.id),
+            name: w.name,
+            isActive: w.isActive,
+          }));
 
-    // Firms stream
-    this.erp.firms$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.firms = list.filter((f) => f.isActive);
-      });
+          const rawProducts = Array.isArray(data.products) ? data.products : [];
+          this.lookupProducts = rawProducts
+            .map((p: any) => ({
+              id: Number(p.id),
+              name: (p.name || '').trim(),
+            }))
+            .filter((p: { id: number; name: string }) => p.id && p.name);
+          this.commodities = this.lookupProducts.map((p) => ({
+            id: String(p.id),
+            name: p.name,
+            isActive: true,
+          }));
+          this.commodityFilterOptions = [
+            { label: 'All Commodities', value: 'All' },
+            ...this.commodities.map((c) => ({ label: c.name, value: c.name })),
+          ];
 
-    // Products stream
-    this.erp.invProducts$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.products = list;
-      });
+          const rawFirms = Array.isArray(data.firms) ? data.firms : [];
+          this.lookupFirms = rawFirms
+            .map((f: any) => ({
+              id: Number(f.id),
+              name: (f.name || '').trim(),
+            }))
+            .filter((f: { id: number; name: string }) => f.id && f.name);
+          this.firms = this.lookupFirms.map((f) => ({
+            id: String(f.id),
+            name: f.name,
+            isActive: true,
+          }));
 
-    // Categories & sub-categories
-    this.erp.invCategories$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.categories = list;
-      });
+          const rawUoms = Array.isArray(data.uoms) ? data.uoms : [];
+          if (rawUoms.length > 0) {
+            this.packagingUomRecords = rawUoms.map((u: any) => ({
+              id: String(u.id),
+              name: (u.name || '').trim(),
+              bagQuantity: Number(u.bag_quantity ?? 0) || 0,
+              unit: u.unit || 'Kg',
+              isActive: u.is_active !== false,
+            }));
+          }
 
-    this.erp.invSubCategories$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.subCategories = list;
-      });
-
-    this.erp.packagingUoms$
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((list) => {
-        this.packagingUomRecords = list.filter((u) => u.isActive);
+          if (Array.isArray(data.godowns) && data.godowns.length > 0) {
+            this.setGodownsFromApi(data.godowns);
+          } else {
+            this.loadGodownsFallback();
+          }
+        },
+        error: () => {
+          this.loadGodownsFallback();
+        },
       });
   }
 
-  // ── Actor Role Toggle ──
-  switchActorRole(
-    role: 'Operations Executive (Maker)' | 'Business Owner / Admin (Checker)',
-  ): void {
-    this.currentActorRole = role;
-    this.isChecker =
-      this.currentActorRole === 'Business Owner / Admin (Checker)';
-    this.isMaker = this.currentActorRole === 'Operations Executive (Maker)';
-    if (this.isMaker) {
-      this.currentActorName = 'Amit Patel';
-      this.stockFirmFilter = this.assignedPrimaryFirm;
-      this.adjFirmFilter = this.assignedPrimaryFirm;
-      this.movFirmFilter = this.assignedPrimaryFirm;
-    } else {
-      this.currentActorName = 'Rajesh Sharma';
+  private loadGodownsFallback(): void {
+    this.mastersService
+      .getGodowns({ per_page: 200 })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => of(null)),
+      )
+      .subscribe((res: any) => {
+        const rawGodowns: GodownApiItem[] =
+          res?.data?.items ??
+          res?.data?.data ??
+          (Array.isArray(res?.data) ? res.data : []);
+        if (Array.isArray(rawGodowns) && rawGodowns.length > 0) {
+          this.setGodownsFromApi(rawGodowns);
+        }
+      });
+  }
+
+  private setGodownsFromApi(rawGodowns: GodownApiItem[]): void {
+    const stacksMap: Record<string, StackOption[]> = {};
+    this.godowns = rawGodowns
+      .filter((g) => g.is_active !== false)
+      .map((g) => ({
+        id: String(g.id),
+        warehouseId: String(g.warehouse_id ?? g.warehouse?.id ?? ''),
+        warehouseName: g.warehouse?.name || '',
+        name: g.name || '',
+        chambers: Array.isArray(g.chambers)
+          ? g.chambers.map((c, idx) => {
+              const chId = String(c.id ?? idx + 1);
+              const stackOpts: StackOption[] = Array.isArray(c.stacks)
+                ? c.stacks
+                    .filter((s) => s.stack_no)
+                    .map((s) => ({
+                      id: s.id != null ? Number(s.id) : null,
+                      stackNo: s.stack_no,
+                    }))
+                : Array.isArray(c.stack_numbers)
+                  ? c.stack_numbers.map((sn) => ({
+                      id: null,
+                      stackNo: sn,
+                    }))
+                  : [];
+              stacksMap[chId] = stackOpts;
+              return {
+                id: chId,
+                name: c.name || '',
+                stackNumbers: stackOpts.map((s) => s.stackNo),
+              };
+            })
+          : [],
+        isActive: g.is_active !== false,
+      }));
+    this.chamberStacksMap = stacksMap;
+  }
+
+  private extractArrayFromResponse(res: any, fallbackKeys: string[] = []): any[] {
+    if (Array.isArray(res)) return res;
+    if (Array.isArray(res?.data?.items)) return res.data.items;
+    for (const key of fallbackKeys) {
+      if (Array.isArray(res?.data?.[key])) return res.data[key];
+      if (Array.isArray(res?.[key])) return res[key];
     }
-    this.notification.show(`Switched active role to: ${role}`, 'info', 2500);
-    this.applyStockFilters();
-    this.applyAdjFilters();
-    this.applyMovFilters();
+    if (Array.isArray(res?.data?.data)) return res.data.data;
+    if (Array.isArray(res?.data)) return res.data;
+    return [];
+  }
+
+  private formatTimestamp(value?: string | null): string {
+    if (!value) return '';
+    const str = String(value).trim();
+    if (!str) return '';
+    const d = new Date(str);
+    if (Number.isNaN(d.getTime())) return str.slice(0, 16).replace('T', ' ');
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+  }
+
+  private mapStockLotToInventoryRecord(item: any): InventoryRecord {
+    const warehouseIdNum = Number(item.warehouse_id ?? item.warehouse?.id ?? 0);
+    const warehouseId = warehouseIdNum ? String(warehouseIdNum) : '';
+    const warehouseLookup = this.lookupWarehouses.find(
+      (w) => w.id === warehouseIdNum,
+    );
+    const warehouseName =
+      (
+        item.warehouse?.name ??
+        item.warehouse_name ??
+        warehouseLookup?.name ??
+        '—'
+      ).trim() || '—';
+    const isActiveWarehouse =
+      item.warehouse?.is_active !== undefined
+        ? Boolean(item.warehouse.is_active)
+        : item.is_active_warehouse !== undefined
+          ? Boolean(item.is_active_warehouse)
+          : warehouseLookup?.isActive ?? true;
+
+    const productIdNum = Number(item.product_id ?? item.product?.id ?? 0);
+    const productId = productIdNum ? String(productIdNum) : '';
+    const productLookup = this.lookupProducts.find((p) => p.id === productIdNum);
+    const productName = (
+      item.product?.name ??
+      item.product_name ??
+      item.commodity ??
+      item.commodity_name ??
+      productLookup?.name ??
+      ''
+    ).trim();
+    const commodity = (
+      item.commodity ??
+      item.commodity_name ??
+      productName ??
+      'Unknown'
+    ).trim() || 'Unknown';
+
+    const partyName = (
+      item.party?.name ??
+      item.party_name ??
+      item.warehouse_owner_party?.name ??
+      item.warehouse_owner_party_name ??
+      item.warehouse?.party?.name ??
+      warehouseLookup?.partyName ??
+      ''
+    ).trim();
+    const clientFirm = (
+      item.firm?.name ??
+      item.firm_name ??
+      item.client_firm ??
+      partyName
+    ).trim();
+
+    const godownId =
+      item.godown_id != null
+        ? String(item.godown_id)
+        : item.godown?.id != null
+          ? String(item.godown.id)
+          : undefined;
+    const godownName =
+      (item.godown?.name ?? item.godown_name ?? '').trim() || undefined;
+
+    const chamberId =
+      item.chamber_id != null
+        ? String(item.chamber_id)
+        : item.chamber?.id != null
+          ? String(item.chamber.id)
+          : undefined;
+    const chamberName =
+      (item.chamber?.name ?? item.chamber_name ?? '').trim() || undefined;
+
+    const stackNumber =
+      (
+        item.stack_no ??
+        item.stack_number ??
+        item.stack?.stack_no ??
+        ''
+      ).trim() || undefined;
+
+    const packagingUom = (
+      (item.uom?.name ?? item.uom_name ?? item.packaging_uom ?? 'Bag').trim() ||
+      'Bag'
+    ) as PackagingUom;
+
+    const availableUnits =
+      Number(
+        item.available_units ??
+          item.available_bags ??
+          item.units ??
+          item.quantity ??
+          item.qty ??
+          0,
+      ) || 0;
+    const availableWeightMt =
+      Number(
+        item.available_qtl ??
+          item.available_weight_qtl ??
+          item.available_qty_qtl ??
+          item.quantity_qtl ??
+          item.weight_qtl ??
+          item.stock_qtl ??
+          item.total_weight_qtl ??
+          item.qtl ??
+          item.available_weight_mt ??
+          item.available_weight ??
+          0,
+      ) || 0;
+
+    return {
+      id: String(
+        item.id ??
+          item.lot_id ??
+          `${warehouseId}-${productId}-${godownId || ''}-${chamberId || ''}-${stackNumber || ''}-${packagingUom}`,
+      ),
+      warehouseId,
+      warehouseName,
+      isActiveWarehouse,
+      godownId,
+      godownName,
+      chamberId,
+      chamberName,
+      stackNumber,
+      productId,
+      productName: productName || commodity,
+      categoryId: String(
+        item.category_id ??
+          item.category?.id ??
+          item.product?.sub_category?.category_id ??
+          '',
+      ),
+      categoryName: (
+        item.category?.name ??
+        item.category_name ??
+        ''
+      ).trim(),
+      subCategoryName: (
+        item.sub_category?.name ??
+        item.sub_category_name ??
+        item.product?.sub_category?.name ??
+        ''
+      ).trim(),
+      commodity,
+      partyName,
+      clientFirm,
+      packagingUom,
+      availableUnits,
+      availableWeightMt,
+      averageWeightKg:
+        Number(item.avg_weight_kg ?? item.average_weight_kg ?? 0) || 0,
+      minThresholdMt:
+        Number(
+          item.min_stock_qtl ??
+            item.min_threshold_qtl ??
+            item.min_threshold_mt ??
+            0,
+        ) || 0,
+      lastUpdated: this.formatTimestamp(item.updated_at ?? item.last_updated),
+    };
+  }
+
+  private mapMovementItem(m: any): StockMovementRecord {
+    const rawDirection = String(
+      m.direction ??
+        m.movement_direction ??
+        'Stock In',
+    ).trim();
+    const movementDirection: 'Stock In' | 'Stock Out' =
+      rawDirection.toLowerCase().includes('out') ? 'Stock Out' : 'Stock In';
+
+    const recordedBy =
+      typeof m.recorded_by === 'object' && m.recorded_by !== null
+        ? m.recorded_by.name || 'System'
+        : typeof m.created_by === 'object' && m.created_by !== null
+          ? m.created_by.name || 'System'
+          : (m.recorded_by ?? m.created_by_name ?? 'System');
+
+    const partyName = String(
+      m.party?.name ??
+        m.party_name ??
+        m.counterparty_name ??
+        '',
+    ).trim();
+    const clientFirm = String(
+      m.firm?.name ??
+        m.firm_name ??
+        m.client_firm ??
+        partyName ??
+        '—',
+    ).trim();
+
+    return {
+      id: String(m.id ?? m.movement_no ?? Math.random()),
+      movementNo: String(
+        m.movement_no ??
+          m.movement_number ??
+          m.ref_no ??
+          m.reference_no ??
+          (m.id ? `MOV-${m.id}` : '—'),
+      ),
+      movementType: (m.movement_type ?? 'Purchase Receipt') as StockMovementRecord['movementType'],
+      movementDirection,
+      partyName,
+      clientFirm: clientFirm || '—',
+      warehouseName:
+        String(
+          m.warehouse?.name ??
+            m.warehouse_name ??
+            '—',
+        ).trim() || '—',
+      godownName:
+        String(m.godown?.name ?? m.godown_name ?? '').trim() || undefined,
+      chamberName:
+        String(m.chamber?.name ?? m.chamber_name ?? '').trim() || undefined,
+      stackNumber:
+        String(m.stack_no ?? m.stack_number ?? m.stack?.stack_no ?? '').trim() ||
+        undefined,
+      commodity:
+        String(
+          m.commodity ??
+            m.commodity_name ??
+            m.product?.name ??
+            m.product_name ??
+            '—',
+        ).trim() || '—',
+      packagingUom: (
+        String(m.uom?.name ?? m.uom_name ?? m.packaging_uom ?? 'Bag').trim() ||
+        'Bag'
+      ) as PackagingUom,
+      quantity: Number(m.quantity ?? m.units ?? m.qty ?? 0) || 0,
+      totalWeightMt:
+        Number(
+          m.qtl ??
+            m.weight_qtl ??
+            m.total_weight_qtl ??
+            m.quantity_qtl ??
+            m.total_weight_mt ??
+            m.weight ??
+            0,
+        ) || 0,
+      averageWeightKg:
+        Number(m.avg_weight_kg ?? m.average_weight_kg ?? 0) || 0,
+      sourceRef: String(
+        m.source_ref ??
+          m.source_reference ??
+          m.sauda_no ??
+          m.adj_no ??
+          m.reference ??
+          '—',
+      ),
+      sourceType: m.source_type ? String(m.source_type) : undefined,
+      sourceId: m.source_id ?? m.stock_adjustment_id ?? m.adjustment_id ?? null,
+      truckNo:
+        String(
+          m.truck_no ??
+            m.truck_number ??
+            m.vehicle_no ??
+            m.truck_ref ??
+            m.truck?.truck_no ??
+            m.truck?.vehicle_no ??
+            '',
+        ).trim() || undefined,
+      movementDate: String(m.movement_date ?? m.date ?? m.created_at ?? '').slice(
+        0,
+        10,
+      ),
+      recordedAt: this.formatTimestamp(m.recorded_at ?? m.created_at),
+      recordedBy: String(recordedBy || 'System'),
+      remarks: String(m.remarks ?? m.notes ?? '').trim() || undefined,
+      makerCheckerDetails:
+        String(m.maker_checker_details ?? m.remarks ?? m.notes ?? '').trim() ||
+        undefined,
+      stockBalanceUnitsAfter:
+        Number(
+          m.balance_units_after ??
+            m.stock_balance_units_after ??
+            m.balance_after_units ??
+            0,
+        ) || 0,
+      stockBalanceWeightMtAfter:
+        Number(
+          m.balance_qtl_after ??
+            m.balance_weight_qtl_after ??
+            m.stock_balance_qtl_after ??
+            m.stock_balance_weight_mt_after ??
+            m.balance_after_qtl ??
+            0,
+        ) || 0,
+    };
+  }
+
+  loadCurrentStock(): void {
+    this.isStockLoading = true;
+    const baseParams = {
+      group_by: 'lot' as const,
+      search: this.appliedStockSearchTerm || undefined,
+      warehouse_id:
+        this.stockWarehouseFilter !== 'All'
+          ? this.stockWarehouseFilter
+          : undefined,
+      party_id:
+        this.stockPartyFilter !== 'All' ? this.stockPartyFilter : undefined,
+      per_page: 100,
+    };
+
+    this.inventoryService
+      .getStock({ ...baseParams, page: 1 })
+      .pipe(
+        switchMap((firstRes: any) => {
+          const firstItems = this.extractArrayFromResponse(firstRes, [
+            'lots',
+            'stock',
+          ]);
+          const pagination =
+            firstRes?.data?.pagination ??
+            firstRes?.meta ??
+            firstRes?.data?.meta ??
+            null;
+          const lastPage = Math.min(Number(pagination?.last_page ?? 1), 10);
+
+          if (lastPage <= 1) {
+            return of(firstItems);
+          }
+
+          const pageRequests = [];
+          for (let p = 2; p <= lastPage; p++) {
+            pageRequests.push(
+              this.inventoryService
+                .getStock({ ...baseParams, page: p })
+                .pipe(catchError(() => of(null))),
+            );
+          }
+          return forkJoin(pageRequests).pipe(
+            switchMap((restResponses) => {
+              const allItems = [...firstItems];
+              for (const res of restResponses) {
+                if (res) {
+                  allItems.push(
+                    ...this.extractArrayFromResponse(res, ['lots', 'stock']),
+                  );
+                }
+              }
+              return of(allItems);
+            }),
+          );
+        }),
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isStockLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (rawItems: any[]) => {
+          this.inventoryList = rawItems.map((item) =>
+            this.mapStockLotToInventoryRecord(item),
+          );
+          this.applyStockFilters();
+          this.isStockLoading = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.inventoryList = [];
+          this.applyStockFilters();
+          this.isStockLoading = false;
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  loadStockMovements(): void {
+    this.isMovLoading = true;
+    const perPage =
+      this.movTableSize === 'all' ? 100 : Number(this.movTableSize);
+    this.movPageSize = perPage;
+
+    this.inventoryService
+      .getStockMovements({
+        search: this.appliedMovSearchTerm || undefined,
+        warehouse_id:
+          this.movWarehouseFilter !== 'All'
+            ? this.movWarehouseFilter
+            : undefined,
+        movement_type:
+          this.movTypeFilter !== 'All' ? this.movTypeFilter : undefined,
+        direction:
+          this.movDirectionFilter !== 'All'
+            ? this.movDirectionFilter
+            : undefined,
+        party_id:
+          this.movPartyFilter !== 'All' ? this.movPartyFilter : undefined,
+        firm_id: this.movFirmFilter !== 'All' ? this.movFirmFilter : undefined,
+        from: this.movFromDate || undefined,
+        to: this.movToDate || undefined,
+        page: this.movPage,
+        per_page: perPage,
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isMovLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const rawItems = this.extractArrayFromResponse(res, ['movements']);
+          const mapped = rawItems.map((m) => this.mapMovementItem(m));
+          this.stockMovements = mapped;
+          this.filteredMovements = mapped;
+
+          const pagination =
+            res?.data?.pagination ?? res?.meta ?? res?.data?.meta ?? null;
+          this.totalMovements = Number(
+            pagination?.total ?? res?.total ?? mapped.length,
+          );
+          this.movPage = Number(pagination?.current_page ?? this.movPage);
+          this.movPageSize = Number(pagination?.per_page ?? perPage);
+
+          this.updateMovKpis();
+          this.isMovLoading = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.stockMovements = [];
+          this.filteredMovements = [];
+          this.totalMovements = 0;
+          this.updateMovKpis();
+          this.isMovLoading = false;
+          this.cdr.detectChanges();
+        },
+      });
   }
 
   setActiveTab(tab: 'current-stock' | 'adjustments' | 'history'): void {
     this.activeTab = tab;
+    if (tab === 'current-stock') {
+      this.loadCurrentStock();
+    } else if (tab === 'adjustments') {
+      this.loadStockAdjustments();
+    } else if (tab === 'history') {
+      this.loadStockMovements();
+    }
+  }
+
+  private mapStockAdjustmentItem(item: any): StockAdjustmentViewRecord {
+    const units = Number(item.units ?? item.quantity ?? 0) || 0;
+    const weightQtl =
+      Number(item.weight_qtl ?? item.total_weight_qtl ?? item.total_weight_mt ?? 0) ||
+      0;
+    const avgWeight =
+      Number(item.avg_weight_kg ?? item.average_weight_kg ?? 0) ||
+      (units > 0 && weightQtl > 0
+        ? Number(((weightQtl * 100) / units).toFixed(2))
+        : 0);
+
+    const makerName =
+      typeof item.maker === 'object' && item.maker !== null
+        ? item.maker.name || '—'
+        : typeof item.created_by === 'object' && item.created_by !== null
+          ? item.created_by.name || '—'
+          : (item.maker_name ?? item.created_by_name ?? '—');
+    const makerIdRaw =
+      item.maker_id ??
+      (typeof item.maker === 'object' && item.maker !== null ? item.maker.id : null) ??
+      (typeof item.created_by === 'object' && item.created_by !== null
+        ? item.created_by.id
+        : null);
+
+    const checkerName =
+      typeof item.checker === 'object' && item.checker !== null
+        ? item.checker.name
+        : typeof item.reviewed_by === 'object' && item.reviewed_by !== null
+          ? item.reviewed_by.name
+          : typeof item.approved_by === 'object' && item.approved_by !== null
+            ? item.approved_by.name
+            : typeof item.rejected_by === 'object' && item.rejected_by !== null
+              ? item.rejected_by.name
+              : (item.checker_name ??
+                  item.approved_by_name ??
+                  item.rejected_by_name ??
+                  undefined);
+
+    const partyName = (item.party?.name ?? item.party_name ?? '').trim();
+    const clientFirm = (
+      item.firm?.name ??
+      item.firm_name ??
+      item.client_firm ??
+      partyName ??
+      '—'
+    ).trim();
+
+    const rawType = (item.adjustment_type ?? 'Increase').toString().trim();
+    const adjustmentType: 'Increase' | 'Decrease' =
+      rawType.toLowerCase() === 'decrease' ? 'Decrease' : 'Increase';
+
+    return {
+      id: String(item.id ?? ''),
+      adjNo: (
+        item.adj_no ??
+        item.adjustment_no ??
+        item.reference_no ??
+        (item.id ? `ADJ-${item.id}` : '—')
+      ).toString(),
+      partyName,
+      clientFirm: clientFirm || '—',
+      warehouseId: String(item.warehouse_id ?? item.warehouse?.id ?? ''),
+      warehouseName: (item.warehouse?.name ?? item.warehouse_name ?? '—').trim(),
+      isActiveWarehouse:
+        item.warehouse?.is_active !== undefined
+          ? Boolean(item.warehouse.is_active)
+          : true,
+      godownId:
+        item.godown_id != null
+          ? String(item.godown_id)
+          : item.godown?.id != null
+            ? String(item.godown.id)
+            : undefined,
+      godownName:
+        (item.godown?.name ?? item.godown_name ?? '').trim() || undefined,
+      chamberId:
+        item.godown_chamber_id != null
+          ? String(item.godown_chamber_id)
+          : item.chamber_id != null
+            ? String(item.chamber_id)
+            : item.chamber?.id != null
+              ? String(item.chamber.id)
+              : undefined,
+      chamberName:
+        (
+          item.chamber?.name ??
+          item.godown_chamber?.name ??
+          item.chamber_name ??
+          ''
+        ).trim() || undefined,
+      stackNumber:
+        (
+          item.stack?.stack_no ??
+          item.godown_stack?.stack_no ??
+          item.stack_no ??
+          item.stack_number ??
+          ''
+        ).trim() || undefined,
+      commodity: (
+        item.product?.name ??
+        item.product_name ??
+        item.commodity ??
+        '—'
+      ).trim(),
+      productId:
+        item.product_id != null
+          ? String(item.product_id)
+          : item.product?.id != null
+            ? String(item.product.id)
+            : undefined,
+      productName:
+        (item.product?.name ?? item.product_name ?? '').trim() || undefined,
+      adjustmentType,
+      packagingUom: (
+        (item.uom?.name ?? item.uom_name ?? item.packaging_uom ?? 'Bag').trim() ||
+        'Bag'
+      ) as PackagingUom,
+      quantity: units,
+      totalWeightMt: weightQtl,
+      averageWeightKg: avgWeight,
+      reason: (item.reason ?? '—').toString(),
+      adjustmentDate: (item.adjustment_date ?? item.date ?? item.created_at ?? '')
+        .toString()
+        .slice(0, 10),
+      submittedAt: this.formatTimestamp(item.submitted_at ?? item.created_at),
+      makerId: makerIdRaw != null ? Number(makerIdRaw) : null,
+      makerRole: (item.maker_role ??
+        item.maker?.role ??
+        'Operations Executive (Maker)') as StockAdjustmentRecord['makerRole'],
+      makerName: String(makerName || '—'),
+      status: (item.status ?? 'Pending Approval') as StockAdjustmentRecord['status'],
+      checkerRole: item.checker_role ?? item.checker?.role ?? undefined,
+      checkerName: checkerName ? String(checkerName) : undefined,
+      reviewedAt: this.formatTimestamp(
+        item.reviewed_at ?? item.approved_at ?? item.rejected_at ?? item.decided_at,
+      ),
+      rejectionReason:
+        (item.rejection_reason ?? '').trim() || undefined,
+      isMovementLedger: false,
+    };
+  }
+
+  private mapAdjustmentMovementToViewRecord(
+    m: any,
+  ): StockAdjustmentViewRecord {
+    const mappedMov = this.mapMovementItem(m);
+    const isDecrease =
+      mappedMov.movementDirection === 'Stock Out' ||
+      (m.adjustment_type ?? '').toString().toLowerCase() === 'decrease';
+
+    const stockAdjustmentId =
+      m.stock_adjustment_id ??
+      m.adjustment_id ??
+      m.source_id ??
+      m.reference_id ??
+      null;
+
+    return {
+      id: String(m.id ?? mappedMov.movementNo),
+      stockAdjustmentId,
+      isMovementLedger: true,
+      adjNo:
+        m.adj_no ??
+        m.stock_adjustment_no ??
+        (mappedMov.sourceRef !== '—' ? mappedMov.sourceRef : mappedMov.movementNo),
+      partyName: mappedMov.partyName,
+      clientFirm: mappedMov.clientFirm,
+      warehouseId: String(m.warehouse_id ?? m.warehouse?.id ?? ''),
+      warehouseName: mappedMov.warehouseName,
+      isActiveWarehouse:
+        m.warehouse?.is_active !== undefined
+          ? Boolean(m.warehouse.is_active)
+          : true,
+      godownName: mappedMov.godownName,
+      chamberName: mappedMov.chamberName,
+      stackNumber: mappedMov.stackNumber,
+      commodity: mappedMov.commodity,
+      productId:
+        m.product_id != null
+          ? String(m.product_id)
+          : m.product?.id != null
+            ? String(m.product.id)
+            : undefined,
+      adjustmentType: isDecrease ? 'Decrease' : 'Increase',
+      packagingUom: mappedMov.packagingUom,
+      quantity: mappedMov.quantity,
+      totalWeightMt: mappedMov.totalWeightMt,
+      averageWeightKg: mappedMov.averageWeightKg,
+      reason:
+        (m.reason ?? m.remarks ?? m.notes ?? mappedMov.makerCheckerDetails ?? '—').toString(),
+      adjustmentDate: mappedMov.movementDate,
+      submittedAt: mappedMov.recordedAt,
+      makerRole: 'Operations Executive (Maker)',
+      makerName: mappedMov.recordedBy,
+      status: (m.status ?? 'Approved') as StockAdjustmentRecord['status'],
+      checkerName: m.checker_name ?? m.approved_by_name ?? undefined,
+      checkerRole: m.checker_role ?? undefined,
+      reviewedAt: mappedMov.recordedAt,
+    };
+  }
+
+  loadStockAdjustments(): void {
+    this.isAdjLoading = true;
+    const perPage =
+      this.adjTableSize === 'all' ? 100 : Number(this.adjTableSize);
+    this.adjPageSize = perPage;
+
+    const request$ =
+      this.adjSubView === 'pending'
+        ? this.inventoryService.getStockAdjustments({
+            status: 'Pending Approval',
+            search: this.appliedAdjSearchTerm || undefined,
+            warehouse_id:
+              this.adjWarehouseFilter !== 'All'
+                ? this.adjWarehouseFilter
+                : undefined,
+            party_id:
+              this.adjPartyFilter !== 'All' ? this.adjPartyFilter : undefined,
+            firm_id:
+              this.adjFirmFilter !== 'All' ? this.adjFirmFilter : undefined,
+            page: this.adjPage,
+            per_page: perPage,
+          })
+        : this.inventoryService.getStockMovements({
+            movement_type: 'Stock Adjustment',
+            search: this.appliedAdjSearchTerm || undefined,
+            warehouse_id:
+              this.adjWarehouseFilter !== 'All'
+                ? this.adjWarehouseFilter
+                : undefined,
+            party_id:
+              this.adjPartyFilter !== 'All' ? this.adjPartyFilter : undefined,
+            firm_id:
+              this.adjFirmFilter !== 'All' ? this.adjFirmFilter : undefined,
+            page: this.adjPage,
+            per_page: perPage,
+          });
+
+    request$
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isAdjLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const rawItems = this.extractArrayFromResponse(res, [
+            'adjustments',
+            'stock_adjustments',
+            'movements',
+          ]);
+          const mapped =
+            this.adjSubView === 'pending'
+              ? rawItems.map((item) => this.mapStockAdjustmentItem(item))
+              : rawItems.map((item) =>
+                  this.mapAdjustmentMovementToViewRecord(item),
+                );
+
+          this.stockAdjustments = mapped;
+          this.filteredAdjustments = mapped;
+
+          const pagination =
+            res?.data?.pagination ?? res?.meta ?? res?.data?.meta ?? null;
+          this.totalAdjustments = Number(
+            pagination?.total ?? res?.total ?? mapped.length,
+          );
+          this.adjPage = Number(pagination?.current_page ?? this.adjPage);
+          this.adjPageSize = Number(pagination?.per_page ?? perPage);
+
+          if (this.adjSubView === 'pending') {
+            this.pendingAdjustmentsCount = this.totalAdjustments;
+          }
+          this.isAdjLoading = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.stockAdjustments = [];
+          this.filteredAdjustments = [];
+          this.totalAdjustments = 0;
+          this.isAdjLoading = false;
+          this.cdr.detectChanges();
+        },
+      });
   }
 
   // ── Tab 1: Current Stock Helpers & Filtering (UC-INV-01) ──
@@ -423,6 +1248,7 @@ export class InventoryComponent implements OnInit {
       if (!group) {
         group = {
           commodity: commKey,
+          productIds: [],
           productNames: [],
           parties: [],
           warehouses: [],
@@ -435,6 +1261,10 @@ export class InventoryComponent implements OnInit {
           rawRecords: [],
         };
         map.set(commKey, group);
+      }
+
+      if (item.productId && !group.productIds.includes(item.productId)) {
+        group.productIds.push(item.productId);
       }
 
       if (item.productName && !group.productNames.includes(item.productName)) {
@@ -542,7 +1372,7 @@ export class InventoryComponent implements OnInit {
     }
 
     this.zeroStockCount = this.filteredInventory.filter(
-      (i) => i.availableUnits <= 0 || i.availableWeightMt <= 0,
+      (i) => i.availableWeightMt <= 0,
     ).length;
   }
 
@@ -553,9 +1383,13 @@ export class InventoryComponent implements OnInit {
 
   onStockFilterSelect(
     field: 'stockCommodityFilter' | 'stockPartyFilter',
-    value: string | null | undefined,
+    value: string | number | null | undefined,
   ): void {
-    this[field] = value || 'All';
+    if (field === 'stockCommodityFilter') {
+      this.stockCommodityFilter = value ? String(value) : 'All';
+    } else {
+      this.stockPartyFilter = value ?? 'All';
+    }
     this.onStockSearch();
   }
 
@@ -572,7 +1406,7 @@ export class InventoryComponent implements OnInit {
       this.stockAvailabilityFilter !== 'All' ||
       this.stockPartyFilter !== 'All' ||
       (this.isChecker && this.stockFirmFilter !== 'All');
-    this.applyStockFilters();
+    this.loadCurrentStock();
   }
 
   resetStockFilters(): void {
@@ -583,43 +1417,14 @@ export class InventoryComponent implements OnInit {
     this.stockUomFilter = 'All';
     this.stockAvailabilityFilter = 'All';
     this.stockPartyFilter = 'All';
-    this.stockFirmFilter = this.isMaker ? this.assignedPrimaryFirm : 'All';
+    this.stockFirmFilter = 'All';
     this.showStockReset = false;
     this.stockPage = 1;
-    this.applyStockFilters();
+    this.loadCurrentStock();
   }
 
   applyStockFilters(): void {
-    const term = this.appliedStockSearchTerm;
     this.filteredInventory = this.inventoryList.filter((item) => {
-      // Role scope: Maker restricted to primary firm
-      if (this.isMaker && item.clientFirm !== this.assignedPrimaryFirm) {
-        return false;
-      }
-      if (
-        this.isChecker &&
-        this.stockFirmFilter !== 'All' &&
-        item.clientFirm !== this.stockFirmFilter
-      ) {
-        return false;
-      }
-      if (this.stockPartyFilter !== 'All') {
-        const partyLower = this.stockPartyFilter.toLowerCase();
-        const matchesParty =
-          (item.partyName && item.partyName.toLowerCase() === partyLower) ||
-          item.clientFirm.toLowerCase() === partyLower;
-        if (!matchesParty) return false;
-      }
-
-      // Warehouse filter
-      if (
-        this.stockWarehouseFilter !== 'All' &&
-        item.warehouseId !== this.stockWarehouseFilter &&
-        item.warehouseName !== this.stockWarehouseFilter
-      ) {
-        return false;
-      }
-
       // Commodity filter
       if (
         this.stockCommodityFilter !== 'All' &&
@@ -637,7 +1442,7 @@ export class InventoryComponent implements OnInit {
       }
 
       // Availability filter
-      const isZero = item.availableUnits <= 0 || item.availableWeightMt <= 0;
+      const isZero = item.availableWeightMt <= 0;
       if (this.stockAvailabilityFilter === 'Available Stock' && isZero) {
         return false;
       }
@@ -645,19 +1450,7 @@ export class InventoryComponent implements OnInit {
         return false;
       }
 
-      // Text search
-      if (!term) return true;
-      return (
-        item.warehouseName.toLowerCase().includes(term) ||
-        (item.godownName || '').toLowerCase().includes(term) ||
-        (item.chamberName || '').toLowerCase().includes(term) ||
-        (item.stackNumber || '').toLowerCase().includes(term) ||
-        (item.partyName || '').toLowerCase().includes(term) ||
-        item.clientFirm.toLowerCase().includes(term) ||
-        item.commodity.toLowerCase().includes(term) ||
-        (item.productName || '').toLowerCase().includes(term) ||
-        (item.categoryName || '').toLowerCase().includes(term)
-      );
+      return true;
     });
     this.updateStockKpis();
   }
@@ -666,25 +1459,25 @@ export class InventoryComponent implements OnInit {
   pendingAdjustmentsCount: number = 0;
   adjPageSize: number = 10;
 
-  updateAdjKpis(): void {
-    this.pendingAdjustmentsCount = this.stockAdjustments.filter(
-      (a) => a.status === 'Pending Approval',
-    ).length;
-    this.adjPageSize =
-      this.adjTableSize === 'all'
-        ? Math.max(this.filteredAdjustments.length, 1)
-        : this.adjTableSize;
-  }
-
   onAdjTableSizeChange(): void {
     this.adjPage = 1;
-    this.updateAdjKpis();
+    this.loadStockAdjustments();
+  }
+
+  onAdjPageChange(page: number): void {
+    this.adjPage = page;
+    this.loadStockAdjustments();
   }
 
   setAdjSubView(view: 'pending' | 'history'): void {
     this.adjSubView = view;
     this.adjPage = 1;
-    this.applyAdjFilters();
+    this.loadStockAdjustments();
+  }
+
+  onAdjPartyFilterChange(value: string | number | null | undefined): void {
+    this.adjPartyFilter = value ?? 'All';
+    this.onAdjSearch();
   }
 
   onAdjSearch(): void {
@@ -695,7 +1488,7 @@ export class InventoryComponent implements OnInit {
       this.adjWarehouseFilter !== 'All' ||
       this.adjPartyFilter !== 'All' ||
       (this.isChecker && this.adjFirmFilter !== 'All');
-    this.applyAdjFilters();
+    this.loadStockAdjustments();
   }
 
   resetAdjFilters(): void {
@@ -703,94 +1496,141 @@ export class InventoryComponent implements OnInit {
     this.appliedAdjSearchTerm = '';
     this.adjWarehouseFilter = 'All';
     this.adjPartyFilter = 'All';
-    this.adjFirmFilter = this.isMaker ? this.assignedPrimaryFirm : 'All';
+    this.adjFirmFilter = 'All';
     this.showAdjReset = false;
     this.adjPage = 1;
-    this.applyAdjFilters();
+    this.loadStockAdjustments();
   }
 
-  applyAdjFilters(): void {
-    const term = this.appliedAdjSearchTerm;
-    this.filteredAdjustments = this.stockAdjustments.filter((adj) => {
-      // Sub-view: Pending vs History
-      if (this.adjSubView === 'pending' && adj.status !== 'Pending Approval') {
-        return false;
-      }
-      if (this.adjSubView === 'history' && adj.status === 'Pending Approval') {
-        return false;
-      }
+  onCreateAdjPartyChange(partyId: number | string | null | undefined): void {
+    this.createAdjForm.partyId = partyId ?? null;
+    this.loadWarehousesForParty(this.createAdjForm.partyId, false);
+    this.onCreateAdjFieldChange();
+  }
 
-      // Role scope
-      if (this.isMaker && adj.clientFirm !== this.assignedPrimaryFirm) {
-        return false;
-      }
-      if (
-        this.isChecker &&
-        this.adjFirmFilter !== 'All' &&
-        adj.clientFirm !== this.adjFirmFilter
-      ) {
-        return false;
-      }
-      if (this.adjPartyFilter !== 'All') {
-        const partyLower = this.adjPartyFilter.toLowerCase();
-        const matchesParty =
-          (adj.partyName && adj.partyName.toLowerCase() === partyLower) ||
-          adj.clientFirm.toLowerCase() === partyLower;
-        if (!matchesParty) return false;
-      }
+  private loadWarehousesForParty(
+    partyId: number | string | null | undefined,
+    preserveSelection: boolean = false,
+  ): void {
+    if (!preserveSelection) {
+      this.createAdjForm.warehouseId = '';
+      this.createAdjForm.godownId = '';
+      this.createAdjForm.chamberId = '';
+      this.createAdjForm.stackId = null;
+      this.createAdjForm.stackNumber = '';
+      this.availableGodowns = [];
+      this.availableChambers = [];
+      this.availableStacks = [];
+    }
 
-      // Warehouse
-      if (
-        this.adjWarehouseFilter !== 'All' &&
-        adj.warehouseId !== this.adjWarehouseFilter &&
-        adj.warehouseName !== this.adjWarehouseFilter
-      ) {
-        return false;
-      }
+    if (!partyId) {
+      this.availableWarehouses = [];
+      this.isModalWarehousesLoading = false;
+      return;
+    }
 
-      // Text search
-      if (!term) return true;
-      return (
-        adj.adjNo.toLowerCase().includes(term) ||
-        adj.commodity.toLowerCase().includes(term) ||
-        adj.warehouseName.toLowerCase().includes(term) ||
-        (adj.godownName || '').toLowerCase().includes(term) ||
-        (adj.chamberName || '').toLowerCase().includes(term) ||
-        (adj.stackNumber || '').toLowerCase().includes(term) ||
-        (adj.partyName || '').toLowerCase().includes(term) ||
-        adj.clientFirm.toLowerCase().includes(term) ||
-        adj.makerName.toLowerCase().includes(term) ||
-        adj.reason.toLowerCase().includes(term)
-      );
-    });
-    this.updateAdjKpis();
+    const pidNum = Number(partyId);
+    this.availableWarehouses = this.lookupWarehouses
+      .filter((w) => w.partyId === pidNum)
+      .map((w) => ({
+        id: String(w.id),
+        name: w.name,
+        isActive: w.isActive,
+      }));
+
+    this.isModalWarehousesLoading = true;
+    this.mastersService
+      .getWarehouses({
+        party_id: pidNum,
+        status: 'active',
+        per_page: 200,
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isModalWarehousesLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          // Guard against stale async response if user changed party meanwhile
+          if (Number(this.createAdjForm.partyId) !== pidNum) return;
+
+          const rawList = this.extractArrayFromResponse(res, ['warehouses']);
+          this.availableWarehouses = rawList
+            .filter((w: any) => w.is_active !== false)
+            .map((w: any) => ({
+              id: String(w.id),
+              name: String(w.name || '').trim(),
+              isActive: w.is_active !== false,
+            }));
+
+          if (
+            this.createAdjForm.warehouseId &&
+            !this.availableWarehouses.some(
+              (w) => w.id === String(this.createAdjForm.warehouseId),
+            )
+          ) {
+            this.onWarehouseChange();
+          }
+
+          this.isModalWarehousesLoading = false;
+          this.updateAdjCalculations();
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.isModalWarehousesLoading = false;
+          this.cdr.detectChanges();
+        },
+      });
   }
 
   // 4-Level Location cascade handlers
   onWarehouseChange(): void {
-    const whId = this.createAdjForm.warehouseId;
+    const whId = String(this.createAdjForm.warehouseId || '');
     this.availableGodowns = this.godowns.filter((g) => g.warehouseId === whId);
     this.createAdjForm.godownId = '';
     this.availableChambers = [];
     this.createAdjForm.chamberId = '';
     this.availableStacks = [];
+    this.createAdjForm.stackId = null;
     this.createAdjForm.stackNumber = '';
   }
 
   onGodownChange(): void {
-    const gdId = this.createAdjForm.godownId;
+    const gdId = String(this.createAdjForm.godownId || '');
     const gd = this.availableGodowns.find((g) => g.id === gdId);
     this.availableChambers = gd?.chambers || [];
     this.createAdjForm.chamberId = '';
     this.availableStacks = [];
+    this.createAdjForm.stackId = null;
     this.createAdjForm.stackNumber = '';
   }
 
   onChamberChange(): void {
-    const chId = this.createAdjForm.chamberId;
+    const chId = String(this.createAdjForm.chamberId || '');
     const ch = this.availableChambers.find((c) => c.id === chId);
-    this.availableStacks = ch?.stackNumbers || [];
+    this.availableStacks =
+      this.chamberStacksMap[chId] ||
+      (ch?.stackNumbers || []).map((sn) => ({ id: null, stackNo: sn }));
+    this.createAdjForm.stackId = null;
     this.createAdjForm.stackNumber = '';
+  }
+
+  onStackChange(selectedValue: number | string | null): void {
+    if (selectedValue === null || selectedValue === '' || selectedValue === undefined) {
+      this.createAdjForm.stackId = null;
+      this.createAdjForm.stackNumber = '';
+      return;
+    }
+    const matched = this.availableStacks.find(
+      (s) =>
+        (s.id !== null && String(s.id) === String(selectedValue)) ||
+        s.stackNo === String(selectedValue),
+    );
+    this.createAdjForm.stackId = matched?.id ?? null;
+    this.createAdjForm.stackNumber = matched?.stackNo ?? String(selectedValue);
   }
 
   // Commodity View Detail Modal (Aggregated Stock & History)
@@ -829,15 +1669,54 @@ export class InventoryComponent implements OnInit {
       }))
       .sort((a, b) => b.totalWeightMt - a.totalWeightMt);
 
-    // Get movement history for this commodity
-    const commLower = group.commodity.trim().toLowerCase();
-    this.selectedCommodityMovements = this.stockMovements
-      .filter((m) => (m.commodity || '').trim().toLowerCase() === commLower)
-      .sort((a, b) =>
-        (b.movementDate || '').localeCompare(a.movementDate || ''),
-      );
-
+    // Get movement history for this commodity via live API
+    this.selectedCommodityMovements = [];
     this.showCommodityModal = true;
+
+    const productIds = (group.productIds || []).filter(Boolean);
+    if (productIds.length > 0) {
+      this.isCommodityMovLoading = true;
+      const requests = productIds.map((pid) =>
+        this.inventoryService
+          .getStockMovements({ product_id: pid, per_page: 100 })
+          .pipe(catchError(() => of(null))),
+      );
+      forkJoin(requests)
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => {
+            this.isCommodityMovLoading = false;
+            this.cdr.detectChanges();
+          }),
+        )
+        .subscribe((responses) => {
+          const seenIds = new Set<string>();
+          const combined: StockMovementRecord[] = [];
+          for (const res of responses) {
+            if (!res) continue;
+            const rawItems = this.extractArrayFromResponse(res, ['movements']);
+            for (const raw of rawItems) {
+              const mapped = this.mapMovementItem(raw);
+              if (!seenIds.has(mapped.id)) {
+                seenIds.add(mapped.id);
+                combined.push(mapped);
+              }
+            }
+          }
+          this.selectedCommodityMovements = combined.sort((a, b) =>
+            (b.movementDate || '').localeCompare(a.movementDate || ''),
+          );
+          this.isCommodityMovLoading = false;
+          this.cdr.detectChanges();
+        });
+    } else {
+      const commLower = group.commodity.trim().toLowerCase();
+      this.selectedCommodityMovements = this.stockMovements
+        .filter((m) => (m.commodity || '').trim().toLowerCase() === commLower)
+        .sort((a, b) =>
+          (b.movementDate || '').localeCompare(a.movementDate || ''),
+        );
+    }
   }
 
   closeCommodityDetailModal(): void {
@@ -863,53 +1742,138 @@ export class InventoryComponent implements OnInit {
     }
   }
 
+  private getLocalTodayDate(): string {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
+  }
+
   // Create Adjustment Modal (UC-INV-04)
   openCreateAdjModal(preset?: InventoryRecord): void {
     this.createAdjError = '';
-    const today = new Date().toISOString().slice(0, 10);
-    const defaultParty =
-      preset?.partyName ||
-      preset?.clientFirm ||
-      this.parties[0] ||
-      'Sharma Grain Traders';
-    const defaultWh = preset?.warehouseId || this.warehouses[0]?.id || '';
-    const defaultComm =
-      preset?.commodity || this.commodities[0]?.name || 'Bajra';
-    const defaultUom = preset?.packagingUom || 'Bag';
+    this.createAdjSubmitted = false;
+    this.createAdjErrors = {};
+    this.todayDate = this.getLocalTodayDate();
+
+    if (!preset) {
+      this.createAdjForm = {
+        firmId: '',
+        partyId: null,
+        clientFirm: '',
+        partyName: '',
+        warehouseId: '',
+        godownId: '',
+        chamberId: '',
+        stackId: null,
+        stackNumber: '',
+        commodity: '',
+        productId: '',
+        uomId: '',
+        adjustmentType: 'Increase',
+        packagingUom: 'Bag',
+        quantity: null,
+        totalWeightMt: null,
+        reason: '',
+        adjustmentDate: this.todayDate,
+      };
+      this.availableWarehouses = [];
+      this.isModalWarehousesLoading = false;
+      this.availableGodowns = [];
+      this.availableChambers = [];
+      this.availableStacks = [];
+      this.liveSelectedStock = undefined;
+      this.computedAverageWeightKg = 0;
+      this.showCreateAdjModal = true;
+      return;
+    }
+
+    const matchedParty = this.lookupParties.find(
+      (p) =>
+        p.name.toLowerCase() ===
+        (preset.partyName || preset.clientFirm || '').trim().toLowerCase(),
+    );
+    const defaultPartyId = matchedParty?.id ?? null;
+    const defaultPartyName =
+      matchedParty?.name ?? preset.partyName ?? preset.clientFirm ?? '';
+
+    const matchedFirm = preset.clientFirm
+      ? this.lookupFirms.find(
+          (f) => f.name.toLowerCase() === preset.clientFirm.trim().toLowerCase(),
+        )
+      : undefined;
+    const defaultFirmId = matchedFirm?.id ?? '';
+
+    const defaultWhId = preset.warehouseId ? String(preset.warehouseId) : '';
+
+    const matchedProduct = preset.productId
+      ? this.lookupProducts.find((p) => String(p.id) === String(preset.productId))
+      : preset.commodity
+        ? this.lookupProducts.find(
+            (p) => p.name.toLowerCase() === preset.commodity.trim().toLowerCase(),
+          )
+        : undefined;
+    const defaultProductId = matchedProduct?.id ?? '';
+    const defaultComm = matchedProduct?.name ?? preset.commodity ?? '';
+
+    const matchedUom = preset.packagingUom
+      ? this.packagingUomRecords.find(
+          (u) => u.name.toLowerCase() === preset.packagingUom.trim().toLowerCase(),
+        )
+      : undefined;
+    const defaultUomId = matchedUom ? Number(matchedUom.id) || '' : '';
+    const defaultUom = (matchedUom?.name || preset.packagingUom || 'Bag') as PackagingUom;
 
     this.createAdjForm = {
-      clientFirm: defaultParty,
-      partyName: defaultParty,
-      warehouseId: defaultWh,
-      godownId: preset?.godownId || '',
-      chamberId: preset?.chamberId || '',
-      stackNumber: preset?.stackNumber || '',
+      firmId: defaultFirmId,
+      partyId: defaultPartyId,
+      clientFirm: defaultPartyName,
+      partyName: defaultPartyName,
+      warehouseId: defaultWhId,
+      godownId: preset.godownId ? String(preset.godownId) : '',
+      chamberId: preset.chamberId ? String(preset.chamberId) : '',
+      stackId: null,
+      stackNumber: preset.stackNumber || '',
       commodity: defaultComm,
-      productId: preset?.productId || '',
+      productId: defaultProductId,
+      uomId: defaultUomId,
       adjustmentType: 'Increase',
       packagingUom: defaultUom,
       quantity: null,
       totalWeightMt: null,
       reason: '',
-      adjustmentDate: today,
+      adjustmentDate: this.todayDate,
     };
 
-    this.availableGodowns = this.godowns.filter(
-      (g) => g.warehouseId === defaultWh,
-    );
+    const whIdStr = String(defaultWhId || '');
+    this.availableGodowns = whIdStr
+      ? this.godowns.filter((g) => g.warehouseId === whIdStr)
+      : [];
+    this.availableChambers = [];
+    this.availableStacks = [];
+
     if (this.createAdjForm.godownId) {
       const gd = this.availableGodowns.find(
-        (g) => g.id === this.createAdjForm.godownId,
+        (g) => g.id === String(this.createAdjForm.godownId),
       );
       this.availableChambers = gd?.chambers || [];
       if (this.createAdjForm.chamberId) {
-        const ch = this.availableChambers.find(
-          (c) => c.id === this.createAdjForm.chamberId,
-        );
-        this.availableStacks = ch?.stackNumbers || [];
+        const chIdStr = String(this.createAdjForm.chamberId);
+        const ch = this.availableChambers.find((c) => c.id === chIdStr);
+        this.availableStacks =
+          this.chamberStacksMap[chIdStr] ||
+          (ch?.stackNumbers || []).map((sn) => ({ id: null, stackNo: sn }));
+        if (this.createAdjForm.stackNumber) {
+          const st = this.availableStacks.find(
+            (s) => s.stackNo === this.createAdjForm.stackNumber,
+          );
+          this.createAdjForm.stackId = st?.id ?? null;
+        }
       }
     }
 
+    this.loadWarehousesForParty(defaultPartyId, true);
     this.updateAdjCalculations();
     this.showCreateAdjModal = true;
   }
@@ -917,110 +1881,299 @@ export class InventoryComponent implements OnInit {
   closeCreateAdjModal(): void {
     this.showCreateAdjModal = false;
     this.createAdjError = '';
+    this.createAdjSubmitted = false;
+    this.createAdjErrors = {};
+  }
+
+  onCreateAdjFieldChange(): void {
+    this.createAdjError = '';
+    this.updateAdjCalculations();
+    if (this.createAdjSubmitted) {
+      this.validateCreateAdjForm(false);
+    }
+  }
+
+  private validateCreateAdjForm(showBanner: boolean = true): boolean {
+    const form = this.createAdjForm;
+    const errors: typeof this.createAdjErrors = {};
+
+    if (!form.partyId) {
+      errors.partyId = 'Party selection is mandatory.';
+    }
+    if (!form.productId) {
+      errors.productId = 'Commodity selection is mandatory.';
+    }
+    if (!form.warehouseId) {
+      errors.warehouseId = 'Warehouse selection is mandatory.';
+    }
+
+    const adjDate = (form.adjustmentDate || '').trim();
+    if (!adjDate) {
+      errors.adjustmentDate = 'Adjustment date is mandatory.';
+    } else if (!/^\d{4}-\d{2}-\d{2}$/.test(adjDate)) {
+      errors.adjustmentDate = 'Enter a valid adjustment date.';
+    } else if (adjDate > this.todayDate) {
+      errors.adjustmentDate = 'Adjustment date cannot be in the future.';
+    }
+
+    if (!form.uomId) {
+      errors.uomId = 'Packaging UOM selection is mandatory.';
+    }
+
+    const rawWt = form.totalWeightMt;
+    const weightQtl = Number(rawWt);
+    if (rawWt === null || rawWt === undefined || String(rawWt).trim() === '') {
+      errors.totalWeightMt = 'Quantity (QTL) is required.';
+    } else if (!Number.isFinite(weightQtl) || weightQtl <= 0) {
+      errors.totalWeightMt = 'Quantity (QTL) must be greater than zero.';
+    } else if (weightQtl > 1000000) {
+      errors.totalWeightMt = 'Quantity (QTL) cannot exceed 1,000,000 QTL.';
+    } else if (
+      form.adjustmentType === 'Decrease' &&
+      this.liveSelectedStock &&
+      weightQtl > this.liveSelectedStock.availableWeightMt
+    ) {
+      errors.totalWeightMt = `Requested quantity (${weightQtl} QTL) exceeds available stock (${this.liveSelectedStock.availableWeightMt} QTL).`;
+    }
+
+    const reason = (form.reason || '').trim();
+    if (!reason) {
+      errors.reason = 'Reason for stock adjustment is mandatory.';
+    } else if (reason.length < 3) {
+      errors.reason = 'Reason must be at least 3 characters.';
+    } else if (reason.length > 500) {
+      errors.reason = 'Reason cannot exceed 500 characters.';
+    } else if (/[<>]/.test(reason)) {
+      errors.reason = 'Reason cannot contain < or > characters.';
+    }
+
+    this.createAdjErrors = errors;
+    const firstError = Object.values(errors).find(Boolean) || '';
+    if (showBanner) {
+      this.createAdjError = firstError;
+    }
+    return Object.keys(errors).length === 0;
   }
 
   liveSelectedStock: InventoryRecord | undefined = undefined;
   computedAverageWeightKg: number = 0;
 
+  private getUomKg(uom?: PackagingUomRecord): number {
+    if (uom?.bagQuantity && uom.bagQuantity > 0) {
+      return String(uom.unit || '').toLowerCase() === 'qtl'
+        ? uom.bagQuantity * 100
+        : uom.bagQuantity;
+    }
+    const match = (uom?.name || '').match(/(\d+(?:\.\d+)?)/);
+    if (match) {
+      const parsed = Number(match[1]);
+      if (parsed > 0) return parsed;
+    }
+    return 50;
+  }
+
   updateAdjCalculations(): void {
     const form = this.createAdjForm;
-    const effectiveParty = form.partyName || form.clientFirm;
-    if (!effectiveParty || !form.warehouseId || !form.commodity) {
+    const selectedParty = this.lookupParties.find(
+      (p) => String(p.id) === String(form.partyId),
+    );
+    const selectedWarehouse = this.lookupWarehouses.find(
+      (w) => String(w.id) === String(form.warehouseId),
+    );
+    const selectedProduct = this.lookupProducts.find(
+      (p) => String(p.id) === String(form.productId),
+    );
+    const selectedUom = this.packagingUomRecords.find(
+      (u) => String(u.id) === String(form.uomId),
+    );
+
+    if (selectedParty) {
+      form.partyName = selectedParty.name;
+      form.clientFirm = selectedParty.name;
+    }
+    if (selectedProduct) {
+      form.commodity = selectedProduct.name;
+    }
+    if (selectedUom) {
+      form.packagingUom = selectedUom.name as PackagingUom;
+    }
+
+    const whIdStr = String(form.warehouseId || '');
+    const prodIdStr = String(form.productId || '');
+    if (!form.partyId || !whIdStr || !prodIdStr) {
       this.liveSelectedStock = undefined;
     } else {
+      const partyLower = (selectedParty?.name || '').toLowerCase();
+      const whNameLower = (selectedWarehouse?.name || '').toLowerCase();
+      const prodNameLower = (selectedProduct?.name || '').toLowerCase();
       this.liveSelectedStock = this.inventoryList.find(
         (i) =>
-          ((i.partyName &&
-            i.partyName.toLowerCase() === effectiveParty.toLowerCase()) ||
-            i.clientFirm.toLowerCase() === effectiveParty.toLowerCase()) &&
-          (i.warehouseId === form.warehouseId ||
-            i.warehouseName.toLowerCase() === form.warehouseId.toLowerCase()) &&
-          i.commodity.toLowerCase() === form.commodity.toLowerCase(),
+          (i.warehouseId === whIdStr ||
+            (whNameLower && i.warehouseName.toLowerCase() === whNameLower)) &&
+          (i.productId === prodIdStr ||
+            (prodNameLower && i.commodity.toLowerCase() === prodNameLower)) &&
+          (!partyLower ||
+            !i.partyName ||
+            i.partyName.toLowerCase() === partyLower ||
+            i.clientFirm.toLowerCase() === partyLower) &&
+          (!form.godownId ||
+            !i.godownId ||
+            i.godownId === String(form.godownId)) &&
+          (!form.chamberId ||
+            !i.chamberId ||
+            i.chamberId === String(form.chamberId)),
       );
     }
 
     const wt = Number(form.totalWeightMt);
-    const qty =
-      Number(form.quantity) ||
-      (wt > 0 ? Math.max(1, Math.round((wt * 1000) / 50)) : 0);
+    const bagKg = this.getUomKg(selectedUom);
+    const qty = wt > 0 ? Math.max(1, Math.round((wt * 100) / bagKg)) : 0;
+    form.quantity = qty > 0 ? qty : null;
     if (!qty || qty <= 0 || !wt || wt <= 0) {
       this.computedAverageWeightKg = 0;
     } else {
-      this.computedAverageWeightKg = Number(((wt * 1000) / qty).toFixed(2));
+      this.computedAverageWeightKg = Number(((wt * 100) / qty).toFixed(2));
     }
   }
 
   submitCreateAdjustment(): void {
+    this.createAdjSubmitted = true;
     this.createAdjError = '';
+    this.updateAdjCalculations();
+
+    if (!this.validateCreateAdjForm(true)) {
+      return;
+    }
+
     const form = this.createAdjForm;
-    const effectiveParty = form.partyName || form.clientFirm;
-    if (!effectiveParty || !form.warehouseId || !form.commodity) {
-      this.createAdjError = 'Party, Warehouse and Commodity are mandatory.';
-      return;
-    }
-    const wt = Number(form.totalWeightMt);
-    if (!wt || wt <= 0) {
-      this.createAdjError = 'Quantity (QTL) must be greater than zero.';
-      return;
-    }
-    const qty =
-      Number(form.quantity) ||
-      (wt > 0 ? Math.max(1, Math.round((wt * 1000) / 50)) : 1);
-    if (!form.reason?.trim()) {
-      this.createAdjError = 'Reason for adjustment is mandatory.';
-      return;
-    }
-
-    const selectedGodown = this.availableGodowns.find(
-      (g) => g.id === form.godownId,
+    const weightQtl = Number(form.totalWeightMt);
+    const selectedUom = this.packagingUomRecords.find(
+      (u) => String(u.id) === String(form.uomId),
     );
-    const selectedChamber = this.availableChambers.find(
-      (c) => c.id === form.chamberId,
-    );
+    const bagKg = this.getUomKg(selectedUom);
+    const units = Math.max(1, Math.round((weightQtl * 100) / bagKg));
 
-    // Call mock service (UC-INV-04)
-    const res = this.erp.createStockAdjustment(
-      {
-        clientFirm: effectiveParty,
-        partyName: effectiveParty,
-        warehouseId: form.warehouseId,
-        godownId: form.godownId || undefined,
-        godownName: selectedGodown?.name || undefined,
-        chamberId: form.chamberId || undefined,
-        chamberName: selectedChamber?.name || undefined,
-        stackNumber: form.stackNumber || undefined,
-        commodity: form.commodity,
-        productId: form.productId || undefined,
-        adjustmentType: form.adjustmentType,
-        packagingUom: form.packagingUom,
-        quantity: qty,
-        totalWeightMt: wt,
+    this.isCreateAdjSubmitting = true;
+    this.inventoryService
+      .createStockAdjustment({
+        firm_id: form.firmId ? Number(form.firmId) : undefined,
+        party_id: Number(form.partyId),
+        warehouse_id: Number(form.warehouseId),
+        godown_id: form.godownId ? Number(form.godownId) : null,
+        godown_chamber_id: form.chamberId ? Number(form.chamberId) : null,
+        godown_stack_id: form.stackId ? Number(form.stackId) : null,
+        product_id: Number(form.productId),
+        uom_id: Number(form.uomId),
+        adjustment_type: form.adjustmentType,
+        units,
+        weight_qtl: weightQtl,
         reason: form.reason.trim(),
-        adjustmentDate: form.adjustmentDate,
-      },
-      this.currentActorRole,
-      this.currentActorName,
-    );
+        adjustment_date: form.adjustmentDate,
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isCreateAdjSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notification.show(
+            res?.message || 'Stock adjustment request submitted.',
+            'success',
+            3500,
+          );
+          this.closeCreateAdjModal();
+          this.activeTab = 'adjustments';
+          this.adjSubView = 'pending';
+          this.adjPage = 1;
+          this.loadStockAdjustments();
+        },
+        error: (err: any) => {
+          const valErrors = err?.validationErrors;
+          if (valErrors && typeof valErrors === 'object') {
+            const fieldMap: Record<string, keyof typeof this.createAdjErrors> = {
+              party_id: 'partyId',
+              product_id: 'productId',
+              firm_id: 'firmId',
+              warehouse_id: 'warehouseId',
+              godown_id: 'godownId',
+              godown_chamber_id: 'chamberId',
+              godown_stack_id: 'stackId',
+              adjustment_date: 'adjustmentDate',
+              uom_id: 'uomId',
+              weight_qtl: 'totalWeightMt',
+              units: 'totalWeightMt',
+              reason: 'reason',
+            };
+            const mapped: typeof this.createAdjErrors = {};
+            for (const [apiKey, msgs] of Object.entries(valErrors)) {
+              const targetKey = fieldMap[apiKey];
+              const msg = Array.isArray(msgs) ? msgs[0] : String(msgs || '');
+              if (targetKey && msg) {
+                mapped[targetKey] = msg;
+              }
+            }
+            if (Object.keys(mapped).length > 0) {
+              this.createAdjErrors = { ...this.createAdjErrors, ...mapped };
+            }
+          }
+          this.createAdjError =
+            err?.message ||
+            err?.error?.message ||
+            'Failed to submit stock adjustment.';
+        },
+      });
+  }
 
-    if (!res.ok) {
-      this.createAdjError = res.message;
-      return;
+  isSelfSubmittedAdjustment(adj: StockAdjustmentViewRecord | null): boolean {
+    if (!adj) return false;
+    if (this.currentUserId && adj.makerId) {
+      return Number(this.currentUserId) === Number(adj.makerId);
     }
-
-    this.notification.show(res.message, 'success', 3500);
-    this.closeCreateAdjModal();
-    this.activeTab = 'adjustments';
-    this.adjSubView = 'pending';
-    this.applyAdjFilters();
+    return (
+      Boolean(this.currentActorName) &&
+      this.currentActorName.trim().toLowerCase() ===
+        (adj.makerName || '').trim().toLowerCase()
+    );
   }
 
   // Review / Decision Modal (UC-INV-05)
-  openReviewAdjModal(adj: StockAdjustmentRecord): void {
+  openReviewAdjModal(adj: StockAdjustmentViewRecord): void {
     this.selectedAdj = adj;
     this.reviewError = '';
     this.isRejecting = false;
     this.rejectionReasonInput = '';
+    this.rejectionReasonError = '';
     this.showReviewAdjModal = true;
+
+    const detailId = adj.isMovementLedger
+      ? adj.stockAdjustmentId
+      : adj.id;
+    if (!detailId) return;
+
+    this.isReviewDetailLoading = true;
+    this.inventoryService
+      .getStockAdjustmentById(detailId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isReviewDetailLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const item = res?.data?.adjustment ?? res?.data ?? res ?? null;
+          if (item && typeof item === 'object' && !Array.isArray(item)) {
+            this.selectedAdj = this.mapStockAdjustmentItem(item);
+          }
+        },
+        error: () => {
+          // Keep existing summary fields if detail call fails
+        },
+      });
   }
 
   closeReviewAdjModal(): void {
@@ -1029,63 +2182,120 @@ export class InventoryComponent implements OnInit {
     this.reviewError = '';
     this.isRejecting = false;
     this.rejectionReasonInput = '';
+    this.rejectionReasonError = '';
   }
 
-  approveAdjustment(adj: StockAdjustmentRecord): void {
+  approveAdjustment(adj: StockAdjustmentViewRecord): void {
+    if (this.isReviewSubmitting) return;
     this.reviewError = '';
-    const res = this.erp.approveStockAdjustment(
-      adj.id,
-      this.currentActorRole,
-      this.currentActorName,
-    );
-    if (!res.ok) {
-      this.reviewError = res.message;
-      this.notification.show(res.message, 'error', 3500);
-      return;
-    }
+    this.isReviewSubmitting = true;
 
-    this.notification.show(res.message, 'success', 3500);
-    this.closeReviewAdjModal();
-    this.applyStockFilters();
-    this.applyAdjFilters();
-    this.applyMovFilters();
+    this.inventoryService
+      .approveStockAdjustment(adj.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isReviewSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notification.show(
+            res?.message || 'Stock adjustment approved and inventory updated.',
+            'success',
+            3500,
+          );
+          this.closeReviewAdjModal();
+          this.loadStockAdjustments();
+          this.loadCurrentStock();
+          this.loadStockMovements();
+        },
+        error: (err: any) => {
+          const msg =
+            err?.message ||
+            err?.error?.message ||
+            'Failed to approve stock adjustment.';
+          this.reviewError = msg;
+        },
+      });
   }
 
   startRejectFlow(): void {
     this.isRejecting = true;
     this.reviewError = '';
+    this.rejectionReasonError = '';
   }
 
   cancelRejectFlow(): void {
     this.isRejecting = false;
     this.rejectionReasonInput = '';
+    this.rejectionReasonError = '';
+    this.reviewError = '';
+  }
+
+  onRejectionReasonChange(): void {
+    this.rejectionReasonError = '';
+    this.reviewError = '';
   }
 
   confirmRejectAdjustment(): void {
-    if (!this.selectedAdj) return;
+    if (!this.selectedAdj || this.isReviewSubmitting) return;
     this.reviewError = '';
+    this.rejectionReasonError = '';
     const reason = (this.rejectionReasonInput || '').trim();
     if (!reason) {
-      this.reviewError = 'Rejection reason is mandatory.';
+      this.rejectionReasonError = 'Rejection reason is mandatory.';
+      this.reviewError = this.rejectionReasonError;
+      return;
+    }
+    if (reason.length < 3) {
+      this.rejectionReasonError =
+        'Rejection reason must be at least 3 characters.';
+      this.reviewError = this.rejectionReasonError;
+      return;
+    }
+    if (reason.length > 500) {
+      this.rejectionReasonError =
+        'Rejection reason cannot exceed 500 characters.';
+      this.reviewError = this.rejectionReasonError;
+      return;
+    }
+    if (/[<>]/.test(reason)) {
+      this.rejectionReasonError =
+        'Rejection reason cannot contain < or > characters.';
+      this.reviewError = this.rejectionReasonError;
       return;
     }
 
-    const res = this.erp.rejectStockAdjustment(
-      this.selectedAdj.id,
-      reason,
-      this.currentActorRole,
-      this.currentActorName,
-    );
-
-    if (!res.ok) {
-      this.reviewError = res.message;
-      this.notification.show(res.message, 'error', 3500);
-      return;
-    }
-
-    this.notification.show(res.message, 'success', 3500);
-    this.closeReviewAdjModal();
-    this.applyAdjFilters();
+    this.isReviewSubmitting = true;
+    this.inventoryService
+      .rejectStockAdjustment(this.selectedAdj.id, reason)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isReviewSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notification.show(
+            res?.message || 'Stock adjustment request rejected.',
+            'success',
+            3500,
+          );
+          this.closeReviewAdjModal();
+          this.loadStockAdjustments();
+        },
+        error: (err: any) => {
+          const msg =
+            err?.message ||
+            err?.error?.message ||
+            'Failed to reject stock adjustment.';
+          this.reviewError = msg;
+        },
+      });
   }
 
   // ── Tab 3: Stock Movement History (UC-INV-06) ──
@@ -1104,11 +2314,6 @@ export class InventoryComponent implements OnInit {
   };
 
   updateMovKpis(): void {
-    this.movPageSize =
-      this.movTableSize === 'all'
-        ? Math.max(this.filteredMovements.length, 1)
-        : this.movTableSize;
-
     const inMovs = this.filteredMovements.filter(
       (m) => m.movementDirection === 'Stock In',
     );
@@ -1168,10 +2373,32 @@ export class InventoryComponent implements OnInit {
 
   onMovTableSizeChange(): void {
     this.movPage = 1;
-    this.updateMovKpis();
+    this.loadStockMovements();
+  }
+
+  onMovPageChange(page: number): void {
+    this.movPage = page;
+    this.loadStockMovements();
+  }
+
+  onMovPartyFilterChange(value: string | number | null | undefined): void {
+    this.movPartyFilter = value ?? 'All';
+    this.onMovSearch();
   }
 
   onMovSearch(): void {
+    if (
+      this.movFromDate &&
+      this.movToDate &&
+      this.movFromDate > this.movToDate
+    ) {
+      this.notification.show(
+        'From Date cannot be later than To Date.',
+        'error',
+        3000,
+      );
+      return;
+    }
     this.appliedMovSearchTerm = (this.movSearchTerm || '').trim().toLowerCase();
     this.movPage = 1;
     this.showMovReset =
@@ -1184,7 +2411,7 @@ export class InventoryComponent implements OnInit {
       !!this.movFromDate ||
       !!this.movToDate ||
       (this.isChecker && this.movFirmFilter !== 'All');
-    this.applyMovFilters();
+    this.loadStockMovements();
   }
 
   resetMovFilters(): void {
@@ -1197,89 +2424,59 @@ export class InventoryComponent implements OnInit {
     this.movFromDate = '';
     this.movToDate = '';
     this.movPartyFilter = 'All';
-    this.movFirmFilter = this.isMaker ? this.assignedPrimaryFirm : 'All';
+    this.movFirmFilter = 'All';
     this.showMovReset = false;
     this.movPage = 1;
-    this.applyMovFilters();
+    this.loadStockMovements();
   }
 
   applyMovFilters(): void {
-    const term = this.appliedMovSearchTerm;
-    this.filteredMovements = this.stockMovements.filter((m) => {
-      // Role scope
-      if (this.isMaker && m.clientFirm !== this.assignedPrimaryFirm) {
-        return false;
-      }
-      if (
-        this.isChecker &&
-        this.movFirmFilter !== 'All' &&
-        m.clientFirm !== this.movFirmFilter
-      ) {
-        return false;
-      }
-      if (this.movPartyFilter !== 'All') {
-        const partyLower = this.movPartyFilter.toLowerCase();
-        const matchesParty =
-          (m.partyName && m.partyName.toLowerCase() === partyLower) ||
-          m.clientFirm.toLowerCase() === partyLower;
-        if (!matchesParty) return false;
-      }
-
-      // Warehouse
-      if (
-        this.movWarehouseFilter !== 'All' &&
-        m.warehouseName !== this.movWarehouseFilter
-      ) {
-        return false;
-      }
-
-      // Commodity
-      if (
-        this.movCommodityFilter !== 'All' &&
-        m.commodity !== this.movCommodityFilter
-      ) {
-        return false;
-      }
-
-      // Type
-      if (
-        this.movTypeFilter !== 'All' &&
-        m.movementType !== this.movTypeFilter
-      ) {
-        return false;
-      }
-
-      // Direction
-      if (
-        this.movDirectionFilter !== 'All' &&
-        m.movementDirection !== this.movDirectionFilter
-      ) {
-        return false;
-      }
-
-      // Date Range
-      if (this.movFromDate && m.movementDate < this.movFromDate) {
-        return false;
-      }
-      if (this.movToDate && m.movementDate > this.movToDate) {
-        return false;
-      }
-
-      // Text search
-      if (!term) return true;
-      return (
-        m.movementNo.toLowerCase().includes(term) ||
-        m.commodity.toLowerCase().includes(term) ||
-        m.warehouseName.toLowerCase().includes(term) ||
-        (m.godownName || '').toLowerCase().includes(term) ||
-        (m.chamberName || '').toLowerCase().includes(term) ||
-        (m.stackNumber || '').toLowerCase().includes(term) ||
-        (m.partyName || '').toLowerCase().includes(term) ||
-        m.clientFirm.toLowerCase().includes(term) ||
-        m.sourceRef.toLowerCase().includes(term) ||
-        (m.truckNo || '').toLowerCase().includes(term)
-      );
-    });
+    this.filteredMovements = [...this.stockMovements];
     this.updateMovKpis();
+  }
+
+  openMovementDetailModal(mov: StockMovementRecord): void {
+    this.selectedMovement = mov;
+    this.selectedMovementAdjustment = null;
+    this.isMovementDetailLoading = false;
+    this.showMovementDetailModal = true;
+
+    const isStockAdj =
+      mov.sourceType === 'stock_adjustment' ||
+      mov.movementType === 'Stock Adjustment';
+    if (isStockAdj && mov.sourceId) {
+      this.isMovementDetailLoading = true;
+      this.inventoryService
+        .getStockAdjustmentById(mov.sourceId)
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          finalize(() => {
+            this.isMovementDetailLoading = false;
+            this.cdr.detectChanges();
+          }),
+        )
+        .subscribe({
+          next: (res: any) => {
+            const item = res?.data?.adjustment ?? res?.data ?? res ?? null;
+            if (item && typeof item === 'object' && !Array.isArray(item)) {
+              this.selectedMovementAdjustment =
+                this.mapStockAdjustmentItem(item);
+            }
+            this.isMovementDetailLoading = false;
+            this.cdr.detectChanges();
+          },
+          error: () => {
+            this.isMovementDetailLoading = false;
+            this.cdr.detectChanges();
+          },
+        });
+    }
+  }
+
+  closeMovementDetailModal(): void {
+    this.showMovementDetailModal = false;
+    this.selectedMovement = null;
+    this.selectedMovementAdjustment = null;
+    this.isMovementDetailLoading = false;
   }
 }

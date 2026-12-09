@@ -36,28 +36,25 @@ import {
   PackagingUomRecord,
   RevisionDiff,
   RevisionEntry,
-  SaudaErpMockService,
+  SaudaApiItem,
+  SaudaApiType,
+  SaudaCreateItemPayload,
+  SaudaCreatePayload,
   SaudaRecord,
+  SaudaService,
   SaudaStatus,
   SaudaType,
+  SaudaUpdatePayload,
   SellerRecord,
   TruckEntryRecord,
   TruckStatus,
   WarehouseRecord,
   WeightUom,
-} from 'src/app/core/services/sauda-erp-mock.service';
+} from 'src/app/core/services/sauda.service';
 import {
   MastersService,
   ProductApiItem,
 } from 'src/app/core/services/masters.service';
-import {
-  SaudaApiItem,
-  SaudaApiType,
-  SaudaCreateItemPayload,
-  SaudaCreatePayload,
-  SaudaService,
-  SaudaUpdatePayload,
-} from 'src/app/core/services/sauda.service';
 import { JwtService } from 'src/app/core/services/jwt.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
@@ -126,7 +123,6 @@ export interface SaudaViewRecord extends SaudaRecord {
 })
 export class SaudaManagementComponent implements OnInit {
   private fb = inject(FormBuilder);
-  public erpService = inject(SaudaErpMockService);
   private saudaService = inject(SaudaService);
   private mastersService = inject(MastersService);
   private jwtService = inject(JwtService);
@@ -144,6 +140,7 @@ export class SaudaManagementComponent implements OnInit {
   totalSaudas = 0;
 
   lookupFirms: LookupFirmOption[] = [];
+  firmFormSelectOptions: LookupFirmOption[] = [];
   lookupParties: LookupPartyOption[] = [];
   lookupProducts: Array<{ id: number; name: string; categoryName?: string }> = [];
 
@@ -151,6 +148,7 @@ export class SaudaManagementComponent implements OnInit {
   activeSellers: SellerRecord[] = [];
   activeBuyers: BuyerRecord[] = [];
   inventoryCommodityOptions: InventoryCommodityOption[] = [];
+  commodityFormSelectOptions: InventoryCommodityOption[] = [];
 
   // Listing Filters (applied on Search click / dropdown change)
   searchTerm = '';
@@ -168,6 +166,16 @@ export class SaudaManagementComponent implements OnInit {
   partyFilterOptions: string[] = [];
   partyFilterSelectOptions: Array<{ label: string; value: 'All' | number }> = [
     { label: 'All Parties', value: 'All' },
+  ];
+  typeFilterSelectOptions: Array<{ label: string; value: 'All' | SaudaType }> = [
+    { label: 'All Types', value: 'All' },
+    { label: 'Brokerage', value: 'Brokerage' },
+    { label: 'Purchase', value: 'Purchase' },
+    { label: 'Sales', value: 'Sales' },
+    { label: 'Forward', value: 'Forward' },
+  ];
+  firmFilterSelectOptions: Array<{ label: string; value: 'All' | number }> = [
+    { label: 'All Firms', value: 'All' },
   ];
 
   // Pagination
@@ -241,7 +249,6 @@ export class SaudaManagementComponent implements OnInit {
   // Screen states
   isEditMode = false;
   isLoadingList = false;
-  isDetailsLoading = false;
   isRevisionLoading = false;
   isReviewLoading = false;
   isSubmittingReview = false;
@@ -249,7 +256,6 @@ export class SaudaManagementComponent implements OnInit {
   isSubmittingVoid = false;
   isAddingParty = false;
   isSubmitting = false;
-  isDetailsOpen = false;
   isRevisionOpen = false;
   revisionActiveTab: 'revisions' | 'amendments' = 'revisions';
   revisionsList: RevisionEntry[] = [];
@@ -305,6 +311,10 @@ export class SaudaManagementComponent implements OnInit {
       .subscribe((params) => {
         if (params['action'] === 'create') {
           this.openCreateForm();
+        } else if (params['editId']) {
+          this.openSaudaActionById(String(params['editId']), 'edit');
+        } else if (params['reviewId']) {
+          this.openSaudaActionById(String(params['reviewId']), 'review');
         }
       });
   }
@@ -334,6 +344,14 @@ export class SaudaManagementComponent implements OnInit {
             updatedAt: '',
           }));
           this.firmFilterOptions = this.lookupFirms.map((f) => f.name);
+          this.firmFilterSelectOptions = [
+            { label: 'All Firms', value: 'All' },
+            ...this.lookupFirms.map((f) => ({
+              label: f.name,
+              value: f.id,
+            })),
+          ];
+          this.syncFormSelectOptions(this.isEditMode ? this.selectedSauda : null);
 
           this.lookupParties = rawParties.map((p: any) => ({
             id: Number(p.id),
@@ -416,6 +434,40 @@ export class SaudaManagementComponent implements OnInit {
 
     this.inventoryCommodityOptions = mapped;
     this.commodities = mapped.map((o) => o.name);
+    this.syncFormSelectOptions(this.isEditMode ? this.selectedSauda : null);
+  }
+
+  private syncFormSelectOptions(sauda?: SaudaViewRecord | null): void {
+    const firms: LookupFirmOption[] = [...this.lookupFirms];
+    const targetFirmId = sauda?.firmId ?? this.saudaForm?.get('firmId')?.value;
+    if (
+      targetFirmId &&
+      !firms.some((f) => f.id === Number(targetFirmId))
+    ) {
+      firms.push({
+        id: Number(targetFirmId),
+        name: `${sauda?.clientFirm || `Firm #${targetFirmId}`} (Inactive)`,
+      });
+    }
+    this.firmFormSelectOptions = firms;
+
+    const comms: InventoryCommodityOption[] = [...this.inventoryCommodityOptions];
+    for (const item of sauda?.commodityItems || []) {
+      const pid = item.productId ? Number(item.productId) : null;
+      if (pid && !comms.some((c) => c.productId === pid)) {
+        const labelName = item.commodity || `Product #${pid}`;
+        comms.push({
+          productId: pid,
+          value: pid,
+          name: labelName,
+          label: labelName,
+          categoryName: 'Inventory',
+          packagingUom: item.packagingUom || 'Bag',
+          weightUom: item.weightUom || 'Quintal',
+        });
+      }
+    }
+    this.commodityFormSelectOptions = comms;
   }
 
   loadSaudas(): void {
@@ -1358,6 +1410,16 @@ export class SaudaManagementComponent implements OnInit {
     this.onSearch();
   }
 
+  onTypeFilterChange(value: 'All' | SaudaType | null | undefined): void {
+    this.typeFilter = value ?? 'All';
+    this.onSearch();
+  }
+
+  onFirmFilterChange(value: 'All' | number | null | undefined): void {
+    this.firmFilter = value ?? 'All';
+    this.onSearch();
+  }
+
   onSearch(): void {
     this.appliedSearchTerm = this.searchTerm.trim();
     this.appliedTypeFilter = this.typeFilter;
@@ -1426,6 +1488,7 @@ export class SaudaManagementComponent implements OnInit {
     this.closeAllModals();
     this.isEditMode = false;
     this.selectedSauda = null;
+    this.syncFormSelectOptions();
     this.formError = '';
 
     this.saudaForm.reset({
@@ -1527,6 +1590,7 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   private prefillSaudaForm(sauda: SaudaViewRecord): void {
+    this.syncFormSelectOptions(sauda);
     this.commodityRows.clear();
     for (const item of sauda.commodityItems || []) {
       this.commodityRows.push(this.createCommodityRow(item));
@@ -1593,9 +1657,7 @@ export class SaudaManagementComponent implements OnInit {
     this.recomputeBrokerageAmounts();
     this.updatePartyValidators(initialType);
 
-    this.saudaForm
-      .get('revisionReason')
-      ?.setValidators([Validators.required, Validators.minLength(5)]);
+    this.saudaForm.get('revisionReason')?.clearValidators();
     this.saudaForm.get('revisionReason')?.updateValueAndValidity();
   }
 
@@ -1711,7 +1773,9 @@ export class SaudaManagementComponent implements OnInit {
     if (this.isEditMode && this.selectedSauda) {
       const updatePayload: SaudaUpdatePayload = {
         ...basePayload,
-        reason: (v.revisionReason || '').trim(),
+        reason:
+          (v.revisionReason || '').trim() ||
+          (conditions.length > 0 ? conditions.join(' | ') : 'Updated Sauda'),
       };
       const isOpsExecutive = this.isMaker;
       const request$ = isOpsExecutive
@@ -1865,28 +1929,40 @@ export class SaudaManagementComponent implements OnInit {
     }, 0);
   }
 
-  // ── Screen 3: Sauda Details ──
-  openDetailsModal(sauda: SaudaViewRecord): void {
-    this.closeAllModals();
-    this.selectedSauda = sauda;
-    this.linkedTrucks = [];
-    this.isDetailsOpen = true;
-    this.isDetailsLoading = true;
+  // ── Screen 3: Sauda Details Page ──
+  openDetailsPage(sauda: SaudaViewRecord): void {
+    this.router.navigate(['/admin/sauda-management', sauda.id], {
+      state: { sauda },
+    });
+  }
+
+  private openSaudaActionById(id: string, mode: 'edit' | 'review'): void {
+    const existing = this.allSaudas.find((s) => s.id === id);
+    if (existing) {
+      if (mode === 'edit') {
+        this.openEditForm(existing);
+      } else {
+        this.openReviewModal(existing);
+      }
+      return;
+    }
 
     this.saudaService
-      .getSaudaById(sauda.id)
+      .getSaudaById(id)
       .pipe(
         takeUntilDestroyed(this.destroyRef),
-        finalize(() => {
-          this.isDetailsLoading = false;
-          this.cdr.detectChanges();
-        }),
+        finalize(() => this.cdr.detectChanges()),
       )
       .subscribe({
         next: (res: any) => {
           const raw = res?.data ?? res;
-          if (res?.status === 200 && raw && raw.id) {
-            this.selectedSauda = this.mapSauda(raw);
+          if (raw && raw.id) {
+            const mapped = this.mapSauda(raw);
+            if (mode === 'edit') {
+              this.openEditForm(mapped);
+            } else {
+              this.openReviewModal(mapped);
+            }
           }
         },
       });
@@ -2281,7 +2357,6 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   closeAllModals(): void {
-    this.isDetailsOpen = false;
     this.isRevisionOpen = false;
     this.isVoidOpen = false;
     this.isReviewOpen = false;

@@ -135,6 +135,14 @@ export class SigninComponent implements OnInit, OnDestroy {
     const loginData = response.data;
     this.jwtService.saveLoginSession(loginData);
 
+    if (loginData?.must_change_password === true) {
+      this.notificationService.show(
+        'Please change your temporary password to continue.',
+        'info',
+        5000,
+      );
+    }
+
     setTimeout(() => {
       this.openSecondsuccess = true;
       this.cdr.detectChanges();

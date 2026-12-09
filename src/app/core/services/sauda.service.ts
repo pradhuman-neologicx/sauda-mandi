@@ -4,6 +4,274 @@ import { Observable } from 'rxjs';
 import { ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 
+export type SaudaType =
+  | 'Brokerage'
+  | 'Purchase'
+  | 'Sales'
+  | 'Forward'
+  | 'Direct Sale';
+export type SaudaStatus =
+  | 'Open'
+  | 'Partial'
+  | 'Completed'
+  | 'Voided'
+  | 'On Hold'
+  | 'Partly Sold'
+  | 'Sold';
+export type BrokerageBillingMode =
+  | 'PS-1: Split'
+  | 'PS-2: Buyer pays all'
+  | 'PS-3: Everything together';
+export type TruckStatus =
+  | 'Scheduled'
+  | 'Loaded'
+  | 'In Transit'
+  | 'Delivered'
+  | 'Removed';
+
+export interface RevisionDiff {
+  field: string;
+  oldValue: string;
+  newValue: string;
+}
+
+export interface RevisionEntry {
+  version: number;
+  changedAt: string;
+  changedBy: string;
+  action: 'Created' | 'Updated' | 'Voided' | 'Removed';
+  reason: string;
+  changes: RevisionDiff[];
+}
+
+export type PackagingUom =
+  | 'Bag'
+  | 'Crate'
+  | 'Box'
+  | 'Carton'
+  | 'Sack'
+  | 'Loose';
+export type WeightUom = 'KG' | 'Quintal' | 'MT' | 'QTL';
+
+export interface CommodityLineItem {
+  commodity: string;
+  packagingUom?: PackagingUom;
+  packagingQty?: number;
+  weightUom?: WeightUom;
+  actualWeight: number;
+  rate?: number;
+  ratePerKg?: number;
+  buyerBrokerage?: number;
+  sellerBrokerage?: number;
+  lineTotal?: number;
+}
+
+export type AmendmentStatus =
+  | 'None'
+  | 'Pending Approval'
+  | 'Approved'
+  | 'Rejected';
+
+export interface SaudaAmendmentRecord {
+  id: string;
+  saudaId: string;
+  saudaNo: string;
+  maker: string;
+  submittedAt: string;
+  reason: string;
+  proposedPayload: any;
+  status: 'Pending Approval' | 'Approved' | 'Rejected';
+  checker?: string;
+  decidedAt?: string;
+  rejectionReason?: string;
+  changes: RevisionDiff[];
+}
+
+export interface SaudaRecord {
+  id: string;
+  saudaNo: string;
+  saudaDate: string;
+  saudaType: SaudaType;
+  clientFirm: string;
+  sellerName: string;
+  buyerName: string;
+  partyName: string;
+  commodityItems: CommodityLineItem[];
+  commodity: string;
+  quantityMt: number;
+  heldQuantityMt?: number;
+  soldQuantityMt?: number;
+  linkedSalesSaudaIds?: string[];
+  totalAmountInr: number;
+  expectedDeliveryDate?: string;
+  dueDate?: string;
+  warehouseId?: string;
+  warehouseName?: string;
+  godownName?: string;
+  chamberName?: string;
+  stackNumber?: string;
+  brokerageBillingMode?: BrokerageBillingMode;
+  linkedPurchaseSaudaId?: string;
+  linkedPurchaseSaudaNo?: string;
+  buyerBrokerageAmount?: number;
+  sellerBrokerageAmount?: number;
+  totalBrokerageAmount?: number;
+  sellerCreditPeriodDays: number | null;
+  sellerCreditStartDate: string;
+  sellerDueDate: string;
+  buyerCreditPeriodDays: number | null;
+  buyerCreditStartDate: string;
+  buyerDueDate: string;
+  conditions?: string[];
+  isUnsold?: boolean;
+  remarks: string;
+  status: SaudaStatus;
+  currentVersion: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  amendmentStatus?: AmendmentStatus;
+  pendingAmendment?: SaudaAmendmentRecord;
+  voidInfo?: {
+    voidedBy: string;
+    voidedAt: string;
+    reason: string;
+  };
+  revisions: RevisionEntry[];
+  isInvoiced?: boolean;
+  invoiceId?: string;
+  invoiceNo?: string;
+}
+
+export interface TruckEntryRecord {
+  id: string;
+  entryNo: string;
+  entryType?: string;
+  saudaId: string;
+  saudaNo: string;
+  saudaType: SaudaType;
+  clientFirm?: string;
+  sellerName?: string;
+  buyerName?: string;
+  partyName?: string;
+  invoiceNo?: string;
+  dueDate?: string;
+  warehouse?: string;
+  warehouseId?: string;
+  godownName?: string;
+  chamberName?: string;
+  stackNumber?: string;
+  vehicleNo: string;
+  driverName?: string;
+  driverPhone?: string;
+  transporterName?: string;
+  lrNo?: string;
+  commodityItems: CommodityLineItem[];
+  commodities: string;
+  loadedQtyMt: number;
+  freightRatePerMt: number;
+  advancePaid: number;
+  dispatchDate: string;
+  expectedArrivalDate: string;
+  status: TruckStatus;
+  isFinalSubmit?: boolean;
+  remarks: string;
+  currentVersion: number;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  removalInfo?: {
+    removedBy: string;
+    removedAt: string;
+    reason: string;
+  };
+  revisions: RevisionEntry[];
+}
+
+export interface FirmRecord {
+  id: string;
+  name: string;
+  email?: string;
+  whatsappNumber?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SellerRecord {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  defaultCreditDays: number | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface BuyerRecord {
+  id: string;
+  name: string;
+  phone: string;
+  email?: string;
+  defaultCreditDays: number | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PackagingUomRecord {
+  id: string;
+  name: string;
+  bagQuantity?: number;
+  unit?: string;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WarehouseRecord {
+  id: string;
+  name: string;
+  partyName?: string;
+  clientFirm?: string;
+  address: string;
+  city: string;
+  contactPerson?: string;
+  contactPhone?: string;
+  remarks?: string;
+  isActive: boolean;
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface ChamberConfig {
+  id: string;
+  name: string;
+  capacityMt?: number;
+  stackNumbers: string[];
+}
+
+export interface GodownRecord {
+  id: string;
+  warehouseId: string;
+  warehouseName: string;
+  partyName?: string;
+  name: string;
+  supervisor?: string;
+  supervisorPhone?: string;
+  capacityMt?: number;
+  remarks?: string;
+  chambers: ChamberConfig[];
+  isActive: boolean;
+  createdAt: string;
+  createdBy: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
 export type SaudaApiType = 'Purchase' | 'Sales' | 'Brokerage' | 'Forward';
 
 export interface SaudaCreateItemPayload {

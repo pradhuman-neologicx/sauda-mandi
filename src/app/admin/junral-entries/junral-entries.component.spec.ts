@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { JunralEntriesComponent } from './junral-entries.component';
 
 describe('JunralEntriesComponent', () => {
@@ -7,7 +8,8 @@ describe('JunralEntriesComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [JunralEntriesComponent]
+      imports: [JunralEntriesComponent],
+      providers: [provideRouter([])]
     })
       .compileComponents();
 

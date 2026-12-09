@@ -1,4 +1,11 @@
-import { Component, DestroyRef, OnInit, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  OnInit,
+  inject,
+} from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import {
   AbstractControl,
@@ -12,27 +19,106 @@ import {
 import { ActivatedRoute } from '@angular/router';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
-import { combineLatest } from 'rxjs';
+import { forkJoin, of } from 'rxjs';
+import { catchError, finalize } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
-  ChamberConfig,
-  CommodityLineItem,
-  FirmRecord,
-  GodownRecord,
-  InvCategoryRecord,
-  InvProductRecord,
-  InvSubCategoryRecord,
   PackagingUom,
-  PackagingUomRecord,
-  SaudaErpMockService,
-  SaudaRecord,
+  RevisionDiff,
+  RevisionEntry,
+  TruckCommodityLineItem,
+  TruckCreatePayload,
   TruckEntryRecord,
   TruckEntryType,
+  TruckItemPayload,
+  TruckService,
   TruckStatus,
-  WarehouseRecord,
+  TruckUpdatePayload,
   WeightUom,
-} from 'src/app/core/services/sauda-erp-mock.service';
+} from 'src/app/core/services/truck.service';
+import {
+  GodownApiItem,
+  MastersService,
+} from 'src/app/core/services/masters.service';
+import { SaudaApiItem, SaudaService } from 'src/app/core/services/sauda.service';
+import { InventoryService } from 'src/app/core/services/inventory.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
+
+export interface TruckStackOption {
+  id: number | null;
+  stackNo: string;
+}
+
+export interface TruckChamberOption {
+  id: string;
+  name: string;
+  stackNumbers: string[];
+}
+
+export interface TruckGodownOption {
+  id: string;
+  warehouseId: string;
+  warehouseName: string;
+  name: string;
+  chambers: TruckChamberOption[];
+}
+
+export interface TruckWarehouseOption {
+  id: string;
+  name: string;
+  city: string;
+  displayLabel?: string;
+  partyId?: number | null;
+  isActive: boolean;
+}
+
+export interface TruckFirmOption {
+  id: number;
+  name: string;
+}
+
+export interface TruckPartyOption {
+  id: number;
+  name: string;
+}
+
+export interface TruckProductOption {
+  productId: number;
+  value: number;
+  name: string;
+  label: string;
+  categoryName: string;
+  uoms: Array<{ id: number; name: string }>;
+}
+
+export interface TruckUomOption {
+  id: number;
+  name: string;
+  bagQuantity: number;
+}
+
+export interface TruckSaudaOption {
+  id: string;
+  saudaNo: string;
+  saudaDate: string;
+  saudaType: string;
+  firmId: number | null;
+  clientFirm: string;
+  partyId: number | null;
+  partyName: string;
+  sellerId: number | null;
+  sellerName: string;
+  buyerId: number | null;
+  buyerName: string;
+  commodity: string;
+  isUnsold: boolean;
+  status: string;
+  quantityMt: number;
+  quantityQtl: number;
+  dispatchedQtyQtl: number;
+  remainingQtyQtl: number;
+  commodityItems: TruckCommodityLineItem[];
+}
 
 @Component({
   standalone: true,
@@ -47,49 +133,92 @@ import { NotificationService } from 'src/app/core/services/notificationnew.servi
   selector: 'app-truck-management',
   templateUrl: './truck-management.component.html',
   styleUrl: './truck-management.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class TruckManagementComponent implements OnInit {
   private fb = inject(FormBuilder);
-  public erpService = inject(SaudaErpMockService);
+  private truckService = inject(TruckService);
+  private saudaService = inject(SaudaService);
+  private mastersService = inject(MastersService);
+  private inventoryService = inject(InventoryService);
   private notificationService = inject(NotificationService);
   private route = inject(ActivatedRoute);
   private destroyRef = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
 
   viewMode: 'listing' | 'details' | 'form' = 'listing';
   activeDetailTab: 'details' | 'commodities' | 'revisions' = 'details';
 
+  // Loading states
+  isLoadingList = false;
+  isDetailsLoading = false;
+  isRevisionsLoading = false;
+  isEligibleSaudasLoading = false;
+  isSubmitting = false;
+  isRemoving = false;
+  isChangingStatus = false;
+
   allTrucks: TruckEntryRecord[] = [];
   filteredTrucks: TruckEntryRecord[] = [];
-  allSaudas: SaudaRecord[] = [];
-  allWarehouses: WarehouseRecord[] = [];
-  godowns: GodownRecord[] = [];
-  activeFirms: FirmRecord[] = [];
+  totalTrucks = 0;
+
+  allSaudas: TruckSaudaOption[] = [];
+  eligibleSaudasForForm: TruckSaudaOption[] = [];
+  saudaDropdownItems: TruckSaudaOption[] = [];
+  allWarehouses: TruckWarehouseOption[] = [];
+  partyWarehouses: TruckWarehouseOption[] = [];
+  godowns: TruckGodownOption[] = [];
+  chamberStacksMap: Record<string, TruckStackOption[]> = {};
+  activeFirms: TruckFirmOption[] = [];
+  lookupParties: TruckPartyOption[] = [];
+  lookupProducts: TruckProductOption[] = [];
+  dynamicPackagingUoms: TruckUomOption[] = [];
 
   // 4-Level Location Cascades for Form
-  availableGodowns: GodownRecord[] = [];
-  availableChambers: ChamberConfig[] = [];
-  availableStacks: string[] = [];
+  availableGodowns: TruckGodownOption[] = [];
+  availableChambers: TruckChamberOption[] = [];
+  availableStacks: TruckStackOption[] = [];
 
   // Party, Commodity & Sauda Options
-  allPartyOptions: string[] = [];
-  allSellerBuyerParties: string[] = [];
-  allCommodityOptions: Array<{ value: string; label: string }> = [];
-  selectedParty: string | null = null;
-  saudaSearchTerm: string = '';
-  saudaUnsoldFilter: 'all' | 'unsold' | 'regular' = 'all';
+  allPartyOptions: TruckPartyOption[] = [];
+  allSellerBuyerParties: TruckPartyOption[] = [];
+  allCommodityOptions: Array<{ value: number; label: string; name: string }> = [];
+  formCommodityOptions: Array<{ value: number; label: string; name: string }> = [];
+  selectedParty: number | null = null;
+  saudaSearchTerm = '';
 
-  // Listing Filters (applied on Search click)
+  // Listing Filters
   searchTerm = '';
   linkedSaudaFilter = 'All';
   saudaTypeFilter: 'All' | TruckEntryType = 'All';
   warehouseFilter = 'All';
-  entryDateFilter = '';
+  fromDateFilter = '';
+  toDateFilter = '';
+
+  saudaFilterSelectOptions: Array<{ label: string; value: string }> = [
+    { label: 'All Saudas', value: 'All' },
+  ];
+  readonly entryTypeFilterOptions: Array<{
+    label: string;
+    value: 'All' | TruckEntryType;
+  }> = [
+    { label: 'All Types', value: 'All' },
+    { label: 'Purchase (Inward)', value: 'Purchase' },
+    { label: 'Sales (Outward)', value: 'Sales' },
+    { label: 'Brokerage Entry', value: 'Brokerage' },
+    { label: 'Unsold Sauda', value: 'Unsold Sauda' },
+    { label: 'Direct Entry', value: 'Direct Entry' },
+  ];
+  warehouseFilterSelectOptions: Array<{ label: string; value: string }> = [
+    { label: 'All Warehouses', value: 'All' },
+  ];
 
   appliedSearchTerm = '';
   appliedLinkedSaudaFilter = 'All';
   appliedSaudaTypeFilter: 'All' | TruckEntryType = 'All';
   appliedWarehouseFilter = 'All';
-  appliedEntryDateFilter = '';
+  appliedFromDateFilter = '';
+  appliedToDateFilter = '';
   showReset = false;
 
   // Pagination
@@ -109,36 +238,11 @@ export class TruckManagementComponent implements OnInit {
     'In Transit',
     'Delivered',
   ];
-  dynamicPackagingUoms: PackagingUomRecord[] = [];
-  readonly packagingUoms: PackagingUom[] = [
-    'Bag',
-    'Crate',
-    'Box',
-    'Carton',
-    'Sack',
-    'Loose',
-  ];
-  readonly weightUoms: WeightUom[] = ['KG', 'QTL', 'MT'];
-
-  getPackagingCapacity(name: string): number {
-    const pkg = this.dynamicPackagingUoms.find(
-      (p) => p.name.toLowerCase() === (name || '').toLowerCase(),
-    );
-    return pkg?.bagQuantity ?? 50;
-  }
 
   // Summary & Pagination properties
-  activeTrucksList: TruckEntryRecord[] = [];
-  purchaseLinkedCount: number = 0;
-  salesLinkedCount: number = 0;
-  deliveredCount: number = 0;
-  inTransitCount: number = 0;
-  brokerageLinkedCount: number = 0;
-  unlinkedInwardCount: number = 0;
-
-  itemsPerPageCount: number = 10;
-  showingStart: number = 0;
-  showingEnd: number = 0;
+  itemsPerPageCount = 10;
+  showingStart = 0;
+  showingEnd = 0;
 
   // Form / Modal states
   isEditMode = false;
@@ -152,29 +256,12 @@ export class TruckManagementComponent implements OnInit {
   removeError = '';
 
   commodityRows!: FormArray;
-  eligibleSaudasForForm: SaudaRecord[] = [];
-  selectedWarehouse: string = '';
-  availableWarehouseStockMt: number = 0;
-  selectedLinkedSauda: SaudaRecord | undefined = undefined;
-  selectedSaudaCommodities: CommodityLineItem[] = [];
-  selectedSaudaRemainingMt: number = 0;
-  formTotalWeightMt: number = 0;
-
-  // Post-Save Visibility Modal State
-  showSaveSuccessModal = false;
-  saveSuccessData: {
-    entryNo: string;
-    vehicleNo: string;
-    loadedQtyMt: number;
-    saudaNo: string;
-    saudaId: string;
-    partyName: string;
-    totalSaudaQtyMt: number;
-    dispatchedSoFarMt: number;
-    remainingBalanceMt: number;
-    isFinal: boolean;
-    saudaStatus: string;
-  } | null = null;
+  selectedWarehouse = '';
+  availableWarehouseStockQtl = 0;
+  selectedLinkedSauda: TruckSaudaOption | undefined = undefined;
+  selectedSaudaCommodities: TruckCommodityLineItem[] = [];
+  selectedSaudaRemainingQtl = 0;
+  formTotalWeightQtl = 0;
 
   get isSaudaLinkedMode(): boolean {
     return (
@@ -182,16 +269,51 @@ export class TruckManagementComponent implements OnInit {
     );
   }
 
-  get selectedTruckSauda(): SaudaRecord | undefined {
-    return this.selectedTruck && this.selectedTruck.saudaId
-      ? this.getSaudaById(this.selectedTruck.saudaId)
-      : undefined;
+  get selectedTruckSauda(): TruckSaudaOption | undefined {
+    if (!this.selectedTruck?.saudaId) return undefined;
+    const fromList = this.getSaudaById(this.selectedTruck.saudaId);
+    if (fromList) return fromList;
+    if (this.selectedTruck.saudaNo) {
+      return {
+        id: this.selectedTruck.saudaId,
+        saudaNo: this.selectedTruck.saudaNo,
+        saudaDate: '',
+        saudaType: this.selectedTruck.saudaType,
+        firmId: this.selectedTruck.firmId ?? null,
+        clientFirm: this.selectedTruck.clientFirm,
+        partyId: this.selectedTruck.partyId ?? null,
+        partyName: this.selectedTruck.partyName || '',
+        sellerId: this.selectedTruck.sellerId ?? null,
+        sellerName: this.selectedTruck.sellerName || '',
+        buyerId: this.selectedTruck.buyerId ?? null,
+        buyerName: this.selectedTruck.buyerName || '',
+        commodity: this.selectedTruck.commodities,
+        isUnsold: false,
+        status: this.selectedTruck.saudaStatus || 'Open',
+        quantityMt: Number(
+          ((this.selectedTruck.saudaTotalQtyQtl ?? 0) / 10).toFixed(3),
+        ),
+        quantityQtl: this.selectedTruck.saudaTotalQtyQtl ?? 0,
+        dispatchedQtyQtl: Math.max(
+          0,
+          Number(
+            (
+              (this.selectedTruck.saudaTotalQtyQtl ?? 0) -
+              (this.selectedTruck.saudaRemainingQtyQtl ?? 0)
+            ).toFixed(3),
+          ),
+        ),
+        remainingQtyQtl: this.selectedTruck.saudaRemainingQtyQtl ?? 0,
+        commodityItems: [],
+      };
+    }
+    return undefined;
   }
 
   getEntryType(truck: TruckEntryRecord): TruckEntryType {
     if (truck.entryType) return truck.entryType;
     if (truck.saudaType === 'Direct Sale') return 'Brokerage';
-    return truck.saudaType as TruckEntryType;
+    return (truck.saudaType as TruckEntryType) || 'Purchase';
   }
 
   getEntryTypeLabel(type: TruckEntryType): string {
@@ -206,6 +328,8 @@ export class TruckManagementComponent implements OnInit {
         return 'Unsold Sauda';
       case 'Direct Entry':
         return 'Direct Entry';
+      default:
+        return type;
     }
   }
 
@@ -221,50 +345,44 @@ export class TruckManagementComponent implements OnInit {
         return 'type-unsold';
       case 'Direct Entry':
         return 'type-direct';
+      default:
+        return 'type-purchase';
     }
   }
 
-  getSaudaFulfilledQty(saudaId: string): number {
-    return Number(
-      this.allTrucks
-        .filter((t) => t.saudaId === saudaId && t.status !== 'Removed')
-        .reduce((sum, t) => sum + Number(t.loadedQtyMt || 0), 0)
-        .toFixed(3),
-    );
-  }
-
-  getSaudaRemainingQty(saudaId: string): number {
-    const s = this.getSaudaById(saudaId);
-    if (!s) return 0;
-    return Math.max(
-      0,
-      Number((s.quantityMt - this.getSaudaFulfilledQty(saudaId)).toFixed(3)),
-    );
-  }
-
   getSaudaRemainingQtl(saudaId: string): number {
-    return Number((this.getSaudaRemainingQty(saudaId) * 10).toFixed(3));
+    if (
+      this.selectedTruck?.saudaId === saudaId &&
+      this.selectedTruck.saudaRemainingQtyQtl !== undefined &&
+      this.selectedTruck.saudaRemainingQtyQtl !== null
+    ) {
+      return Number(this.selectedTruck.saudaRemainingQtyQtl);
+    }
+    const s = this.getSaudaById(saudaId);
+    return s ? Number(s.remainingQtyQtl || 0) : 0;
   }
 
-  getItemQuantityQtl(item: CommodityLineItem): number {
+  getItemQuantityQtl(item: TruckCommodityLineItem): number {
     const wt = Number(item.actualWeight || 0);
     if (item.weightUom === 'KG') return Number((wt / 100).toFixed(3));
-    if (item.weightUom === 'Quintal') return Number(wt.toFixed(3));
-    return Number((wt * 10).toFixed(3));
+    if (item.weightUom === 'MT') return Number((wt * 10).toFixed(3));
+    return Number(wt.toFixed(3));
   }
 
   getRowLineTotal(row: AbstractControl): number {
-    const qty = Number(row.get('actualWeight')?.value) || 0;
-    const rate = Number(row.get('rate')?.value) || 0;
-    return Number((qty * rate).toFixed(2));
+    const qtyQtl = Number(row.get('actualWeight')?.value) || 0;
+    const ratePerKg = Number(row.get('rate')?.value) || 0;
+    return Number((qtyQtl * 100 * ratePerKg).toFixed(2));
   }
 
-  getItemLineTotal(item: CommodityLineItem): number {
+  getItemLineTotal(item: TruckCommodityLineItem): number {
     if (item.lineTotal !== undefined && item.lineTotal !== null) {
       return Number(item.lineTotal);
     }
     return Number(
-      (this.getItemQuantityQtl(item) * (Number(item.rate) || 0)).toFixed(2),
+      (this.getItemQuantityQtl(item) * 100 * (Number(item.rate) || 0)).toFixed(
+        2,
+      ),
     );
   }
 
@@ -279,6 +397,13 @@ export class TruckManagementComponent implements OnInit {
 
   get selectedTruckTotalAmountInr(): number {
     if (!this.selectedTruck) return 0;
+    if (
+      this.selectedTruck.totalAmountInr !== undefined &&
+      this.selectedTruck.totalAmountInr !== null &&
+      this.selectedTruck.totalAmountInr > 0
+    ) {
+      return Number(this.selectedTruck.totalAmountInr);
+    }
     return Number(
       (this.selectedTruck.commodityItems || [])
         .reduce((sum, item) => sum + this.getItemLineTotal(item), 0)
@@ -286,125 +411,71 @@ export class TruckManagementComponent implements OnInit {
     );
   }
 
-  closeSuccessModalAndGoToListing(): void {
-    this.showSaveSuccessModal = false;
-    this.saveSuccessData = null;
-    this.viewMode = 'listing';
-  }
-
-  closeSuccessModalAndViewTruck(): void {
-    const id = this.saveSuccessData?.entryNo;
-    this.showSaveSuccessModal = false;
-    this.saveSuccessData = null;
-    if (id) {
-      const truck = this.allTrucks.find((t) => t.entryNo === id || t.id === id);
-      if (truck) {
-        this.openDetailsView(truck);
-        return;
-      }
-    }
-    this.viewMode = 'listing';
-  }
-
-  closeSuccessModalAndAddNext(): void {
-    const saudaId = this.saveSuccessData?.saudaId;
-    this.showSaveSuccessModal = false;
-    this.saveSuccessData = null;
-    if (saudaId) {
-      this.openCreateForm(saudaId);
-    } else {
-      this.openCreateForm();
-    }
-  }
-
   // ── Live Quantity Tracking Getters (QTL) ──
-  get totalSaudaQtyMt(): number {
-    return this.selectedLinkedSauda?.quantityMt || 0;
-  }
-
-  get dispatchedSoFarMt(): number {
-    if (!this.selectedLinkedSauda) return 0;
-    return Number(
-      this.allTrucks
-        .filter(
-          (t) =>
-            t.saudaId === this.selectedLinkedSauda?.id &&
-            t.status !== 'Removed' &&
-            (!this.isEditMode || t.id !== this.selectedTruck?.id),
-        )
-        .reduce((sum, t) => sum + Number(t.loadedQtyMt || 0), 0)
-        .toFixed(3),
-    );
-  }
-
-  get remainingBalanceMt(): number {
-    return Number(
-      Math.max(0, this.totalSaudaQtyMt - this.dispatchedSoFarMt).toFixed(3),
-    );
+  get totalSaudaQtyQtl(): number {
+    return this.selectedLinkedSauda?.quantityQtl || 0;
   }
 
   get remainingBalanceQtl(): number {
-    return Number((this.remainingBalanceMt * 10).toFixed(3));
-  }
-
-  get currentTruckWeightMt(): number {
-    return this.formTotalWeightMt;
-  }
-
-  get currentTruckWeightQtl(): number {
-    return Number((this.formTotalWeightMt * 10).toFixed(3));
-  }
-
-  get availableWarehouseStockQtl(): number {
-    return Number((this.availableWarehouseStockMt * 10).toFixed(3));
-  }
-
-  get projectedTotalMt(): number {
     return Number(
-      (this.dispatchedSoFarMt + this.currentTruckWeightMt).toFixed(3),
+      Math.max(0, this.selectedLinkedSauda?.remainingQtyQtl || 0).toFixed(3),
     );
   }
 
-  get projectedTotalQtl(): number {
-    return Number((this.projectedTotalMt * 10).toFixed(3));
+  get currentTruckWeightQtl(): number {
+    return Number(this.formTotalWeightQtl.toFixed(3));
   }
 
-  get totalSaudaQtyQtl(): number {
-    return Number((this.totalSaudaQtyMt * 10).toFixed(3));
+  private sumSelectedSaudaItemsValue(
+    pickQtyQtl: (item: TruckCommodityLineItem) => number,
+  ): number {
+    const items = this.selectedLinkedSauda?.commodityItems || [];
+    return Number(
+      items
+        .reduce((sum, item) => {
+          const qtyQtl = Number(pickQtyQtl(item) || 0);
+          const ratePerKg = Number(item.ratePerKg ?? item.rate ?? 0);
+          return sum + qtyQtl * 100 * ratePerKg;
+        }, 0)
+        .toFixed(2),
+    );
   }
 
-  get filteredSaudasForParty(): SaudaRecord[] {
-    let list = this.allSaudas.filter((s) => {
-      if (
-        s.status === 'Voided' ||
-        s.saudaType === 'Brokerage' ||
-        s.saudaType === 'Forward'
-      ) {
-        return false;
-      }
-      if (this.isSaudaLinkedMode && s.saudaType !== this.targetEntryType) {
-        return false;
-      }
-      if (this.isEditMode && s.id === this.selectedTruck?.saudaId) return true;
-      if (s.status === 'Completed') return false;
-      return true;
-    });
+  get selectedSaudaTotalValueInr(): number {
+    return this.sumSelectedSaudaItemsValue(
+      (item) => item.originalWeightQtl ?? item.actualWeight ?? 0,
+    );
+  }
 
-    if (this.selectedParty) {
-      const p = this.selectedParty.trim().toLowerCase();
-      list = list.filter(
-        (s) =>
-          (s.partyName && s.partyName.trim().toLowerCase() === p) ||
-          (s.sellerName && s.sellerName.trim().toLowerCase() === p) ||
-          (s.buyerName && s.buyerName.trim().toLowerCase() === p),
-      );
+  get selectedSaudaRemainingValueInr(): number {
+    return this.sumSelectedSaudaItemsValue(
+      (item) => item.remainingQtl ?? item.actualWeight ?? 0,
+    );
+  }
+
+  searchSaudaOption = (term: string, item: TruckSaudaOption): boolean => {
+    const q = (term || '').trim().toLowerCase();
+    if (!q) return true;
+    return (
+      item.saudaNo.toLowerCase().includes(q) ||
+      item.commodity.toLowerCase().includes(q) ||
+      item.partyName.toLowerCase().includes(q) ||
+      item.clientFirm.toLowerCase().includes(q) ||
+      (item.saudaDate || '').toLowerCase().includes(q)
+    );
+  };
+
+  private updateSaudaDropdownItems(): void {
+    if (!this.selectedParty && !this.isEditMode) {
+      this.saudaDropdownItems = [];
+      return;
     }
 
-    if (this.saudaUnsoldFilter === 'unsold') {
-      list = list.filter((s) => Boolean(s.isUnsold));
-    } else if (this.saudaUnsoldFilter === 'regular') {
-      list = list.filter((s) => !s.isUnsold);
-    }
+    this.saudaDropdownItems = [...this.eligibleSaudasForForm];
+  }
+
+  get filteredSaudasForParty(): TruckSaudaOption[] {
+    let list = [...this.saudaDropdownItems];
 
     if (this.saudaSearchTerm.trim()) {
       const q = this.saudaSearchTerm.trim().toLowerCase();
@@ -418,84 +489,105 @@ export class TruckManagementComponent implements OnInit {
     return list;
   }
 
-  getCommodityOptionsForRow(
-    currentCommodity?: string,
-  ): Array<{ value: string; label: string }> {
-    const base = this.isSaudaLinkedMode
-      ? this.selectedSaudaCommodities.map((c) => ({
-          value: c.commodity,
-          label: c.commodity,
-        }))
-      : this.allCommodityOptions;
+  get activeFormPartyId(): number | null {
+    if (this.isSaudaLinkedMode) {
+      return this.selectedParty ?? this.selectedLinkedSauda?.partyId ?? null;
+    }
+    if (
+      this.targetEntryType === 'Unsold Sauda' ||
+      this.targetEntryType === 'Direct Entry'
+    ) {
+      const pid = this.truckForm?.get('partyId')?.value;
+      return pid ? Number(pid) : null;
+    }
+    return null;
+  }
 
-    if (currentCommodity && !base.some((o) => o.value === currentCommodity)) {
-      return [...base, { value: currentCommodity, label: currentCommodity }];
+  private updatePartyWarehouses(): void {
+    if (this.allWarehouses.length === 0) {
+      this.partyWarehouses = [];
+      return;
+    }
+
+    this.partyWarehouses = [...this.allWarehouses];
+
+    const currentWhId = this.truckForm?.get('warehouseId')?.value;
+    if (
+      currentWhId &&
+      !this.partyWarehouses.some((w) => w.id === String(currentWhId))
+    ) {
+      this.truckForm.patchValue(
+        {
+          warehouseId: null,
+          godownId: null,
+          chamberId: null,
+          stackId: null,
+        },
+        { emitEvent: false },
+      );
+      this.availableGodowns = [];
+      this.availableChambers = [];
+      this.availableStacks = [];
+      this.availableWarehouseStockQtl = 0;
+    }
+  }
+
+  private updateFormCommodityOptions(): void {
+    const base =
+      this.isSaudaLinkedMode && this.selectedSaudaCommodities.length > 0
+        ? this.selectedSaudaCommodities
+            .filter((c) => c.productId)
+            .map((c) => ({
+              value: Number(c.productId),
+              name: c.commodity,
+              label: c.commodity,
+            }))
+        : [...this.allCommodityOptions];
+
+    const rows = (this.commodityRows?.getRawValue() || []) as any[];
+    for (const r of rows) {
+      const pidNum = r?.productId ? Number(r.productId) : null;
+      if (pidNum && !base.some((o) => o.value === pidNum)) {
+        const fromLookup = this.allCommodityOptions.find(
+          (o) => o.value === pidNum,
+        );
+        if (fromLookup) {
+          base.push(fromLookup);
+        }
+      }
+    }
+    this.formCommodityOptions = base;
+  }
+
+  getCommodityOptionsForRow(
+    currentProductId?: number | string | null,
+  ): Array<{ value: number; label: string; name: string }> {
+    const base =
+      this.isSaudaLinkedMode && this.selectedSaudaCommodities.length > 0
+        ? this.selectedSaudaCommodities
+            .filter((c) => c.productId)
+            .map((c) => ({
+              value: Number(c.productId),
+              name: c.commodity,
+              label: c.commodity,
+            }))
+        : this.allCommodityOptions;
+
+    const pidNum = currentProductId ? Number(currentProductId) : null;
+    if (pidNum && !base.some((o) => o.value === pidNum)) {
+      const fromLookup = this.allCommodityOptions.find(
+        (o) => o.value === pidNum,
+      );
+      if (fromLookup) return [...base, fromLookup];
     }
     return base;
   }
 
   ngOnInit(): void {
     this.initForms();
-
-    combineLatest([
-      this.erpService.trucks$,
-      this.erpService.saudas$,
-      this.erpService.warehouses$,
-      this.erpService.packagingUoms$,
-      this.erpService.godowns$,
-      this.erpService.sellers$,
-      this.erpService.buyers$,
-      this.erpService.firms$,
-      this.erpService.invProducts$,
-      this.erpService.invSubCategories$,
-      this.erpService.invCategories$,
-    ])
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(
-        ([
-          trucks,
-          saudas,
-          warehouses,
-          pkgs,
-          godowns,
-          sellers,
-          buyers,
-          firms,
-          invProducts,
-          invSubCategories,
-          invCategories,
-        ]) => {
-          this.allTrucks = trucks;
-          this.allSaudas = saudas;
-          this.allWarehouses = warehouses.filter((w) => w.isActive);
-          this.dynamicPackagingUoms = (pkgs || []).filter((p) => p.isActive);
-          this.godowns = godowns || [];
-          this.activeFirms = (firms || []).filter((f) => f.isActive);
-
-          const partySet = new Set<string>();
-          (sellers || [])
-            .filter((s) => s.isActive)
-            .forEach((s) => partySet.add(s.name.trim()));
-          (buyers || [])
-            .filter((b) => b.isActive)
-            .forEach((b) => partySet.add(b.name.trim()));
-          this.allSellerBuyerParties = Array.from(partySet)
-            .filter((p) => p.length > 0)
-            .sort();
-
-          this.buildCommodityOptions(
-            invProducts,
-            invSubCategories,
-            invCategories,
-          );
-          this.updatePartyOptions();
-          this.applyFilters();
-          if (this.selectedTruck) {
-            this.selectedTruck =
-              trucks.find((t) => t.id === this.selectedTruck!.id) || null;
-          }
-        },
-      );
+    this.loadLookups();
+    this.loadListingSaudas();
+    this.loadTrucks();
 
     this.route.queryParams
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -510,75 +602,804 @@ export class TruckManagementComponent implements OnInit {
       });
   }
 
-  private buildCommodityOptions(
-    invProducts: InvProductRecord[],
-    invSubCategories: InvSubCategoryRecord[],
-    invCategories: InvCategoryRecord[],
-  ): void {
-    const subMap = new Map(invSubCategories.map((s) => [s.id, s]));
-    const catMap = new Map(invCategories.map((c) => [c.id, c]));
-    const options: Array<{ value: string; label: string }> = [];
-    const seen = new Set<string>();
-
-    for (const prod of invProducts) {
-      if (!prod.isActive) continue;
-      const sub = subMap.get(prod.subCategoryId);
-      const cat = sub ? catMap.get(sub.categoryId) : undefined;
-      if (cat && !cat.isActive) continue;
-      if (cat && cat.name.toLowerCase().includes('packaging')) continue;
-
-      const value = (prod.commodityName || prod.name).trim();
-      if (!value || seen.has(value)) continue;
-      seen.add(value);
-      const catName = cat?.name || 'Inventory';
-      const label =
-        prod.commodityName && prod.commodityName !== prod.name
-          ? `${prod.commodityName} — ${prod.name} (${catName})`
-          : `${prod.name} (${catName})`;
-      options.push({ value, label });
-    }
-    this.allCommodityOptions = options;
+  private getLocalTodayDate(): string {
+    const now = new Date();
+    const yyyy = now.getFullYear();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd}`;
   }
 
-  updatePartyOptions(): void {
-    const set = new Set<string>();
-    for (const s of this.allSaudas) {
-      if (
-        s.status !== 'Voided' &&
-        s.saudaType !== 'Brokerage' &&
-        s.saudaType !== 'Forward'
-      ) {
-        if (s.partyName) set.add(s.partyName.trim());
-        if (s.sellerName) set.add(s.sellerName.trim());
-        if (s.buyerName) set.add(s.buyerName.trim());
-      }
+  private extractArrayFromResponse(
+    res: any,
+    fallbackKeys: string[] = [],
+  ): any[] {
+    if (Array.isArray(res)) return res;
+    if (Array.isArray(res?.data?.items)) return res.data.items;
+    for (const key of fallbackKeys) {
+      if (Array.isArray(res?.data?.[key])) return res.data[key];
+      if (Array.isArray(res?.[key])) return res[key];
     }
-    this.allPartyOptions = Array.from(set)
-      .filter((p) => p.length > 0)
-      .sort();
+    if (Array.isArray(res?.data?.data)) return res.data.data;
+    if (Array.isArray(res?.data)) return res.data;
+    return [];
+  }
+
+  private formatAuditTimestamp(value?: string | null): string {
+    if (!value) return '';
+    const str = String(value).trim();
+    if (!str) return '';
+    const d = new Date(str);
+    if (Number.isNaN(d.getTime())) return str.slice(0, 16).replace('T', ' ');
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
+  }
+
+  private loadLookups(): void {
+    this.mastersService
+      .getLookups([
+        'firms',
+        'parties',
+        'products',
+        'warehouses',
+        'uoms',
+        'godowns',
+      ])
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => this.cdr.detectChanges()),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const data = res?.data ?? res ?? {};
+
+          const rawFirms = Array.isArray(data.firms) ? data.firms : [];
+          this.activeFirms = rawFirms
+            .map((f: any) => ({
+              id: Number(f.id),
+              name: String(f.name || '').trim(),
+            }))
+            .filter((f: TruckFirmOption) => f.id && f.name);
+
+          const rawParties = Array.isArray(data.parties) ? data.parties : [];
+          this.lookupParties = rawParties
+            .map((p: any) => ({
+              id: Number(p.id),
+              name: String(p.name || '').trim(),
+            }))
+            .filter((p: TruckPartyOption) => p.id && p.name);
+          this.allPartyOptions = this.lookupParties;
+          this.allSellerBuyerParties = this.lookupParties;
+
+          const rawWarehouses = Array.isArray(data.warehouses)
+            ? data.warehouses
+            : [];
+          this.allWarehouses = rawWarehouses
+            .filter((w: any) => w.is_active !== false)
+            .map((w: any) => {
+              const name = String(w.name || '').trim();
+              const city = String(w.city || '').trim();
+              return {
+                id: String(w.id),
+                name,
+                city,
+                displayLabel: city ? `${name} (${city})` : name,
+                partyId:
+                  w.party_id != null
+                    ? Number(w.party_id)
+                    : w.party?.id != null
+                      ? Number(w.party.id)
+                      : null,
+                isActive: w.is_active !== false,
+              };
+            });
+          this.warehouseFilterSelectOptions = [
+            { label: 'All Warehouses', value: 'All' },
+            ...this.allWarehouses.map((w) => ({
+              label: w.displayLabel || w.name,
+              value: w.id,
+            })),
+          ];
+          this.updatePartyWarehouses();
+
+          const rawUoms = Array.isArray(data.uoms) ? data.uoms : [];
+          this.dynamicPackagingUoms = rawUoms
+            .filter((u: any) => u.is_active !== false)
+            .map((u: any) => ({
+              id: Number(u.id),
+              name: String(u.name || '').trim(),
+              bagQuantity: Number(u.bag_quantity ?? 50) || 50,
+            }))
+            .filter((u: TruckUomOption) => u.id && u.name);
+
+          const rawProducts = Array.isArray(data.products) ? data.products : [];
+          this.setProductOptions(rawProducts);
+
+          if (Array.isArray(data.godowns) && data.godowns.length > 0) {
+            this.setGodownsFromApi(data.godowns);
+          } else {
+            this.loadGodownsFallback();
+          }
+
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.loadGodownsFallback();
+        },
+      });
+  }
+
+  private setProductOptions(rawProducts: any[]): void {
+    const mapped: TruckProductOption[] = [];
+    for (const p of rawProducts) {
+      if (p.is_active === false) continue;
+      const id = Number(p.id);
+      const name = String(p.name || '').trim();
+      if (!id || !name) continue;
+      const categoryName = String(
+        p.sub_category?.name || p.category?.name || p.category_name || '',
+      ).trim();
+      if (categoryName.toLowerCase().includes('packaging')) continue;
+
+      const label = categoryName ? `${name} (${categoryName})` : name;
+      mapped.push({
+        productId: id,
+        value: id,
+        name,
+        label,
+        categoryName,
+        uoms: Array.isArray(p.uoms) ? p.uoms : [],
+      });
+    }
+    this.lookupProducts = mapped;
+    this.allCommodityOptions = mapped.map((o) => ({
+      value: o.productId,
+      name: o.name,
+      label: o.label,
+    }));
+    this.updateFormCommodityOptions();
+  }
+
+  private loadGodownsFallback(): void {
+    this.mastersService
+      .getGodowns({ per_page: 200 })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => of(null)),
+      )
+      .subscribe((res: any) => {
+        const rawGodowns: GodownApiItem[] = this.extractArrayFromResponse(res, [
+          'godowns',
+        ]);
+        if (rawGodowns.length > 0) {
+          this.setGodownsFromApi(rawGodowns);
+          this.cdr.detectChanges();
+        }
+      });
+  }
+
+  private setGodownsFromApi(rawGodowns: GodownApiItem[]): void {
+    const stacksMap: Record<string, TruckStackOption[]> = {};
+    this.godowns = rawGodowns
+      .filter((g) => g.is_active !== false)
+      .map((g) => ({
+        id: String(g.id),
+        warehouseId: String(g.warehouse_id ?? g.warehouse?.id ?? ''),
+        warehouseName: g.warehouse?.name || '',
+        name: g.name || '',
+        chambers: Array.isArray(g.chambers)
+          ? g.chambers.map((c, idx) => {
+              const chId = String(c.id ?? idx + 1);
+              const stackOpts: TruckStackOption[] = Array.isArray(c.stacks)
+                ? c.stacks
+                    .filter((s) => s.stack_no)
+                    .map((s) => ({
+                      id: s.id != null ? Number(s.id) : null,
+                      stackNo: s.stack_no,
+                    }))
+                : Array.isArray(c.stack_numbers)
+                  ? c.stack_numbers.map((sn) => ({
+                      id: null,
+                      stackNo: sn,
+                    }))
+                  : [];
+              stacksMap[chId] = stackOpts;
+              return {
+                id: chId,
+                name: c.name || '',
+                stackNumbers: stackOpts.map((s) => s.stackNo),
+              };
+            })
+          : [],
+      }));
+    this.chamberStacksMap = stacksMap;
+  }
+
+  private loadListingSaudas(): void {
+    this.saudaService
+      .getSaudas({ per_page: 200 })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => of(null)),
+      )
+      .subscribe((res: any) => {
+        if (!res) return;
+        const rawItems: SaudaApiItem[] = this.extractArrayFromResponse(res, [
+          'saudas',
+        ]);
+        this.allSaudas = rawItems.map((s) => this.mapSaudaOption(s));
+        this.saudaFilterSelectOptions = [
+          { label: 'All Saudas', value: 'All' },
+          ...this.allSaudas.map((s) => ({
+            label: `${s.saudaNo} (${s.partyName})`,
+            value: s.id,
+          })),
+        ];
+        this.cdr.detectChanges();
+      });
+  }
+
+  private mapSaudaOption(s: any): TruckSaudaOption {
+    const saudaType = String(s.sauda_type || 'Purchase');
+    const sellerId =
+      s.seller_id != null
+        ? Number(s.seller_id)
+        : s.seller?.id != null
+          ? Number(s.seller.id)
+          : null;
+    const buyerId =
+      s.buyer_id != null
+        ? Number(s.buyer_id)
+        : s.buyer?.id != null
+          ? Number(s.buyer.id)
+          : null;
+    const sellerName = String(s.seller?.name ?? s.seller_name ?? '').trim();
+    const buyerName = String(s.buyer?.name ?? s.buyer_name ?? '').trim();
+
+    let partyId: number | null =
+      s.party_id != null
+        ? Number(s.party_id)
+        : s.party?.id != null
+          ? Number(s.party.id)
+          : null;
+    let partyName = String(
+      s.party_label ?? s.party_name ?? s.party?.name ?? '',
+    ).trim();
+
+    if (!partyId) {
+      partyId = saudaType === 'Sales' ? buyerId : sellerId;
+    }
+    if (!partyName) {
+      partyName =
+        saudaType === 'Sales'
+          ? buyerName
+          : saudaType === 'Purchase'
+            ? sellerName
+            : [sellerName, buyerName].filter(Boolean).join(' → ') || '—';
+    }
+
+    const rawItems = Array.isArray(s.items) ? s.items : [];
+    const commodityItems: TruckCommodityLineItem[] = rawItems.map((it: any) => {
+      const productId =
+        it.product_id != null
+          ? Number(it.product_id)
+          : it.product?.id != null
+            ? Number(it.product.id)
+            : null;
+      const uomId =
+        it.uom_id != null
+          ? Number(it.uom_id)
+          : it.uom?.id != null
+            ? Number(it.uom.id)
+            : null;
+      const originalWeightQtl =
+        Number(it.weight_qtl ?? it.qtl ?? it.quantity_qtl ?? 0) || 0;
+      const dispatchedQtl =
+        Number(it.dispatched_qtl ?? it.dispatched_qty_qtl ?? 0) || 0;
+      const remainingQtl =
+        it.remaining_qtl !== undefined && it.remaining_qtl !== null
+          ? Number(it.remaining_qtl)
+          : it.remaining_qty_qtl !== undefined && it.remaining_qty_qtl !== null
+            ? Number(it.remaining_qty_qtl)
+            : originalWeightQtl;
+      const rate = Number(it.rate_per_kg ?? it.rate ?? 0) || 0;
+      return {
+        productId,
+        uomId,
+        commodity: String(
+          it.product?.name ?? it.product_name ?? it.commodity ?? '',
+        ).trim(),
+        packagingUom: (it.uom?.name ?? it.uom_name ?? 'Bag') as PackagingUom,
+        packagingQty: Number(it.packaging_qty ?? 0) || undefined,
+        weightUom: 'Quintal' as WeightUom,
+        actualWeight: remainingQtl,
+        originalWeightQtl,
+        dispatchedQtl,
+        remainingQtl,
+        rate,
+        ratePerKg: rate,
+      };
+    });
+
+    const totalQtyQtl =
+      Number(s.quantity_qtl ?? s.total_weight_qtl ?? s.qtl ?? 0) ||
+      commodityItems.reduce(
+        (sum, c) => sum + (Number(c.originalWeightQtl ?? c.actualWeight) || 0),
+        0,
+      );
+    const dispatchedQtyQtl = Number(s.dispatched_qty_qtl ?? 0) || 0;
+    const remainingQtyQtl =
+      s.remaining_qty_qtl !== undefined && s.remaining_qty_qtl !== null
+        ? Number(s.remaining_qty_qtl)
+        : totalQtyQtl;
+
+    const commNames = commodityItems.map((c) => c.commodity).filter(Boolean);
+    const commodity =
+      String(s.commodities || '').trim() ||
+      (commNames.length > 1
+        ? `${commNames[0]} (+${commNames.length - 1})`
+        : commNames[0] || '—');
+
+    return {
+      id: String(s.id),
+      saudaNo: String(s.sauda_no ?? s.sauda_number ?? `SAUDA-${s.id}`),
+      saudaDate: String(s.sauda_date ?? '').trim(),
+      saudaType,
+      firmId:
+        s.firm_id != null
+          ? Number(s.firm_id)
+          : s.firm?.id != null
+            ? Number(s.firm.id)
+            : null,
+      clientFirm: String(s.firm?.name ?? s.firm_name ?? '').trim(),
+      partyId,
+      partyName,
+      sellerId,
+      sellerName,
+      buyerId,
+      buyerName,
+      commodity,
+      isUnsold: Boolean(s.is_unsold),
+      status: String(s.status ?? 'Open'),
+      quantityMt: Number((totalQtyQtl / 10).toFixed(3)),
+      quantityQtl: totalQtyQtl,
+      dispatchedQtyQtl,
+      remainingQtyQtl,
+      commodityItems,
+    };
+  }
+
+  private mapTruckItem(t: any): TruckEntryRecord {
+    const entryType = (t.entry_type ?? t.sauda?.sauda_type ?? t.sauda_type ?? 'Purchase') as TruckEntryType;
+    const sellerId =
+      t.seller_id != null
+        ? Number(t.seller_id)
+        : t.seller?.id != null
+          ? Number(t.seller.id)
+          : null;
+    const buyerId =
+      t.buyer_id != null
+        ? Number(t.buyer_id)
+        : t.buyer?.id != null
+          ? Number(t.buyer.id)
+          : null;
+    const sellerName = String(t.seller?.name ?? t.seller_name ?? '').trim();
+    const buyerName = String(t.buyer?.name ?? t.buyer_name ?? '').trim();
+    const partyId =
+      t.party_id != null
+        ? Number(t.party_id)
+        : t.party?.id != null
+          ? Number(t.party.id)
+          : null;
+    const partyName =
+      String(
+        t.party?.name ??
+          t.party_name ??
+          t.party_label ??
+          t.sauda?.party_name ??
+          '',
+      ).trim() ||
+      (entryType === 'Brokerage'
+        ? [sellerName, buyerName].filter(Boolean).join(' / ')
+        : '');
+
+    const rawItems = Array.isArray(t.items) ? t.items : [];
+    const commodityItems: TruckCommodityLineItem[] = rawItems.map((it: any) => {
+      const productId =
+        it.product_id != null
+          ? Number(it.product_id)
+          : it.product?.id != null
+            ? Number(it.product.id)
+            : null;
+      const uomId =
+        it.uom_id != null
+          ? Number(it.uom_id)
+          : it.uom?.id != null
+            ? Number(it.uom.id)
+            : null;
+      const weightQtl =
+        Number(it.weight_qtl ?? it.qtl ?? it.actual_weight ?? 0) || 0;
+      const rate = Number(it.rate_per_kg ?? it.rate ?? 0) || 0;
+      const lineTotal =
+        it.line_total !== undefined && it.line_total !== null
+          ? Number(it.line_total)
+          : it.total_amount !== undefined && it.total_amount !== null
+            ? Number(it.total_amount)
+            : Number((weightQtl * 100 * rate).toFixed(2));
+      return {
+        id: it.id ? Number(it.id) : undefined,
+        productId,
+        uomId,
+        commodity: String(
+          it.product?.name ?? it.product_name ?? it.commodity ?? '—',
+        ).trim(),
+        packagingUom: (it.uom?.name ?? it.uom_name ?? it.packaging_uom ?? 'Bag') as PackagingUom,
+        packagingQty: Number(it.packaging_qty ?? it.units ?? 0) || 0,
+        weightUom: 'Quintal' as WeightUom,
+        actualWeight: weightQtl,
+        rate,
+        ratePerKg: rate,
+        lineTotal,
+      };
+    });
+
+    const itemsSumQtl = commodityItems.reduce(
+      (sum, c) => sum + (Number(c.actualWeight) || 0),
+      0,
+    );
+    const totalWeightQtl =
+      Number(
+        t.total_weight_qtl ??
+          t.weight_qtl ??
+          t.loaded_qty_qtl ??
+          t.qtl ??
+          itemsSumQtl,
+      ) || 0;
+    const loadedQtyMt =
+      t.loaded_qty_mt !== undefined && t.loaded_qty_mt !== null
+        ? Number(t.loaded_qty_mt)
+        : Number((totalWeightQtl / 10).toFixed(3));
+
+    const commNames = commodityItems.map((c) => c.commodity).filter(Boolean);
+    const commodities =
+      String(t.commodities || '').trim() ||
+      (commNames.length > 0 ? commNames.join(', ') : '—');
+
+    const totalAmountInr =
+      Number(t.total_amount ?? t.total_amount_inr ?? 0) ||
+      commodityItems.reduce((sum, c) => sum + (Number(c.lineTotal) || 0), 0);
+
+    const rawRemoval = t.removal ?? t.removed ?? null;
+    const removalInfo =
+      rawRemoval || t.status === 'Removed'
+        ? {
+            reason: String(
+              rawRemoval?.reason ?? t.removal_reason ?? '—',
+            ),
+            removedAt: this.formatAuditTimestamp(
+              rawRemoval?.removed_at ?? t.removed_at,
+            ),
+            removedBy:
+              typeof rawRemoval?.removed_by === 'object' &&
+              rawRemoval?.removed_by !== null
+                ? rawRemoval.removed_by.name
+                : String(rawRemoval?.removed_by ?? t.removed_by_name ?? 'System'),
+          }
+        : undefined;
+
+    const rawRevs = Array.isArray(t.revisions) ? t.revisions : [];
+    const revisions: RevisionEntry[] = rawRevs.map((r: any, idx: number) =>
+      this.mapRevisionItem(r, idx),
+    );
+
+    const createdBy =
+      typeof t.created_by === 'object' && t.created_by !== null
+        ? t.created_by.name
+        : String(t.created_by_name ?? t.created_by ?? 'System');
+
+    return {
+      id: String(t.id),
+      entryNo: String(
+        t.entry_no ?? t.truck_entry_no ?? t.truck_no ?? `TRK-${t.id}`,
+      ),
+      entryType,
+      saudaId:
+        t.sauda_id != null
+          ? String(t.sauda_id)
+          : t.sauda?.id != null
+            ? String(t.sauda.id)
+            : '',
+      saudaNo: String(t.sauda?.sauda_no ?? t.sauda_no ?? ''),
+      saudaType: String(t.sauda?.sauda_type ?? t.sauda_type ?? entryType),
+      firmId:
+        t.firm_id != null
+          ? Number(t.firm_id)
+          : t.firm?.id != null
+            ? Number(t.firm.id)
+            : null,
+      clientFirm: String(t.firm?.name ?? t.firm_name ?? '').trim(),
+      partyId,
+      sellerId,
+      buyerId,
+      sellerName,
+      buyerName,
+      partyName,
+      warehouseId:
+        t.warehouse_id != null
+          ? String(t.warehouse_id)
+          : t.warehouse?.id != null
+            ? String(t.warehouse.id)
+            : '',
+      warehouse: String(t.warehouse?.name ?? t.warehouse_name ?? '').trim(),
+      godownId:
+        t.godown_id != null
+          ? String(t.godown_id)
+          : t.godown?.id != null
+            ? String(t.godown.id)
+            : undefined,
+      godownName: String(t.godown?.name ?? t.godown_name ?? '').trim() || undefined,
+      chamberId:
+        t.godown_chamber_id != null
+          ? String(t.godown_chamber_id)
+          : t.chamber_id != null
+            ? String(t.chamber_id)
+            : t.chamber?.id != null
+              ? String(t.chamber.id)
+              : undefined,
+      chamberName:
+        String(
+          t.chamber?.name ?? t.godown_chamber?.name ?? t.chamber_name ?? '',
+        ).trim() || undefined,
+      stackId:
+        t.godown_stack_id != null
+          ? Number(t.godown_stack_id)
+          : t.stack?.id != null
+            ? Number(t.stack.id)
+            : null,
+      stackNumber:
+        String(
+          t.stack?.stack_no ??
+            t.godown_stack?.stack_no ??
+            t.stack_no ??
+            t.stack_number ??
+            '',
+        ).trim() || undefined,
+      dispatchDate: String(
+        t.dispatch_date ?? t.entry_date ?? t.created_at ?? '',
+      ).slice(0, 10),
+      expectedArrivalDate: String(
+        t.expected_arrival_date ?? t.dispatch_date ?? '',
+      ).slice(0, 10),
+      vehicleNo: String(t.vehicle_no ?? t.truck_no ?? '').toUpperCase(),
+      invoiceNo: String(t.invoice_no ?? '').trim(),
+      dueDate: t.due_date ? String(t.due_date).slice(0, 10) : '',
+      status: (t.status ?? 'In Transit') as TruckStatus,
+      loadedQtyMt,
+      totalWeightQtl,
+      freightRatePerMt: Number(t.freight_rate_per_mt ?? 0) || 0,
+      advancePaid: Number(t.advance_paid ?? 0) || 0,
+      isFinalSubmit: Boolean(t.is_final_submit),
+      commodityItems,
+      commodities,
+      totalAmountInr,
+      remarks: String(t.remarks ?? '').trim(),
+      version: Number(t.version ?? t.current_version ?? 1),
+      saudaRemainingQtyQtl:
+        t.sauda?.remaining_qty_qtl !== undefined &&
+        t.sauda?.remaining_qty_qtl !== null
+          ? Number(t.sauda.remaining_qty_qtl)
+          : t.sauda_remaining_qty_qtl !== undefined &&
+              t.sauda_remaining_qty_qtl !== null
+            ? Number(t.sauda_remaining_qty_qtl)
+            : null,
+      saudaTotalQtyQtl:
+        t.sauda?.quantity_qtl !== undefined && t.sauda?.quantity_qtl !== null
+          ? Number(t.sauda.quantity_qtl)
+          : t.sauda?.total_weight_qtl !== undefined &&
+              t.sauda?.total_weight_qtl !== null
+            ? Number(t.sauda.total_weight_qtl)
+            : null,
+      saudaStatus: t.sauda?.status ? String(t.sauda.status) : null,
+      removalInfo,
+      revisions,
+      createdAt: this.formatAuditTimestamp(t.created_at),
+      createdBy: String(createdBy || 'System'),
+    };
+  }
+
+  private mapRevisionItem(r: any, idx: number): RevisionEntry {
+    const changedBy =
+      typeof r.changed_by === 'object' && r.changed_by !== null
+        ? r.changed_by.name
+        : typeof r.user === 'object' && r.user !== null
+          ? r.user.name
+          : String(r.changed_by_name ?? r.changed_by ?? 'System');
+    const rawChanges = Array.isArray(r.changes) ? r.changes : [];
+    const changes: RevisionDiff[] = rawChanges.map((d: any) => ({
+      field: String(d.field ?? d.label ?? ''),
+      oldValue: String(d.old_value ?? d.oldValue ?? '—'),
+      newValue: String(d.new_value ?? d.newValue ?? '—'),
+    }));
+    return {
+      version: Number(r.version ?? r.revision_no ?? idx + 1),
+      changedAt: this.formatAuditTimestamp(r.changed_at ?? r.created_at),
+      changedBy: String(changedBy || 'System'),
+      action: String(r.action ?? 'Updated'),
+      reason: String(r.reason ?? '—'),
+      changes,
+    };
+  }
+
+  loadTrucks(): void {
+    this.isLoadingList = true;
+    const perPage = this.tableSize === 'all' ? 100 : Number(this.tableSize);
+    this.itemsPerPageCount = perPage;
+
+    this.truckService
+      .getTrucks({
+        search: this.appliedSearchTerm || undefined,
+        sauda_id:
+          this.appliedLinkedSaudaFilter !== 'All'
+            ? this.appliedLinkedSaudaFilter
+            : undefined,
+        entry_type:
+          this.appliedSaudaTypeFilter !== 'All'
+            ? this.appliedSaudaTypeFilter
+            : undefined,
+        warehouse_id:
+          this.appliedWarehouseFilter !== 'All'
+            ? this.appliedWarehouseFilter
+            : undefined,
+        from: this.appliedFromDateFilter || undefined,
+        to: this.appliedToDateFilter || undefined,
+        page: this.page,
+        per_page: perPage,
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isLoadingList = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const rawItems = this.extractArrayFromResponse(res, ['trucks']);
+          const mapped = rawItems.map((t) => this.mapTruckItem(t));
+          this.allTrucks = mapped;
+          this.filteredTrucks = mapped;
+
+          const pagination =
+            res?.data?.pagination ?? res?.meta ?? res?.data?.meta ?? null;
+          this.totalTrucks = Number(
+            pagination?.total ?? res?.total ?? mapped.length,
+          );
+          this.page = Number(pagination?.current_page ?? this.page);
+          this.itemsPerPageCount = Number(pagination?.per_page ?? perPage);
+
+          this.updatePaginationSummary();
+          this.isLoadingList = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.allTrucks = [];
+          this.filteredTrucks = [];
+          this.totalTrucks = 0;
+          this.updatePaginationSummary();
+          this.isLoadingList = false;
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  loadEligibleSaudasForForm(preselectSaudaId?: string): void {
+    if (!this.isSaudaLinkedMode) {
+      this.eligibleSaudasForForm = [];
+      this.updateSaudaDropdownItems();
+      return;
+    }
+
+    if (!this.selectedParty && !preselectSaudaId && !this.isEditMode) {
+      this.eligibleSaudasForForm = [];
+      this.updateSaudaDropdownItems();
+      return;
+    }
+
+    this.isEligibleSaudasLoading = true;
+    const entryType = this.targetEntryType as 'Purchase' | 'Sales';
+    const requestedPartyId = this.selectedParty;
+
+    this.truckService
+      .getEligibleSaudas({
+        entry_type: entryType,
+        party_id: requestedPartyId || undefined,
+        exclude_truck_id:
+          this.isEditMode && this.selectedTruck ? this.selectedTruck.id : undefined,
+        include_sauda_id:
+          this.isEditMode && this.selectedTruck?.saudaId
+            ? this.selectedTruck.saudaId
+            : preselectSaudaId || undefined,
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isEligibleSaudasLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          // Ignore stale response if party was cleared while request was in flight
+          if (!this.selectedParty && !preselectSaudaId && !this.isEditMode) {
+            this.eligibleSaudasForForm = [];
+            this.updateSaudaDropdownItems();
+            this.isEligibleSaudasLoading = false;
+            this.cdr.detectChanges();
+            return;
+          }
+
+          const rawItems = this.extractArrayFromResponse(res, ['saudas']);
+          this.eligibleSaudasForForm = rawItems.map((s) =>
+            this.mapSaudaOption(s),
+          );
+
+          const targetId =
+            preselectSaudaId || this.truckForm?.get('saudaId')?.value || '';
+          if (targetId) {
+            const matched = this.eligibleSaudasForForm.find(
+              (s) => s.id === String(targetId),
+            );
+            if (matched) {
+              if (!this.selectedParty && matched.partyId) {
+                this.selectedParty = matched.partyId;
+              }
+              this.selectedLinkedSauda = matched;
+              this.selectedSaudaCommodities = matched.commodityItems || [];
+              this.selectedSaudaRemainingQtl = matched.remainingQtyQtl;
+              if (!this.isEditMode && preselectSaudaId) {
+                this.populateRowsFromSauda(matched);
+              }
+            }
+          }
+
+          this.updateSaudaDropdownItems();
+          this.updatePartyWarehouses();
+          this.updateFormCommodityOptions();
+          this.isEligibleSaudasLoading = false;
+          this.updateFormCalculations();
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.eligibleSaudasForForm = [];
+          this.updateSaudaDropdownItems();
+          this.isEligibleSaudasLoading = false;
+          this.cdr.detectChanges();
+        },
+      });
   }
 
   private initForms(): void {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = this.getLocalTodayDate();
     this.truckForm = this.fb.group({
-      saudaId: [''],
-      clientFirm: [''],
-      sellerName: [null as string | null],
-      buyerName: [null as string | null],
-      partyName: [null as string | null],
-      warehouse: ['', Validators.required],
-      warehouseId: [''],
-      godownName: [''],
-      chamberName: [''],
-      stackNumber: [''],
+      saudaId: [null as string | null],
+      firmId: [null as number | null],
+      sellerId: [null as number | null],
+      buyerId: [null as number | null],
+      partyId: [null as number | null],
+      warehouseId: [null as string | null],
+      godownId: [null as string | null],
+      chamberId: [null as string | null],
+      stackId: [null as number | null],
       dispatchDate: [today, Validators.required],
       vehicleNo: [
         '',
         [
           Validators.required,
-          Validators.pattern(
-            /^[A-Za-z]{2}[-\s]?\d{1,2}[-\s]?[A-Za-z]{1,3}[-\s]?\d{4}$/,
-          ),
+          Validators.pattern(/^\s*[A-Za-z0-9][A-Za-z0-9\-\s]{2,19}\s*$/),
         ],
       ],
       invoiceNo: [''],
@@ -595,7 +1416,16 @@ export class TruckManagementComponent implements OnInit {
       ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((saudaId) => {
         if (this.isSaudaLinkedMode) {
-          this.onLinkedSaudaChanged(saudaId as string);
+          this.onLinkedSaudaChanged((saudaId as string | null) || '');
+        }
+      });
+
+    this.truckForm
+      .get('partyId')
+      ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        if (!this.isSaudaLinkedMode) {
+          this.updatePartyWarehouses();
         }
       });
 
@@ -606,21 +1436,23 @@ export class TruckManagementComponent implements OnInit {
       });
 
     this.removeForm = this.fb.group({
-      reason: ['', [Validators.required, Validators.minLength(10)]],
+      reason: ['', [Validators.required, Validators.minLength(5)]],
       confirmed: [false, Validators.requiredTrue],
     });
   }
 
   private updateEntryTypeValidators(): void {
     const saudaCtrl = this.truckForm.get('saudaId');
-    const sellerCtrl = this.truckForm.get('sellerName');
-    const buyerCtrl = this.truckForm.get('buyerName');
-    const whCtrl = this.truckForm.get('warehouse');
-    const firmCtrl = this.truckForm.get('clientFirm');
+    const sellerCtrl = this.truckForm.get('sellerId');
+    const buyerCtrl = this.truckForm.get('buyerId');
+    const partyCtrl = this.truckForm.get('partyId');
+    const whCtrl = this.truckForm.get('warehouseId');
+    const firmCtrl = this.truckForm.get('firmId');
 
     saudaCtrl?.clearValidators();
     sellerCtrl?.clearValidators();
     buyerCtrl?.clearValidators();
+    partyCtrl?.clearValidators();
     whCtrl?.clearValidators();
     firmCtrl?.clearValidators();
 
@@ -628,44 +1460,42 @@ export class TruckManagementComponent implements OnInit {
       saudaCtrl?.setValidators([Validators.required]);
       whCtrl?.setValidators([Validators.required]);
     } else if (this.targetEntryType === 'Brokerage') {
+      firmCtrl?.setValidators([Validators.required]);
       sellerCtrl?.setValidators([Validators.required]);
       buyerCtrl?.setValidators([Validators.required]);
-    } else {
-      // Unsold Sauda & Direct Entry
+    } else if (this.targetEntryType === 'Unsold Sauda') {
+      partyCtrl?.setValidators([Validators.required]);
       whCtrl?.setValidators([Validators.required]);
+    } else {
+      // Direct Entry
       firmCtrl?.setValidators([Validators.required]);
+      partyCtrl?.setValidators([Validators.required]);
+      whCtrl?.setValidators([Validators.required]);
     }
 
     saudaCtrl?.updateValueAndValidity({ emitEvent: false });
     sellerCtrl?.updateValueAndValidity({ emitEvent: false });
     buyerCtrl?.updateValueAndValidity({ emitEvent: false });
+    partyCtrl?.updateValueAndValidity({ emitEvent: false });
     whCtrl?.updateValueAndValidity({ emitEvent: false });
     firmCtrl?.updateValueAndValidity({ emitEvent: false });
   }
 
-  private createCommodityRow(item?: CommodityLineItem): FormGroup {
-    let initialQtl: number | null = null;
-    if (item && item.actualWeight != null && item.actualWeight > 0) {
-      if (item.weightUom === 'KG')
-        initialQtl = Number((item.actualWeight / 100).toFixed(3));
-      else if (item.weightUom === 'Quintal')
-        initialQtl = Number(item.actualWeight);
-      else initialQtl = Number((item.actualWeight * 10).toFixed(3));
-    }
-
-    const initialRate = item?.rate ?? null;
+  private createCommodityRow(item?: TruckCommodityLineItem): FormGroup {
+    const initialQtl =
+      item && item.actualWeight != null && item.actualWeight > 0
+        ? this.getItemQuantityQtl(item)
+        : null;
+    const initialRate = item?.rate ?? item?.ratePerKg ?? null;
     const initialLineTotal =
       initialQtl && initialRate
-        ? Number((initialQtl * Number(initialRate)).toFixed(2))
+        ? Number((initialQtl * 100 * Number(initialRate)).toFixed(2))
         : 0;
 
     const row = this.fb.group({
-      commodity: [item?.commodity || '', Validators.required],
-      packagingUom: [item?.packagingUom || 'Bag'],
-      packagingQty: [
-        item?.packagingQty ?? null,
-        [Validators.required, Validators.min(1)],
-      ],
+      productId: [item?.productId ?? null, Validators.required],
+      uomId: [item?.uomId ?? null],
+      packagingQty: [item?.packagingQty ?? null, [Validators.min(1)]],
       weightUom: ['Quintal'],
       actualWeight: [initialQtl, [Validators.required, Validators.min(0.001)]],
       rate: [initialRate, [Validators.required, Validators.min(0.01)]],
@@ -677,7 +1507,7 @@ export class TruckManagementComponent implements OnInit {
       const rate = Number(row.get('rate')?.value) || 0;
       row
         .get('lineTotal')
-        ?.setValue(Number((qty * rate).toFixed(2)), { emitEvent: false });
+        ?.setValue(Number((qty * 100 * rate).toFixed(2)), { emitEvent: false });
       this.updateFormCalculations();
     };
 
@@ -706,31 +1536,52 @@ export class TruckManagementComponent implements OnInit {
     }
   }
 
-  onPartyChanged(value?: string | null): void {
-    if (value !== undefined) {
-      this.selectedParty = value || null;
+  onPartyChanged(value?: number | null): void {
+    this.selectedParty = value ?? null;
+    this.truckForm.patchValue({ saudaId: null }, { emitEvent: false });
+    this.selectedLinkedSauda = undefined;
+    this.selectedSaudaCommodities = [];
+    this.saudaSearchTerm = '';
+    if (!this.isEditMode) {
+      this.commodityRows.clear();
+      this.commodityRows.push(this.createCommodityRow());
     }
-    const currentSaudaId = this.truckForm.get('saudaId')?.value;
-    if (currentSaudaId) {
-      const s = this.getSaudaById(currentSaudaId);
-      if (
-        s &&
-        this.selectedParty &&
-        s.partyName !== this.selectedParty &&
-        s.sellerName !== this.selectedParty &&
-        s.buyerName !== this.selectedParty
-      ) {
-        this.truckForm.patchValue({ saudaId: '' });
-      }
+    this.updatePartyWarehouses();
+    this.updateFormCommodityOptions();
+    this.updateFormCalculations();
+
+    if (!this.selectedParty) {
+      this.eligibleSaudasForForm = [];
+      this.updateSaudaDropdownItems();
+      return;
     }
+
+    this.loadEligibleSaudasForForm();
   }
 
-  onUnsoldFilterChanged(value: 'all' | 'unsold' | 'regular'): void {
-    this.saudaUnsoldFilter = value;
-    const curId = this.truckForm.get('saudaId')?.value;
-    if (curId && !this.filteredSaudasForParty.some((s) => s.id === curId)) {
-      const next = this.filteredSaudasForParty[0];
-      this.truckForm.patchValue({ saudaId: next?.id || '' });
+  private populateRowsFromSauda(sauda: TruckSaudaOption): void {
+    this.commodityRows.clear();
+    const defaultUomId = this.dynamicPackagingUoms[0]?.id ?? null;
+    for (const ci of sauda.commodityItems) {
+      const ciQtl = this.getItemQuantityQtl(ci);
+      this.commodityRows.push(
+        this.createCommodityRow({
+          productId: ci.productId ?? null,
+          uomId: ci.uomId ?? defaultUomId,
+          commodity: ci.commodity,
+          packagingUom: ci.packagingUom || 'Bag',
+          packagingQty: ci.packagingQty || undefined,
+          weightUom: 'Quintal',
+          actualWeight:
+            sauda.remainingQtyQtl > 0 && sauda.commodityItems.length === 1
+              ? sauda.remainingQtyQtl
+              : ciQtl,
+          rate: ci.rate ?? ci.ratePerKg,
+        }),
+      );
+    }
+    if (this.commodityRows.length === 0) {
+      this.commodityRows.push(this.createCommodityRow());
     }
   }
 
@@ -738,141 +1589,162 @@ export class TruckManagementComponent implements OnInit {
     if (!saudaId) {
       this.selectedLinkedSauda = undefined;
       this.selectedSaudaCommodities = [];
-      this.commodityRows.clear();
-      this.commodityRows.push(this.createCommodityRow());
+      if (!this.isEditMode) {
+        this.commodityRows.clear();
+        this.commodityRows.push(this.createCommodityRow());
+      }
+      this.updatePartyWarehouses();
+      this.updateFormCommodityOptions();
       this.updateFormCalculations();
       return;
     }
+
     const sauda = this.getSaudaById(saudaId);
     if (!sauda) return;
+
     this.selectedLinkedSauda = sauda;
-    if (!this.selectedParty) {
-      this.selectedParty = sauda.partyName;
-    }
-    this.targetEntryType = sauda.saudaType as TruckEntryType;
     this.selectedSaudaCommodities = sauda.commodityItems || [];
+    this.selectedSaudaRemainingQtl = sauda.remainingQtyQtl;
 
     if (!this.isEditMode) {
-      this.commodityRows.clear();
-      const remainingMt = this.erpService.getRemainingQtyMt(sauda.id);
-      const remainingQtl = Number((remainingMt * 10).toFixed(3));
-      for (const ci of sauda.commodityItems) {
-        const ciQtl = this.getItemQuantityQtl(ci);
-        this.commodityRows.push(
-          this.createCommodityRow({
-            commodity: ci.commodity,
-            packagingUom: ci.packagingUom || 'Bag',
-            packagingQty: ci.packagingQty || undefined,
-            weightUom: 'Quintal',
-            actualWeight: remainingQtl > 0 ? remainingQtl : ciQtl,
-            rate: ci.rate ?? ci.ratePerKg,
-          }),
-        );
-      }
-      if (this.commodityRows.length === 0) {
-        this.commodityRows.push(this.createCommodityRow());
-      }
+      this.populateRowsFromSauda(sauda);
     }
+    this.updatePartyWarehouses();
+    this.updateFormCommodityOptions();
     this.updateFormCalculations();
+    this.refreshWarehouseStockCheck();
   }
 
   onWarehouseChanged(): void {
-    const whName = this.truckForm.get('warehouse')?.value;
-    const wh = this.allWarehouses.find(
-      (w) => w.name === whName || w.id === whName,
-    );
+    const whId = String(this.truckForm.get('warehouseId')?.value || '');
     this.truckForm.patchValue({
-      warehouseId: wh?.id || '',
-      godownName: '',
-      chamberName: '',
-      stackNumber: '',
+      godownId: null,
+      chamberId: null,
+      stackId: null,
     });
-    if (wh) {
-      this.availableGodowns = this.godowns.filter(
-        (g) =>
-          g.warehouseId === wh.id ||
-          g.warehouseName.toLowerCase() === wh.name.toLowerCase(),
-      );
-    } else {
-      this.availableGodowns = [];
-    }
+    this.availableGodowns = whId
+      ? this.godowns.filter((g) => g.warehouseId === whId)
+      : [];
     this.availableChambers = [];
     this.availableStacks = [];
     this.updateFormCalculations();
+    this.refreshWarehouseStockCheck();
   }
 
   onGodownChanged(): void {
-    const gdName = this.truckForm.get('godownName')?.value;
-    const gd = this.availableGodowns.find((g) => g.name === gdName);
+    const gdId = String(this.truckForm.get('godownId')?.value || '');
+    const gd = this.availableGodowns.find((g) => g.id === gdId);
     this.truckForm.patchValue({
-      chamberName: '',
-      stackNumber: '',
+      chamberId: null,
+      stackId: null,
     });
     this.availableChambers = gd?.chambers || [];
     this.availableStacks = [];
   }
 
   onChamberChanged(): void {
-    const chName = this.truckForm.get('chamberName')?.value;
-    const ch = this.availableChambers.find((c) => c.name === chName);
+    const chId = String(this.truckForm.get('chamberId')?.value || '');
+    const ch = this.availableChambers.find((c) => c.id === chId);
     this.truckForm.patchValue({
-      stackNumber: '',
+      stackId: null,
     });
-    this.availableStacks = ch?.stackNumbers || [];
+    this.availableStacks =
+      this.chamberStacksMap[chId] ||
+      (ch?.stackNumbers || []).map((sn) => ({ id: null, stackNo: sn }));
+  }
+
+  refreshWarehouseStockCheck(): void {
+    const whId = String(this.truckForm?.get('warehouseId')?.value || '');
+    if (this.targetEntryType !== 'Sales' || !whId) {
+      this.availableWarehouseStockQtl = 0;
+      return;
+    }
+    const rows = (this.commodityRows?.getRawValue() || []) as any[];
+    const productIds = rows
+      .map((r) => Number(r.productId))
+      .filter((id) => id > 0);
+    if (productIds.length === 0) {
+      this.availableWarehouseStockQtl = 0;
+      return;
+    }
+
+    const requests = productIds.map((pid) =>
+      this.inventoryService
+        .getStock({
+          group_by: 'lot',
+          warehouse_id: whId,
+          product_id: pid,
+          only_available: 1,
+          per_page: 50,
+        })
+        .pipe(catchError(() => of(null))),
+    );
+
+    forkJoin(requests)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((responses) => {
+        let totalQtl = 0;
+        for (const res of responses) {
+          if (!res) continue;
+          const items = this.extractArrayFromResponse(res, ['lots', 'stock']);
+          for (const it of items) {
+            totalQtl +=
+              Number(
+                it.available_qtl ??
+                  it.available_weight_qtl ??
+                  it.quantity_qtl ??
+                  it.qtl ??
+                  0,
+              ) || 0;
+          }
+        }
+        this.availableWarehouseStockQtl = Number(totalQtl.toFixed(3));
+        this.cdr.detectChanges();
+      });
   }
 
   // ── Search, Filters & Pagination ──
+  onLinkedSaudaFilterChange(value: string | null | undefined): void {
+    this.linkedSaudaFilter = value || 'All';
+    this.onSearch();
+  }
+
+  onSaudaTypeFilterChange(
+    value: 'All' | TruckEntryType | null | undefined,
+  ): void {
+    this.saudaTypeFilter = value || 'All';
+    this.onSearch();
+  }
+
+  onWarehouseFilterChange(value: string | null | undefined): void {
+    this.warehouseFilter = value || 'All';
+    this.onSearch();
+  }
+
   onSearch(): void {
+    if (this.fromDateFilter && this.toDateFilter && this.fromDateFilter > this.toDateFilter) {
+      this.notificationService.show(
+        'From Date cannot be later than To Date.',
+        'error',
+        3000,
+      );
+      return;
+    }
     this.appliedSearchTerm = this.searchTerm.trim();
     this.appliedLinkedSaudaFilter = this.linkedSaudaFilter;
     this.appliedSaudaTypeFilter = this.saudaTypeFilter;
     this.appliedWarehouseFilter = this.warehouseFilter;
-    this.appliedEntryDateFilter = this.entryDateFilter;
+    this.appliedFromDateFilter = this.fromDateFilter;
+    this.appliedToDateFilter = this.toDateFilter;
     this.showReset =
       this.appliedSearchTerm.length > 0 ||
       this.appliedLinkedSaudaFilter !== 'All' ||
       this.appliedSaudaTypeFilter !== 'All' ||
       this.appliedWarehouseFilter !== 'All' ||
-      this.appliedEntryDateFilter.length > 0;
+      this.appliedFromDateFilter.length > 0 ||
+      this.appliedToDateFilter.length > 0;
     this.page = 1;
-    this.applyFilters();
-  }
-
-  applyFilters(): void {
-    const q = this.appliedSearchTerm.toLowerCase();
-    this.filteredTrucks = this.allTrucks.filter((t) => {
-      const matchesQuery =
-        !q ||
-        t.entryNo.toLowerCase().includes(q) ||
-        t.vehicleNo.toLowerCase().includes(q) ||
-        t.commodities.toLowerCase().includes(q) ||
-        (t.invoiceNo && t.invoiceNo.toLowerCase().includes(q)) ||
-        (t.partyName && t.partyName.toLowerCase().includes(q)) ||
-        (t.warehouse && t.warehouse.toLowerCase().includes(q));
-      const matchesSauda =
-        this.appliedLinkedSaudaFilter === 'All' ||
-        t.saudaId === this.appliedLinkedSaudaFilter;
-      const matchesType =
-        this.appliedSaudaTypeFilter === 'All' ||
-        (this.appliedSaudaTypeFilter === 'Unsold Sauda'
-          ? this.getEntryType(t) === 'Unsold Sauda' ||
-            Boolean(this.getSaudaById(t.saudaId)?.isUnsold)
-          : this.getEntryType(t) === this.appliedSaudaTypeFilter);
-      const matchesWarehouse =
-        this.appliedWarehouseFilter === 'All' ||
-        t.warehouse === this.appliedWarehouseFilter;
-      const matchesDate =
-        !this.appliedEntryDateFilter ||
-        t.dispatchDate === this.appliedEntryDateFilter;
-      return (
-        matchesQuery &&
-        matchesSauda &&
-        matchesType &&
-        matchesWarehouse &&
-        matchesDate
-      );
-    });
-    this.updateSummaryAndPagination();
+    this.loadTrucks();
   }
 
   resetFilters(): void {
@@ -880,226 +1752,110 @@ export class TruckManagementComponent implements OnInit {
     this.linkedSaudaFilter = 'All';
     this.saudaTypeFilter = 'All';
     this.warehouseFilter = 'All';
-    this.entryDateFilter = '';
+    this.fromDateFilter = '';
+    this.toDateFilter = '';
     this.appliedSearchTerm = '';
     this.appliedLinkedSaudaFilter = 'All';
     this.appliedSaudaTypeFilter = 'All';
     this.appliedWarehouseFilter = 'All';
-    this.appliedEntryDateFilter = '';
+    this.appliedFromDateFilter = '';
+    this.appliedToDateFilter = '';
     this.showReset = false;
     this.page = 1;
-    this.applyFilters();
+    this.loadTrucks();
   }
 
-  updateSummaryAndPagination(): void {
-    this.activeTrucksList = this.allTrucks.filter(
-      (t) => t.status !== 'Removed',
-    );
-    this.purchaseLinkedCount = this.activeTrucksList.filter(
-      (t) => this.getEntryType(t) === 'Purchase',
-    ).length;
-    this.salesLinkedCount = this.activeTrucksList.filter(
-      (t) => this.getEntryType(t) === 'Sales',
-    ).length;
-    this.deliveredCount = this.activeTrucksList.filter(
-      (t) => t.status === 'Delivered',
-    ).length;
-    this.inTransitCount = this.activeTrucksList.filter(
-      (t) => t.status === 'In Transit' || t.status === 'Loaded',
-    ).length;
-    this.brokerageLinkedCount = this.activeTrucksList.filter(
-      (t) => this.getEntryType(t) === 'Brokerage',
-    ).length;
-    this.unlinkedInwardCount = this.activeTrucksList.filter(
-      (t) =>
-        this.getEntryType(t) === 'Unsold Sauda' ||
-        this.getEntryType(t) === 'Direct Entry',
-    ).length;
-
+  updatePaginationSummary(): void {
     this.itemsPerPageCount =
       this.tableSize === 'all'
-        ? Math.max(1, this.filteredTrucks.length)
+        ? Math.max(1, this.totalTrucks)
         : Number(this.tableSize);
-    if (this.filteredTrucks.length === 0) {
+    if (this.totalTrucks === 0) {
       this.showingStart = 0;
       this.showingEnd = 0;
     } else {
       this.showingStart = (this.page - 1) * this.itemsPerPageCount + 1;
       this.showingEnd = Math.min(
         this.page * this.itemsPerPageCount,
-        this.filteredTrucks.length,
+        this.totalTrucks,
       );
     }
   }
 
   onTableSizeChange(): void {
     this.page = 1;
-    this.updateSummaryAndPagination();
+    this.loadTrucks();
   }
 
   onTableDataChange(pageNumber: number): void {
     this.page = pageNumber;
-    this.updateSummaryAndPagination();
+    this.loadTrucks();
   }
 
   // ── Helpers for Form ──
   updateFormCalculations(): void {
-    if (this.isSaudaLinkedMode) {
-      this.eligibleSaudasForForm = this.allSaudas.filter((s) => {
-        if (
-          s.status === 'Voided' ||
-          s.saudaType === 'Brokerage' ||
-          s.saudaType === 'Direct Sale' ||
-          s.saudaType === 'Forward'
-        ) {
-          return false;
-        }
-        if (s.saudaType !== this.targetEntryType) return false;
-        const available = this.erpService.getRemainingQtyMt(
-          s.id,
-          this.isEditMode ? this.selectedTruck?.id : undefined,
-        );
-        return available > 0 || s.id === this.truckForm?.get('saudaId')?.value;
-      });
-    } else {
-      this.eligibleSaudasForForm = [];
-    }
-
     const saudaId = this.isSaudaLinkedMode
       ? this.truckForm?.get('saudaId')?.value
       : '';
     this.selectedLinkedSauda = saudaId ? this.getSaudaById(saudaId) : undefined;
-    this.selectedWarehouse = this.truckForm?.get('warehouse')?.value || '';
+    const whId = String(this.truckForm?.get('warehouseId')?.value || '');
+    const whObj = this.allWarehouses.find((w) => w.id === whId);
+    this.selectedWarehouse = whObj?.name || '';
     this.selectedSaudaCommodities =
       this.selectedLinkedSauda?.commodityItems || [];
+    this.selectedSaudaRemainingQtl =
+      this.selectedLinkedSauda?.remainingQtyQtl || 0;
 
-    this.selectedSaudaRemainingMt = saudaId
-      ? this.erpService.getRemainingQtyMt(
-          saudaId,
-          this.isEditMode ? this.selectedTruck?.id : undefined,
-        )
-      : 0;
-
-    const rows = (this.truckForm?.getRawValue()?.commodityItems ||
-      []) as CommodityLineItem[];
-    this.formTotalWeightMt = this.erpService.computeTotalWeightMt(rows);
-
-    const sauda = this.selectedLinkedSauda;
-    const wh = this.selectedWarehouse;
-    if (!sauda || !wh || rows.length === 0) {
-      this.availableWarehouseStockMt = 0;
-    } else {
-      let totalAvail = 0;
-      for (const item of rows) {
-        if (!item.commodity) continue;
-        let avail = this.erpService.getWarehouseCommodityStock(
-          sauda.clientFirm,
-          wh,
-          item.commodity,
-        );
-        if (
-          this.isEditMode &&
-          this.selectedTruck &&
-          (this.selectedTruck.warehouse || '').trim().toLowerCase() ===
-            wh.trim().toLowerCase()
-        ) {
-          const prev = this.selectedTruck.commodityItems.find(
-            (ci) =>
-              ci.commodity.trim().toLowerCase() ===
-              item.commodity.trim().toLowerCase(),
-          );
-          if (prev) {
-            avail += this.erpService.convertItemToMt(prev);
-          }
-        }
-        totalAvail += avail;
-      }
-      this.availableWarehouseStockMt = Number(totalAvail.toFixed(3));
-    }
+    const rows = (this.truckForm?.getRawValue()?.commodityItems || []) as any[];
+    this.formTotalWeightQtl = Number(
+      rows
+        .reduce((sum, r) => sum + (Number(r.actualWeight) || 0), 0)
+        .toFixed(3),
+    );
   }
 
   setEntryType(type: TruckEntryType): void {
     if (this.isEditMode || this.targetEntryType === type) return;
     this.targetEntryType = type;
-    this.saudaUnsoldFilter = 'all';
     this.formError = '';
+    this.selectedParty = null;
+    this.selectedLinkedSauda = undefined;
+    this.selectedSaudaCommodities = [];
+    this.availableGodowns = [];
+    this.availableChambers = [];
+    this.availableStacks = [];
     this.updateEntryTypeValidators();
 
-    if (type === 'Purchase' || type === 'Sales') {
-      this.selectedParty = null;
-      const firstAvailable = this.allSaudas.find(
-        (s) =>
-          s.status !== 'Voided' &&
-          s.status !== 'On Hold' &&
-          s.saudaType === type &&
-          this.erpService.getRemainingQtyMt(s.id) > 0,
-      );
-      this.truckForm.patchValue({
-        saudaId: firstAvailable?.id || '',
-        sellerName: null,
-        buyerName: null,
-        partyName: null,
-      });
-      if (firstAvailable) {
-        this.onLinkedSaudaChanged(firstAvailable.id);
-      } else {
-        this.selectedLinkedSauda = undefined;
-        this.selectedSaudaCommodities = [];
-        this.commodityRows.clear();
-        this.commodityRows.push(this.createCommodityRow());
-      }
-      if (!this.truckForm.get('warehouse')?.value && this.allWarehouses[0]) {
-        this.truckForm.patchValue({
-          warehouse: this.allWarehouses[0].name,
-          warehouseId: this.allWarehouses[0].id,
-        });
-        this.onWarehouseChanged();
-      }
-    } else {
-      this.selectedLinkedSauda = undefined;
-      this.selectedSaudaCommodities = [];
-      this.selectedParty = null;
-      this.truckForm.patchValue({
-        saudaId: '',
-        sellerName: null,
-        buyerName: null,
-        partyName: null,
-        clientFirm:
-          this.truckForm.get('clientFirm')?.value ||
-          this.activeFirms[0]?.name ||
-          '',
-      });
-      if (type === 'Brokerage') {
-        this.truckForm.patchValue({
-          warehouse: '',
-          warehouseId: '',
-          godownName: '',
-          chamberName: '',
-          stackNumber: '',
-        });
-        this.availableGodowns = [];
-        this.availableChambers = [];
-        this.availableStacks = [];
-      } else if (
-        !this.truckForm.get('warehouse')?.value &&
-        this.allWarehouses[0]
-      ) {
-        this.truckForm.patchValue({
-          warehouse: this.allWarehouses[0].name,
-          warehouseId: this.allWarehouses[0].id,
-        });
-        this.onWarehouseChanged();
-      }
-      this.commodityRows.clear();
-      this.commodityRows.push(this.createCommodityRow());
-    }
+    this.truckForm.patchValue({
+      saudaId: null,
+      firmId: null,
+      sellerId: null,
+      buyerId: null,
+      partyId: null,
+      warehouseId: null,
+      godownId: null,
+      chamberId: null,
+      stackId: null,
+    });
+
+    this.commodityRows.clear();
+    this.commodityRows.push(this.createCommodityRow());
+
+    this.eligibleSaudasForForm = [];
+    this.updateSaudaDropdownItems();
+    this.updatePartyWarehouses();
+    this.updateFormCommodityOptions();
+
     this.truckForm.markAsUntouched();
     this.truckForm.markAsPristine();
     this.updateFormCalculations();
   }
 
-  getSaudaById(saudaId: string): SaudaRecord | undefined {
-    return this.allSaudas.find((s) => s.id === saudaId);
+  getSaudaById(saudaId: string): TruckSaudaOption | undefined {
+    return (
+      this.eligibleSaudasForForm.find((s) => s.id === saudaId) ||
+      this.allSaudas.find((s) => s.id === saudaId)
+    );
   }
 
   // ── Navigation Between Listing / Details / Form ──
@@ -1112,85 +1868,143 @@ export class TruckManagementComponent implements OnInit {
     this.selectedTruck = truck;
     this.activeDetailTab = 'details';
     this.viewMode = 'details';
+    this.isDetailsLoading = true;
+
+    this.truckService
+      .getTruckById(truck.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isDetailsLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const item = res?.data?.truck ?? res?.data ?? res ?? null;
+          if (item && typeof item === 'object' && !Array.isArray(item)) {
+            this.selectedTruck = this.mapTruckItem(item);
+          }
+          this.isDetailsLoading = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.isDetailsLoading = false;
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  openRevisionsTab(): void {
+    this.activeDetailTab = 'revisions';
+    if (!this.selectedTruck) return;
+
+    this.isRevisionsLoading = true;
+    this.truckService
+      .getTruckRevisions(this.selectedTruck.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isRevisionsLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const rawRevs = this.extractArrayFromResponse(res, ['revisions']);
+          if (this.selectedTruck) {
+            this.selectedTruck = {
+              ...this.selectedTruck,
+              revisions: rawRevs.map((r, idx) => this.mapRevisionItem(r, idx)),
+            };
+          }
+          this.isRevisionsLoading = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.isRevisionsLoading = false;
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  changeTruckStatus(truck: TruckEntryRecord, status: TruckStatus): void {
+    if (this.isChangingStatus) return;
+    this.isChangingStatus = true;
+
+    this.truckService
+      .changeTruckStatus(truck.id, status)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isChangingStatus = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notificationService.show(
+            res?.message || `Truck status updated to ${status}.`,
+            'success',
+            3000,
+          );
+          this.openDetailsView(truck);
+          this.loadTrucks();
+        },
+        error: (err: any) => {
+          this.notificationService.show(
+            err?.message || 'Failed to update truck status.',
+            'error',
+            3500,
+          );
+        },
+      });
   }
 
   openCreateForm(
     preselectedSaudaId?: string,
     forceType?: TruckEntryType,
   ): void {
-    const today = new Date().toISOString().slice(0, 10);
+    const today = this.getLocalTodayDate();
     this.isEditMode = false;
     this.selectedTruck = null;
     this.formError = '';
     this.selectedParty = null;
+    this.selectedLinkedSauda = undefined;
+    this.selectedSaudaCommodities = [];
     this.saudaSearchTerm = '';
-    this.saudaUnsoldFilter = 'all';
     this.availableGodowns = [];
     this.availableChambers = [];
     this.availableStacks = [];
+    this.availableWarehouseStockQtl = 0;
 
-    let targetSauda: SaudaRecord | undefined;
-    if (preselectedSaudaId) {
-      targetSauda = this.allSaudas.find((s) => s.id === preselectedSaudaId);
-      if (
-        targetSauda &&
-        (targetSauda.saudaType === 'Brokerage' ||
-          targetSauda.saudaType === 'Direct Sale' ||
-          targetSauda.saudaType === 'Forward')
-      ) {
-        this.notificationService.show(
-          'Selected Sauda type is not eligible for truck fulfilment.',
-          'error',
-          4000,
-        );
-        targetSauda = undefined;
-      }
-    }
-
-    if (targetSauda) {
-      this.targetEntryType = targetSauda.saudaType as TruckEntryType;
-      this.selectedParty = targetSauda.partyName;
-    } else if (forceType) {
+    if (forceType) {
       this.targetEntryType = forceType;
+    } else if (preselectedSaudaId) {
+      const matched = this.getSaudaById(preselectedSaudaId);
+      if (
+        matched &&
+        (matched.saudaType === 'Purchase' || matched.saudaType === 'Sales')
+      ) {
+        this.targetEntryType = matched.saudaType as TruckEntryType;
+        this.selectedParty = matched.partyId;
+      } else {
+        this.targetEntryType = 'Purchase';
+      }
     } else {
       this.targetEntryType = 'Purchase';
     }
 
-    if (!targetSauda && this.isSaudaLinkedMode) {
-      targetSauda = this.allSaudas.find(
-        (s) =>
-          s.status !== 'Voided' &&
-          s.status !== 'On Hold' &&
-          s.saudaType === this.targetEntryType &&
-          this.erpService.getRemainingQtyMt(s.id) > 0,
-      );
-      if (targetSauda) {
-        this.selectedParty = targetSauda.partyName;
-      }
-    }
-
-    const defaultWhRec =
-      this.targetEntryType === 'Brokerage' ? undefined : this.allWarehouses[0];
-    const defaultWh = defaultWhRec?.name || '';
-    if (defaultWhRec) {
-      this.availableGodowns = this.godowns.filter(
-        (g) =>
-          g.warehouseId === defaultWhRec.id ||
-          g.warehouseName.toLowerCase() === defaultWhRec.name.toLowerCase(),
-      );
-    }
-
     this.truckForm.reset({
-      saudaId: targetSauda?.id || '',
-      clientFirm: this.activeFirms[0]?.name || '',
-      sellerName: null,
-      buyerName: null,
-      partyName: null,
-      warehouse: defaultWh,
-      warehouseId: defaultWhRec?.id || '',
-      godownName: '',
-      chamberName: '',
-      stackNumber: '',
+      saudaId: preselectedSaudaId ? String(preselectedSaudaId) : null,
+      firmId: null,
+      sellerId: null,
+      buyerId: null,
+      partyId: null,
+      warehouseId: null,
+      godownId: null,
+      chamberId: null,
+      stackId: null,
       dispatchDate: today,
       vehicleNo: '',
       invoiceNo: '',
@@ -1200,32 +2014,23 @@ export class TruckManagementComponent implements OnInit {
     });
 
     this.commodityRows.clear();
-    if (targetSauda && targetSauda.commodityItems.length > 0) {
-      const remainingQtl = Number(
-        (this.erpService.getRemainingQtyMt(targetSauda.id) * 10).toFixed(3),
-      );
-      for (const ci of targetSauda.commodityItems) {
-        this.commodityRows.push(
-          this.createCommodityRow({
-            commodity: ci.commodity,
-            packagingUom: ci.packagingUom || 'Bag',
-            packagingQty: ci.packagingQty || undefined,
-            weightUom: 'Quintal',
-            actualWeight:
-              remainingQtl > 0 ? remainingQtl : this.getItemQuantityQtl(ci),
-            rate: ci.rate ?? ci.ratePerKg,
-          }),
-        );
-      }
-    } else {
-      this.commodityRows.push(this.createCommodityRow());
-    }
+    this.commodityRows.push(this.createCommodityRow());
 
     this.updateEntryTypeValidators();
     this.truckForm.get('revisionReason')?.clearValidators();
     this.truckForm.get('revisionReason')?.updateValueAndValidity();
     this.truckForm.markAsUntouched();
     this.truckForm.markAsPristine();
+
+    if (this.isSaudaLinkedMode && (this.selectedParty || preselectedSaudaId)) {
+      this.loadEligibleSaudasForForm(preselectedSaudaId);
+    } else {
+      this.eligibleSaudasForForm = [];
+      this.updateSaudaDropdownItems();
+    }
+    this.updatePartyWarehouses();
+    this.updateFormCommodityOptions();
+
     this.updateFormCalculations();
     this.viewMode = 'form';
   }
@@ -1242,27 +2047,59 @@ export class TruckManagementComponent implements OnInit {
 
     this.isEditMode = true;
     this.selectedTruck = truck;
-    this.targetEntryType = this.getEntryType(truck);
-    this.selectedParty = truck.partyName || null;
-    this.saudaSearchTerm = '';
-    this.saudaUnsoldFilter = 'all';
     this.formError = '';
+    this.saudaSearchTerm = '';
+    this.viewMode = 'form';
 
-    const wh = this.allWarehouses.find(
-      (w) => w.name === truck.warehouse || w.id === truck.warehouseId,
-    );
-    if (wh) {
-      this.availableGodowns = this.godowns.filter(
-        (g) =>
-          g.warehouseId === wh.id ||
-          g.warehouseName.toLowerCase() === wh.name.toLowerCase(),
+    this.applyTruckToEditForm(truck);
+
+    // Fetch latest truck detail from Show API before editing
+    this.isDetailsLoading = true;
+    this.truckService
+      .getTruckById(truck.id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isDetailsLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const item = res?.data?.truck ?? res?.data ?? res ?? null;
+          if (item && typeof item === 'object' && !Array.isArray(item)) {
+            const detailed = this.mapTruckItem(item);
+            this.selectedTruck = detailed;
+            this.applyTruckToEditForm(detailed);
+          }
+          this.isDetailsLoading = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.isDetailsLoading = false;
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  private applyTruckToEditForm(truck: TruckEntryRecord): void {
+    this.targetEntryType = this.getEntryType(truck);
+    this.selectedParty = truck.partyId ?? null;
+
+    const whId = String(truck.warehouseId || '');
+    if (whId) {
+      this.availableGodowns = this.godowns.filter((g) => g.warehouseId === whId);
+      const gd = this.availableGodowns.find(
+        (g) => g.id === String(truck.godownId || '') || g.name === truck.godownName,
       );
-      const gd = this.availableGodowns.find((g) => g.name === truck.godownName);
       this.availableChambers = gd?.chambers || [];
       const ch = this.availableChambers.find(
-        (c) => c.name === truck.chamberName,
+        (c) => c.id === String(truck.chamberId || '') || c.name === truck.chamberName,
       );
-      this.availableStacks = ch?.stackNumbers || [];
+      const chId = ch?.id || String(truck.chamberId || '');
+      this.availableStacks =
+        this.chamberStacksMap[chId] ||
+        (ch?.stackNumbers || []).map((sn) => ({ id: null, stackNo: sn }));
     } else {
       this.availableGodowns = [];
       this.availableChambers = [];
@@ -1277,58 +2114,108 @@ export class TruckManagementComponent implements OnInit {
       this.commodityRows.push(this.createCommodityRow());
     }
 
-    this.truckForm.patchValue({
-      saudaId: truck.saudaId || '',
-      clientFirm: truck.clientFirm || this.activeFirms[0]?.name || '',
-      sellerName: truck.sellerName || null,
-      buyerName: truck.buyerName || null,
-      partyName:
-        this.targetEntryType === 'Unsold Sauda' ||
-        this.targetEntryType === 'Direct Entry'
-          ? truck.partyName || null
-          : null,
-      warehouse: truck.warehouse || '',
-      warehouseId: truck.warehouseId || '',
-      godownName: truck.godownName || '',
-      chamberName: truck.chamberName || '',
-      stackNumber: truck.stackNumber || '',
-      dispatchDate: truck.dispatchDate,
-      vehicleNo: truck.vehicleNo,
-      invoiceNo: truck.invoiceNo || '',
-      dueDate: truck.dueDate || '',
-      remarks: truck.remarks,
-      revisionReason: '',
-    });
+    this.truckForm.patchValue(
+      {
+        saudaId: truck.saudaId ? String(truck.saudaId) : null,
+        firmId: truck.firmId ?? null,
+        sellerId: truck.sellerId ?? null,
+        buyerId: truck.buyerId ?? null,
+        partyId: truck.partyId ?? null,
+        warehouseId: whId || null,
+        godownId: truck.godownId ? String(truck.godownId) : null,
+        chamberId: truck.chamberId ? String(truck.chamberId) : null,
+        stackId: truck.stackId ?? null,
+        dispatchDate: truck.dispatchDate,
+        vehicleNo: truck.vehicleNo,
+        invoiceNo: truck.invoiceNo || '',
+        dueDate: truck.dueDate || '',
+        remarks: truck.remarks || '',
+        revisionReason: '',
+      },
+      { emitEvent: false },
+    );
 
     this.updateEntryTypeValidators();
     this.truckForm
       .get('revisionReason')
       ?.setValidators([Validators.required, Validators.minLength(5)]);
     this.truckForm.get('revisionReason')?.updateValueAndValidity();
+
+    if (this.isSaudaLinkedMode) {
+      this.loadEligibleSaudasForForm(truck.saudaId);
+    } else {
+      this.eligibleSaudasForForm = [];
+      this.updateSaudaDropdownItems();
+    }
+
+    this.updatePartyWarehouses();
+    this.updateFormCommodityOptions();
     this.updateFormCalculations();
-    this.viewMode = 'form';
+    this.refreshWarehouseStockCheck();
+  }
+
+  private getInvalidFormFieldLabels(): string[] {
+    const missing: string[] = [];
+    if (this.truckForm.get('saudaId')?.invalid) missing.push('Linked Sauda');
+    if (this.truckForm.get('firmId')?.invalid) missing.push('Firm');
+    if (this.truckForm.get('sellerId')?.invalid) missing.push('Seller Party');
+    if (this.truckForm.get('buyerId')?.invalid) missing.push('Buyer Party');
+    if (this.truckForm.get('partyId')?.invalid) missing.push('Party');
+    if (this.truckForm.get('dispatchDate')?.invalid) {
+      missing.push('Truck Entry Date');
+    }
+    if (this.truckForm.get('vehicleNo')?.invalid) {
+      missing.push('Truck Number (Vehicle No.)');
+    }
+    if (this.truckForm.get('warehouseId')?.invalid) missing.push('Warehouse');
+    if (this.truckForm.get('revisionReason')?.invalid) {
+      missing.push('Reason for Revision (min 5 chars)');
+    }
+
+    this.commodityRows.controls.forEach((row, idx) => {
+      const prefix =
+        this.commodityRows.length > 1 ? `Row ${idx + 1} ` : '';
+      if (row.get('productId')?.invalid) missing.push(`${prefix}Commodity`);
+      if (row.get('uomId')?.invalid) missing.push(`${prefix}Packaging UOM`);
+      if (row.get('actualWeight')?.invalid) {
+        missing.push(`${prefix}Quantity (QTL)`);
+      }
+      if (row.get('rate')?.invalid) missing.push(`${prefix}Rate (₹/Kg)`);
+      if (row.get('packagingQty')?.invalid) {
+        missing.push(`${prefix}No. of Bags`);
+      }
+    });
+
+    return missing;
   }
 
   submitTruckForm(isFinal: boolean = false): void {
     this.formError = '';
+    if (this.isSubmitting) return;
+
     if (this.truckForm.invalid) {
       this.truckForm.markAllAsTouched();
-      this.formError =
-        'Please complete all required fields cleanly (Commodity, Quantity in QTL, Rate, Number of Bags, Truck Number & Date).';
+      const missingFields = this.getInvalidFormFieldLabels();
+      this.formError = missingFields.length
+        ? `Please complete/fix required fields: ${missingFields.join(', ')}.`
+        : 'Please complete all required fields cleanly before saving.';
+      this.cdr.detectChanges();
       return;
     }
 
     const v = this.truckForm.getRawValue();
 
     if (this.targetEntryType === 'Brokerage') {
-      if (!v.sellerName || !v.buyerName) {
+      if (!v.firmId) {
+        this.formError = 'Firm is required for Brokerage Entry.';
+        return;
+      }
+      if (!v.sellerId || !v.buyerId) {
         this.formError =
           'Both Seller Party and Buyer Party are required for Brokerage Entry.';
         return;
       }
-      if (
-        v.sellerName.trim().toLowerCase() === v.buyerName.trim().toLowerCase()
-      ) {
+      if (Number(v.sellerId) === Number(v.buyerId)) {
         this.formError = 'Seller Party and Buyer Party cannot be the same.';
         return;
       }
@@ -1338,14 +2225,7 @@ export class TruckManagementComponent implements OnInit {
     const currentTotalQtl = this.currentTruckWeightQtl;
 
     if (this.isSaudaLinkedMode && !isFinal && sauda) {
-      const remainingQtl = Number(
-        (
-          this.erpService.getRemainingQtyMt(
-            sauda.id,
-            this.isEditMode ? this.selectedTruck?.id : undefined,
-          ) * 10
-        ).toFixed(3),
-      );
+      const remainingQtl = this.remainingBalanceQtl;
       if (currentTotalQtl > remainingQtl) {
         this.formError = `Current truck weight (${currentTotalQtl} QTL) exceeds remaining Sauda balance (${remainingQtl} QTL). If this completes the deal, click "Final Submit & Complete Sauda".`;
         return;
@@ -1354,80 +2234,102 @@ export class TruckManagementComponent implements OnInit {
 
     if (this.isSaudaLinkedMode && isFinal && sauda) {
       const confirmed = window.confirm(
-        `Are you sure you want to Final Submit?\n\nThis will adjust Sauda ${sauda.saudaNo} to the actual total fulfilled quantity of ${this.projectedTotalQtl} QTL (Original was ${this.totalSaudaQtyQtl} QTL) and mark the Sauda as Completed.`,
+        `Are you sure you want to Final Submit?\n\nThis will mark Sauda ${sauda.saudaNo} as Completed with this truck load (${currentTotalQtl} QTL).`,
       );
       if (!confirmed) return;
     }
 
-    const payload = {
-      entryType: this.targetEntryType,
-      saudaId: this.isSaudaLinkedMode ? v.saudaId : '',
-      clientFirm: v.clientFirm || this.activeFirms[0]?.name || '',
-      sellerName:
-        this.targetEntryType === 'Brokerage'
-          ? (v.sellerName || '').trim()
-          : (v.partyName || '').trim(),
-      buyerName:
-        this.targetEntryType === 'Brokerage' ? (v.buyerName || '').trim() : '',
-      partyName:
-        this.targetEntryType === 'Brokerage'
-          ? `${(v.sellerName || '').trim()} / ${(v.buyerName || '').trim()}`
-          : this.isSaudaLinkedMode
-            ? this.selectedParty || sauda?.partyName
-            : (v.partyName || '').trim(),
-      warehouse: (v.warehouse || '').trim(),
-      warehouseId: v.warehouseId || '',
-      godownName: (v.godownName || '').trim(),
-      chamberName: (v.chamberName || '').trim(),
-      stackNumber: (v.stackNumber || '').trim(),
-      dispatchDate: v.dispatchDate,
-      expectedArrivalDate: v.dispatchDate,
-      vehicleNo: v.vehicleNo.trim().toUpperCase(),
-      invoiceNo: (v.invoiceNo || '').trim(),
-      dueDate: v.dueDate || '',
-      status: (this.isSaudaLinkedMode && isFinal
-        ? 'Delivered'
-        : 'In Transit') as TruckStatus,
-      freightRatePerMt: this.selectedTruck?.freightRatePerMt || 1100,
-      advancePaid: this.selectedTruck?.advancePaid || 0,
-      isFinalSubmit: this.isSaudaLinkedMode ? isFinal : false,
-      commodityItems: (v.commodityItems || []).map((c: any) => {
-        const actualWeight = Number(c.actualWeight);
-        const rate = Number(c.rate) || 0;
-        return {
-          commodity: c.commodity,
-          packagingUom: (c.packagingUom || 'Bag') as PackagingUom,
-          packagingQty: Number(c.packagingQty) || 0,
-          weightUom: 'Quintal' as WeightUom,
-          actualWeight,
-          rate,
-          lineTotal: Number((actualWeight * rate).toFixed(2)),
-        };
-      }),
-      remarks: (v.remarks || '').trim(),
+    const items: TruckItemPayload[] = (v.commodityItems || []).map((c: any) => ({
+      product_id: Number(c.productId),
+      uom_id: c.uomId ? Number(c.uomId) : null,
+      packaging_qty:
+        c.packagingQty != null && c.packagingQty !== ''
+          ? Number(c.packagingQty)
+          : null,
+      weight_qtl: Number(c.actualWeight),
+      rate_per_kg: Number(c.rate),
+    }));
+
+    const basePayload: TruckCreatePayload = {
+      entry_type: this.targetEntryType,
+      vehicle_no: String(v.vehicleNo || '')
+        .trim()
+        .toUpperCase(),
+      invoice_no: String(v.invoiceNo || '').trim() || '',
+      due_date: v.dueDate || '',
+      dispatch_date: v.dispatchDate,
+      remarks: String(v.remarks || '').trim() || '',
+      warehouse_id: v.warehouseId ? Number(v.warehouseId) : null,
+      godown_id: v.godownId ? Number(v.godownId) : null,
+      godown_chamber_id: v.chamberId ? Number(v.chamberId) : null,
+      godown_stack_id: v.stackId ? Number(v.stackId) : null,
+      items,
     };
 
-    const result =
-      this.isEditMode && this.selectedTruck
-        ? this.erpService.updateTruck(
-            this.selectedTruck.id,
-            payload,
-            v.revisionReason,
-          )
-        : this.erpService.createTruck(payload);
-
-    if (!result.ok) {
-      this.formError = result.message;
-      this.notificationService.show(result.message, 'error', 3500);
-      return;
-    }
-
-    this.notificationService.show(result.message, 'success', 3000);
-    if (this.isEditMode && this.selectedTruck) {
-      this.viewMode = 'details';
+    if (this.isSaudaLinkedMode) {
+      basePayload.sauda_id = v.saudaId ? Number(v.saudaId) : null;
+      basePayload.party_id =
+        sauda?.partyId ??
+        (this.targetEntryType === 'Sales' ? sauda?.buyerId : sauda?.sellerId) ??
+        this.selectedParty ??
+        null;
+      if (isFinal) {
+        basePayload.is_final_submit = true;
+      }
+    } else if (this.targetEntryType === 'Brokerage') {
+      basePayload.firm_id = v.firmId ? Number(v.firmId) : null;
+      basePayload.seller_id = v.sellerId ? Number(v.sellerId) : null;
+      basePayload.buyer_id = v.buyerId ? Number(v.buyerId) : null;
+    } else if (this.targetEntryType === 'Unsold Sauda') {
+      basePayload.party_id = v.partyId ? Number(v.partyId) : null;
     } else {
-      this.viewMode = 'listing';
+      // Direct Entry
+      basePayload.firm_id = v.firmId ? Number(v.firmId) : null;
+      basePayload.party_id = v.partyId ? Number(v.partyId) : null;
     }
+
+    this.isSubmitting = true;
+    const request$ =
+      this.isEditMode && this.selectedTruck
+        ? this.truckService.updateTruck(this.selectedTruck.id, {
+            ...basePayload,
+            reason: String(v.revisionReason || '').trim(),
+            version: this.selectedTruck.version || 1,
+          } as TruckUpdatePayload)
+        : this.truckService.createTruck(basePayload);
+
+    request$
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isSubmitting = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notificationService.show(
+            res?.message ||
+              (this.isEditMode
+                ? 'Truck entry updated successfully.'
+                : 'Truck entry created successfully.'),
+            'success',
+            3000,
+          );
+          this.loadTrucks();
+          if (this.isEditMode && this.selectedTruck) {
+            this.openDetailsView(this.selectedTruck);
+          } else {
+            this.viewMode = 'listing';
+          }
+        },
+        error: (err: any) => {
+          this.formError =
+            err?.message ||
+            err?.error?.message ||
+            'Failed to save truck entry.';
+        },
+      });
   }
 
   // ── Screen 5: Removal Confirmation ──
@@ -1445,7 +2347,7 @@ export class TruckManagementComponent implements OnInit {
 
   confirmRemoval(): void {
     this.removeError = '';
-    if (!this.selectedTruck) return;
+    if (!this.selectedTruck || this.isRemoving) return;
 
     if (this.selectedTruck.status === 'Delivered') {
       this.removeError = 'Delivered truck entries cannot be removed.';
@@ -1455,23 +2357,41 @@ export class TruckManagementComponent implements OnInit {
     if (this.removeForm.invalid) {
       this.removeForm.markAllAsTouched();
       this.removeError =
-        'Enter a removal reason (min 10 characters) and check the confirmation box.';
+        'Enter a removal reason (min 5 characters) and check the confirmation box.';
       return;
     }
 
-    const result = this.erpService.removeTruck(
-      this.selectedTruck.id,
-      this.removeForm.value.reason,
-    );
+    const reason = String(this.removeForm.value.reason || '').trim();
+    this.isRemoving = true;
 
-    if (!result.ok) {
-      this.removeError = result.message;
-      this.notificationService.show(result.message, 'error', 3500);
-      return;
-    }
-
-    this.notificationService.show(result.message, 'success', 3000);
-    this.closeRemoveModal();
+    this.truckService
+      .removeTruck(this.selectedTruck.id, reason)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isRemoving = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.notificationService.show(
+            res?.message || 'Truck entry removed successfully.',
+            'success',
+            3000,
+          );
+          const truck = this.selectedTruck!;
+          this.closeRemoveModal();
+          this.loadTrucks();
+          this.openDetailsView(truck);
+        },
+        error: (err: any) => {
+          this.removeError =
+            err?.message ||
+            err?.error?.message ||
+            'Failed to remove truck entry.';
+        },
+      });
   }
 
   getRecordBadgeClass(status: string): string {

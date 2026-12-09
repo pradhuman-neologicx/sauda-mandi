@@ -1,18 +1,48 @@
-import { Component, OnInit, inject, DestroyRef } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  NgZone,
+  OnInit,
+  inject,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { finalize } from 'rxjs/operators';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
-import { combineLatest } from 'rxjs';
 import {
-  SaudaErpMockService,
-  JournalEntryRecord,
-  InvoiceRecord,
-  SaudaRecord,
-  TruckEntryRecord,
-} from '../../core/services/sauda-erp-mock.service';
+  JournalEntryCreatePayload,
+  JournalEntryService,
+  JournalEntryUpdatePayload,
+  JournalEntryViewRecord,
+  JournalInvoiceOptionApiItem,
+  mapJournalEntryApiToView,
+} from '../../core/services/journal-entry.service';
+import { MastersService } from '../../core/services/masters.service';
+import { JwtService } from '../../core/services/jwt.service';
 import { NotificationService } from '../../core/services/notificationnew.service';
+
+export type { JournalEntryViewRecord };
+
+export interface JournalPartyOption {
+  id: number;
+  name: string;
+}
+
+export interface JournalInvoiceOption {
+  invoiceNo: string;
+  displayLabel: string;
+  invoiceId: number | null;
+  saudaId: number | null;
+  saudaNo: string;
+  truckId: number | null;
+  qtyQtl: number;
+  ratePerKg: number;
+  pendingAmount: number;
+}
 
 @Component({
   selector: 'app-junral-entries',
@@ -22,36 +52,55 @@ import { NotificationService } from '../../core/services/notificationnew.service
   styleUrl: './junral-entries.component.scss',
 })
 export class JunralEntriesComponent implements OnInit {
-  private erpService = inject(SaudaErpMockService);
+  private journalEntryService = inject(JournalEntryService);
+  private mastersService = inject(MastersService);
+  private jwtService = inject(JwtService);
   private notificationService = inject(NotificationService);
+  private router = inject(Router);
+  private route = inject(ActivatedRoute);
   private destroyRef = inject(DestroyRef);
+  private cdr = inject(ChangeDetectorRef);
+  private ngZone = inject(NgZone);
 
   // View state: 'list' or 'create'
   viewMode: 'list' | 'create' = 'create';
 
-  // Data
-  journalEntries: JournalEntryRecord[] = [];
-  filteredEntries: JournalEntryRecord[] = [];
-  saudas: SaudaRecord[] = [];
-  trucks: TruckEntryRecord[] = [];
-  allInvoices: InvoiceRecord[] = [];
-  pendingInvoices: InvoiceRecord[] = [];
-  allBuyers: string[] = [];
-  invoiceNoOptions: string[] = [];
+  // Edit state
+  isEditMode = false;
+  editingEntryId: string | null = null;
+  editingVersion = 1;
+  editReason = '';
+  isAdmin = true;
 
-  // Filter toggle in form: SHOW PENDING AMOUNT INVOICE ONLY
-  showPendingOnly = true;
+  // Loading states
+  isPartiesLoading = false;
+  isInvoicesLoading = false;
+  isListLoading = false;
+  isEntryLoading = false;
+  isSubmitting = false;
+  isDeleting = false;
 
-  // Selected Sauda & Invoice
+  // Lookup & API Data
+  partiesList: JournalPartyOption[] = [];
+  invoiceOptions: JournalInvoiceOption[] = [];
+  selectedInvoiceOption: JournalInvoiceOption | null = null;
+  journalEntries: JournalEntryViewRecord[] = [];
+  totalItems = 0;
+
+  // Query param context filters
+  firmIdFilter: string = '';
+  saudaIdFilter: string = '';
+  truckIdFilter: string = '';
+
+  // Selected Sauda & Invoice metadata
   selectedSaudaNo = '';
-  selectedSauda: SaudaRecord | null = null;
-  selectedInvoice: InvoiceRecord | null = null;
 
-  // Form Model matching client sheet
+  // Form Model matching backend API payload
   form = {
-    entryDate: new Date().toISOString().slice(0, 10),
+    entryDate: this.getLocalTodayDate(),
     saudaNo: '',
-    buyer: null as string | null,
+    buyerId: null as number | null,
+    buyerName: '',
     invoiceNo: null as string | null,
     dharamKanta: 0,
     mudat: 0,
@@ -66,124 +115,382 @@ export class JunralEntriesComponent implements OnInit {
     narration: '',
   };
 
-  // Detailed Row Calculation State (Qty in QTL, Rate prefilled readonly; gm & % editable; custom Labour Rate supported)
-  // 1. Dharam Kanta: Qty (QTL) * (dkGm / 1000) * Rate = Amount
+  // Detailed Row Calculation State (Qty in QTL converted to Kg via * 100 before calculation)
+  // 1. Dharam Kanta: (Qty (QTL) * 100) * (dkGm / 1000) * Rate (₹/Kg) = Amount
   dkQtyQtl = 0;
   dkGm = 500;
   dkRate = 0;
 
-  // 2. Mudat: Qty (QTL) * (mudatPercent / 100) * Rate = Amount
+  // 2. Mudat: (Qty (QTL) * 100) * (mudatPercent / 100) * Rate (₹/Kg) = Amount
   mudatQtyQtl = 0;
   mudatPercent = 5;
   mudatRate = 0;
 
-  // 3. Labour: Qty (QTL) * labourRate (12 / 15 / custom) = Amount
+  // 3. Labour: (Qty (QTL) * 100) * labourRate (12 / 15 / custom) = Amount
   labourQtyQtl = 0;
   labourRate = 12;
 
-  // 4. Claim: manual
+  // 4. Claim: manual + remarks
   claimRemarks = '';
 
-  // 5. Brokerage: Qty (QTL) * brokerageRate (7 / 10 / custom) = Amount
+  // 5. Brokerage: (Qty (QTL) * 100) * brokerageRate (7 / 10 / custom) = Amount
   brokerageQtyQtl = 0;
   brokerageRate = 7;
 
-  // 6. Interest: manual
+  // 6-8 manual remarks (kept for UI consistency if needed)
   interestRemarks = '';
-
-  // 7. Warehouse Rent: manual
   warehouseRentRemarks = '';
-
-  // 8. TDS: manual
   tdsRemarks = '';
 
   // 9. Other: Details -> Amount
   otherDetails = '';
 
-  // Search & Pagination in table
+  // Listing Search, Filters & Pagination
   searchTerm = '';
-  page = 1;
-  pageSize = 10;
+  filterPartyId: number | null = null;
+  fromDateFilter = '';
+  toDateFilter = '';
 
-  // View modal
-  selectedEntryForView: JournalEntryRecord | null = null;
-  showViewModal = false;
+  appliedSearchTerm = '';
+  appliedPartyId: number | null = null;
+  appliedFromDate = '';
+  appliedToDate = '';
+  showReset = false;
+
+  page = 1;
+  pageSize = 15;
+
+  // Delete confirmation modal
+  isDeleteModalOpen = false;
+  entryToDelete: JournalEntryViewRecord | null = null;
+  deleteReason = '';
+  deleteError = '';
 
   get totalAdjustments(): number {
-    return Number((
-      Number(this.form.dharamKanta || 0) +
-      Number(this.form.mudat || 0) +
-      Number(this.form.labour || 0) +
-      Number(this.form.claim || 0) +
-      Number(this.form.brokerage || 0) +
-      Number(this.form.interest || 0) +
-      Number(this.form.warehouseRent || 0) +
-      Number(this.form.tds || 0) +
-      Number(this.form.other || 0)
-    ).toFixed(2));
+    return Number(
+      (
+        Number(this.form.dharamKanta || 0) +
+        Number(this.form.mudat || 0) +
+        Number(this.form.labour || 0) +
+        Number(this.form.claim || 0) +
+        Number(this.form.brokerage || 0) +
+        Number(this.form.interest || 0) +
+        Number(this.form.warehouseRent || 0) +
+        Number(this.form.tds || 0) +
+        Number(this.form.other || 0)
+      ).toFixed(2),
+    );
   }
 
-  get invoicePendingAmount(): number {
-    return this.selectedInvoice ? this.selectedInvoice.finalAmount : 0;
-  }
 
-  get netPendingAfterAdjustment(): number {
-    return Math.max(0, this.invoicePendingAmount - this.totalAdjustments);
+  private getLocalTodayDate(): string {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   }
 
   ngOnInit(): void {
-    this.erpService.journalEntries$
+    const role = String(
+      this.jwtService.getadmiRole() || this.jwtService.getUser()?.role || '',
+    )
+      .trim()
+      .toLowerCase();
+    this.isAdmin = role !== 'operations executive';
+
+    this.loadPartiesFromLookup();
+
+    this.route.queryParamMap
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((entries) => {
-        this.journalEntries = entries;
-        this.applyFilter();
-      });
+      .subscribe((params) => {
+        const view = params.get('view');
+        const editId = params.get('editId');
+        const firmId = params.get('firm_id');
+        const saudaId = params.get('sauda_id');
+        const truckId = params.get('truck_id');
+        const partyId = params.get('party_id');
 
-    combineLatest([
-      this.erpService.saudas$,
-      this.erpService.trucks$,
-      this.erpService.invoices$,
-      this.erpService.buyers$,
-    ])
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(([saudaList, truckList, invs, buyers]) => {
-        this.saudas = saudaList;
-        this.trucks = (truckList || []).filter((t) => t.status !== 'Removed');
-        this.allInvoices = invs;
-        this.pendingInvoices = invs.filter((inv) => inv.status !== 'Paid');
+        if (firmId) this.firmIdFilter = firmId;
+        if (saudaId) this.saudaIdFilter = saudaId;
+        if (truckId) this.truckIdFilter = truckId;
+        if (partyId && Number(partyId) > 0) {
+          this.filterPartyId = Number(partyId);
+          this.appliedPartyId = Number(partyId);
+        }
 
-        const buyerSet = new Set<string>();
-        buyers.filter((b) => b.isActive).forEach((b) => buyerSet.add(b.name.trim()));
-        this.saudas.forEach((s) => {
-          if (s.buyerName) buyerSet.add(s.buyerName.trim());
-        });
-        this.trucks.forEach((t) => {
-          if (t.buyerName) buyerSet.add(t.buyerName.trim());
-        });
-        this.allBuyers = Array.from(buyerSet).filter(Boolean).sort();
+        if (editId) {
+          this.startEditById(editId);
+        } else if (view === 'list' || view === 'create') {
+          this.viewMode = view;
+        }
 
-        this.rebuildInvoiceOptions();
-        this.updateInvoiceSelection();
+        this.loadJournalEntries();
       });
   }
 
-  get eligibleInvoices(): InvoiceRecord[] {
-    return this.showPendingOnly ? this.pendingInvoices : this.allInvoices;
+  private extractArrayFromResponse(res: any, keys: string[] = []): any[] {
+    if (Array.isArray(res)) return res;
+    if (Array.isArray(res?.data)) return res.data;
+    for (const k of keys) {
+      if (Array.isArray(res?.[k])) return res[k];
+      if (Array.isArray(res?.data?.[k])) return res.data[k];
+    }
+    if (Array.isArray(res?.data?.items)) return res.data.items;
+    if (Array.isArray(res?.items)) return res.items;
+    return [];
   }
 
-  rebuildInvoiceOptions(): void {
-    const invSet = new Set<string>();
-    for (const t of this.trucks) {
-      if (t.invoiceNo && t.invoiceNo.trim()) {
-        invSet.add(t.invoiceNo.trim());
+  private extractErrorMessage(err: any, fallback: string): string {
+    const validationErrors = err?.error?.errors;
+    if (validationErrors && typeof validationErrors === 'object') {
+      const firstKey = Object.keys(validationErrors)[0];
+      const firstVal = validationErrors[firstKey];
+      if (Array.isArray(firstVal) && firstVal[0]) return String(firstVal[0]);
+      if (typeof firstVal === 'string' && firstVal) return firstVal;
+    }
+    return (
+      err?.error?.message ||
+      err?.message ||
+      fallback
+    );
+  }
+
+  loadPartiesFromLookup(): void {
+    this.isPartiesLoading = true;
+    this.mastersService
+      .getLookups(['parties'])
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isPartiesLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const data = res?.data ?? res ?? {};
+          const rawParties = Array.isArray(data.parties)
+            ? data.parties
+            : this.extractArrayFromResponse(res, ['parties']);
+          this.partiesList = rawParties
+            .map((p: any) => ({
+              id: Number(p.id),
+              name: String(p.name || '').trim(),
+            }))
+            .filter((p: JournalPartyOption) => p.id > 0 && p.name.length > 0)
+            .sort((a: JournalPartyOption, b: JournalPartyOption) =>
+              a.name.localeCompare(b.name),
+            );
+          this.cdr.detectChanges();
+        },
+        error: (err: any) => {
+          this.notificationService.show(
+            this.extractErrorMessage(err, 'Failed to load parties from lookup.'),
+            'error',
+            3500,
+          );
+        },
+      });
+  }
+
+  switchToCreate(): void {
+    if (this.isEditMode) {
+      this.resetForm();
+    }
+    this.viewMode = 'create';
+  }
+
+  switchToList(): void {
+    this.viewMode = 'list';
+    this.loadJournalEntries();
+  }
+
+  onPartySelect(buyerId: number | null | undefined): void {
+    this.form.buyerId = buyerId ? Number(buyerId) : null;
+    const matchedParty = this.partiesList.find((p) => p.id === this.form.buyerId);
+    this.form.buyerName = matchedParty ? matchedParty.name : '';
+
+    this.form.invoiceNo = null;
+    this.selectedInvoiceOption = null;
+    this.selectedSaudaNo = '';
+    this.form.saudaNo = '';
+    this.invoiceOptions = [];
+    this.applyQtyAndRate(0, 0);
+
+    if (!this.form.buyerId) {
+      return;
+    }
+
+    this.fetchInvoiceOptionsForParty(this.form.buyerId);
+  }
+
+  private mapInvoiceOption(raw: JournalInvoiceOptionApiItem | string): JournalInvoiceOption {
+    if (typeof raw === 'string') {
+      const no = raw.trim();
+      return {
+        invoiceNo: no,
+        displayLabel: no,
+        invoiceId: null,
+        saudaId: null,
+        saudaNo: '',
+        truckId: null,
+        qtyQtl: 0,
+        ratePerKg: 0,
+        pendingAmount: 0,
+      };
+    }
+
+    const invoiceNo = String(
+      raw.invoice_no ?? (raw as any).invoiceNo ?? (raw as any).label ?? '',
+    ).trim();
+    const saudaNo = String(
+      raw.sauda_no ?? (raw as any).sauda?.sauda_no ?? '',
+    ).trim();
+    const loadedMt =
+      raw.loaded_qty_mt != null ? Number(raw.loaded_qty_mt) * 10 : 0;
+    const qtyQtl = Number(
+      raw.qty_qtl ??
+        raw.weight_qtl ??
+        raw.quantity_qtl ??
+        raw.total_weight_qtl ??
+        (loadedMt || 0),
+    ) || 0;
+    const ratePerKg = Number(
+      raw.rate_per_kg ?? raw.rate ?? raw.avg_rate ?? 0,
+    ) || 0;
+    const pendingAmount = Number(
+      raw.pending_amount ??
+        raw.net_pending_amount ??
+        raw.balance_amount ??
+        raw.final_amount ??
+        raw.total_amount ??
+        raw.invoice_amount ??
+        0,
+    ) || 0;
+
+    const parts = [invoiceNo];
+    if (saudaNo) parts.push(`(${saudaNo})`);
+    if (qtyQtl > 0) parts.push(`${qtyQtl} QTL`);
+
+    return {
+      invoiceNo,
+      displayLabel: parts.join(' - '),
+      invoiceId:
+        raw.invoice_id != null
+          ? Number(raw.invoice_id)
+          : raw.id != null
+            ? Number(raw.id)
+            : null,
+      saudaId: raw.sauda_id != null ? Number(raw.sauda_id) : null,
+      saudaNo,
+      truckId: raw.truck_id != null ? Number(raw.truck_id) : null,
+      qtyQtl: Number(qtyQtl.toFixed(3)),
+      ratePerKg,
+      pendingAmount,
+    };
+  }
+
+  private fetchInvoiceOptionsForParty(
+    partyId: number,
+    options?: { preserveExistingInvoice?: string | null; applyMissingQtyRateOnly?: boolean },
+  ): void {
+    this.isInvoicesLoading = true;
+    this.journalEntryService
+      .getInvoiceOptions(partyId)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isInvoicesLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const rawList = this.extractArrayFromResponse(res, [
+            'invoices',
+            'options',
+            'invoice_options',
+            'items',
+          ]);
+          const mapped = rawList
+            .map((it: any) => this.mapInvoiceOption(it))
+            .filter((opt: JournalInvoiceOption) => opt.invoiceNo.length > 0);
+
+          const preserveNo = options?.preserveExistingInvoice?.trim();
+          if (
+            preserveNo &&
+            !mapped.some(
+              (m) => m.invoiceNo.toLowerCase() === preserveNo.toLowerCase(),
+            )
+          ) {
+            mapped.unshift(this.mapInvoiceOption(preserveNo));
+          }
+
+          this.invoiceOptions = mapped;
+
+          if (preserveNo) {
+            const found =
+              this.invoiceOptions.find(
+                (o) => o.invoiceNo.toLowerCase() === preserveNo.toLowerCase(),
+              ) || null;
+            this.selectedInvoiceOption = found;
+            if (found && options?.applyMissingQtyRateOnly) {
+              if (this.dkQtyQtl <= 0 && found.qtyQtl > 0) {
+                const qty = found.qtyQtl;
+                this.dkQtyQtl = qty;
+                this.mudatQtyQtl = qty;
+                this.labourQtyQtl = qty;
+                this.brokerageQtyQtl = qty;
+              }
+              if (this.dkRate <= 0 && found.ratePerKg > 0) {
+                this.dkRate = found.ratePerKg;
+                this.mudatRate = found.ratePerKg;
+              }
+            }
+          }
+          this.cdr.detectChanges();
+        },
+        error: (err: any) => {
+          this.notificationService.show(
+            this.extractErrorMessage(
+              err,
+              'Failed to load invoices for selected party.',
+            ),
+            'error',
+            3500,
+          );
+        },
+      });
+  }
+
+  onInvoiceSelect(invoiceNo: string | null | undefined): void {
+    this.form.invoiceNo = invoiceNo ? String(invoiceNo).trim() : null;
+    if (!this.form.invoiceNo) {
+      this.selectedInvoiceOption = null;
+      this.selectedSaudaNo = '';
+      this.form.saudaNo = '';
+      this.applyQtyAndRate(0, 0);
+      return;
+    }
+
+    const matched =
+      this.invoiceOptions.find(
+        (opt) =>
+          opt.invoiceNo.toLowerCase() === this.form.invoiceNo!.toLowerCase(),
+      ) || null;
+    this.selectedInvoiceOption = matched;
+
+    if (matched) {
+      this.selectedSaudaNo = matched.saudaNo || '';
+      this.form.saudaNo = matched.saudaNo || '';
+      if (matched.qtyQtl > 0 || matched.ratePerKg > 0) {
+        this.applyQtyAndRate(matched.qtyQtl, matched.ratePerKg);
+      }
+      if (!this.form.narration) {
+        this.form.narration = `Journal adjustment against Invoice #${matched.invoiceNo}`;
       }
     }
-    for (const inv of this.eligibleInvoices) {
-      if (inv.invoiceNo && inv.invoiceNo.trim()) {
-        invSet.add(inv.invoiceNo.trim());
-      }
-    }
-    this.invoiceNoOptions = Array.from(invSet);
   }
 
   private applyQtyAndRate(qtyQtl: number, rate: number): void {
@@ -205,170 +512,29 @@ export class JunralEntriesComponent implements OnInit {
     this.calcBrokerage();
   }
 
-  onSaudaSelect(): void {
-    if (!this.selectedSaudaNo) {
-      this.selectedSauda = null;
-      this.applyQtyAndRate(0, 0);
-      return;
-    }
-
-    const s = this.saudas.find((item) => item.saudaNo === this.selectedSaudaNo);
-    if (!s) {
-      this.selectedSauda = null;
-      return;
-    }
-
-    this.selectedSauda = s;
-    this.form.saudaNo = s.saudaNo;
-
-    // Capture Buyer Party only
-    this.form.buyer =
-      s.buyerName ||
-      (s.saudaType === 'Sales' ? s.partyName : '') ||
-      s.clientFirm ||
-      null;
-
-    // Check Truck Entry linked to this Sauda with an Invoice Number first
-    const linkedTruckWithInv = this.trucks.find(
-      (t) => (t.saudaId === s.id || t.saudaNo === s.saudaNo) && !!t.invoiceNo?.trim(),
-    );
-
-    const qtyQtl = linkedTruckWithInv
-      ? Number((Number(linkedTruckWithInv.loadedQtyMt || 0) * 10).toFixed(3))
-      : Number((Number(s.quantityMt || 0) * 10).toFixed(3));
-    const rate = Number(
-      linkedTruckWithInv?.commodityItems?.[0]?.rate ??
-        s.commodityItems?.[0]?.rate ??
-        s.commodityItems?.[0]?.ratePerKg ??
-        0,
-    );
-
-    this.applyQtyAndRate(qtyQtl, rate);
-
-    if (linkedTruckWithInv?.invoiceNo) {
-      this.form.invoiceNo = linkedTruckWithInv.invoiceNo.trim();
-      this.updateInvoiceSelection();
-    } else if (s.invoiceNo) {
-      this.form.invoiceNo = s.invoiceNo;
-      this.updateInvoiceSelection();
-    } else {
-      const party = this.form.buyer || '';
-      const match = this.eligibleInvoices.find(
-        (inv) => inv.partyName.toLowerCase() === party.toLowerCase(),
-      );
-      if (match) {
-        this.form.invoiceNo = match.invoiceNo;
-        this.updateInvoiceSelection();
-      }
-    }
-
-    if (!this.form.narration) {
-      this.form.narration = `Journal adjustment for Sauda ${s.saudaNo} (${s.saudaType}) - ${s.commodity || 'Commodity'}`;
-    }
-  }
-
-  onInvoiceSelect(value?: string | null): void {
-    if (value !== undefined) {
-      this.form.invoiceNo = value || null;
-    }
-    if (!this.form.invoiceNo) {
-      this.selectedInvoice = null;
-      return;
-    }
-
-    const cleanNo = this.form.invoiceNo.trim().toLowerCase();
-
-    // 1. Match against Truck Entry Invoice Number
-    const matchedTruck = this.trucks.find(
-      (t) => t.invoiceNo && t.invoiceNo.trim().toLowerCase() === cleanNo,
-    );
-    if (matchedTruck) {
-      const linkedSauda = matchedTruck.saudaId
-        ? this.saudas.find((s) => s.id === matchedTruck.saudaId) || null
-        : null;
-      if (linkedSauda) {
-        this.selectedSaudaNo = linkedSauda.saudaNo;
-        this.selectedSauda = linkedSauda;
-        this.form.saudaNo = linkedSauda.saudaNo;
-      }
-
-      const buyerParty =
-        matchedTruck.buyerName ||
-        linkedSauda?.buyerName ||
-        matchedTruck.partyName ||
-        linkedSauda?.partyName ||
-        '';
-      if (buyerParty) {
-        this.form.buyer = buyerParty;
-      }
-
-      const qtyQtl = Number((Number(matchedTruck.loadedQtyMt || 0) * 10).toFixed(3));
-      const rate = Number(
-        matchedTruck.commodityItems?.[0]?.rate ??
-          linkedSauda?.commodityItems?.[0]?.rate ??
-          linkedSauda?.commodityItems?.[0]?.ratePerKg ??
-          0,
-      );
-      this.applyQtyAndRate(qtyQtl, rate);
-
-      if (!this.form.narration) {
-        this.form.narration = `Journal adjustment against Truck ${matchedTruck.entryNo} (Invoice #${matchedTruck.invoiceNo})`;
-      }
-    }
-
-    // 2. Match against System Invoices for pending balance tracking & fallback qty/rate prefill
-    this.updateInvoiceSelection();
-    if (this.selectedInvoice) {
-      if (!this.form.buyer && this.selectedInvoice.partyRole === 'Buyer') {
-        this.form.buyer = this.selectedInvoice.partyName;
-      }
-      if (!matchedTruck && this.selectedInvoice.linkedSaudas?.length) {
-        const firstLinked = this.selectedInvoice.linkedSaudas[0];
-        const linkedSauda = this.saudas.find(
-          (s) => s.id === firstLinked.saudaId || s.saudaNo === firstLinked.saudaNo,
-        );
-        const qtyQtl = Number(
-          (Number(firstLinked.quantityMt || linkedSauda?.quantityMt || 0) * 10).toFixed(3),
-        );
-        const rate = Number(
-          linkedSauda?.commodityItems?.[0]?.rate ??
-            linkedSauda?.commodityItems?.[0]?.ratePerKg ??
-            0,
-        );
-        this.applyQtyAndRate(qtyQtl, rate);
-      }
-    }
-  }
-
-  private updateInvoiceSelection(): void {
-    if (this.form.invoiceNo) {
-      const cleanNo = this.form.invoiceNo.trim().toLowerCase();
-      this.selectedInvoice =
-        this.allInvoices.find((i) => i.invoiceNo.trim().toLowerCase() === cleanNo) || null;
-    } else {
-      this.selectedInvoice = null;
-    }
-  }
-
   // ── Calculation Handlers ────────────────────────────────────────────────
+  private qtlToKg(qtyQtl: number): number {
+    return Number(qtyQtl || 0) * 100;
+  }
+
   calcDharamKanta(): void {
-    const qty = Number(this.dkQtyQtl || 0);
+    const qtyKg = this.qtlToKg(this.dkQtyQtl);
     const gm = Number(this.dkGm || 0);
     const rate = Number(this.dkRate || 0);
-    this.form.dharamKanta = Number((qty * (gm / 1000) * rate).toFixed(2));
+    this.form.dharamKanta = Number((qtyKg * (gm / 1000) * rate).toFixed(2));
   }
 
   calcMudat(): void {
-    const qty = Number(this.mudatQtyQtl || 0);
+    const qtyKg = this.qtlToKg(this.mudatQtyQtl);
     const pct = Number(this.mudatPercent || 0);
     const rate = Number(this.mudatRate || 0);
-    this.form.mudat = Number((qty * rate * (pct / 100)).toFixed(2));
+    this.form.mudat = Number((qtyKg * rate * (pct / 100)).toFixed(2));
   }
 
   calcLabour(): void {
-    const qty = Number(this.labourQtyQtl || 0);
+    const qtyKg = this.qtlToKg(this.labourQtyQtl);
     const rate = Number(this.labourRate || 0);
-    this.form.labour = Number((qty * rate).toFixed(2));
+    this.form.labour = Number((qtyKg * rate).toFixed(2));
   }
 
   setLabourRate(rate: number): void {
@@ -377,9 +543,9 @@ export class JunralEntriesComponent implements OnInit {
   }
 
   calcBrokerage(): void {
-    const qty = Number(this.brokerageQtyQtl || 0);
+    const qtyKg = this.qtlToKg(this.brokerageQtyQtl);
     const rate = Number(this.brokerageRate || 0);
-    this.form.brokerage = Number((qty * rate).toFixed(2));
+    this.form.brokerage = Number((qtyKg * rate).toFixed(2));
   }
 
   setBrokerageRate(rate: number): void {
@@ -387,70 +553,338 @@ export class JunralEntriesComponent implements OnInit {
     this.calcBrokerage();
   }
 
-  saveJournalEntry(): void {
-    if (!this.form.invoiceNo && !this.form.buyer && !this.form.saudaNo) {
+  // ── Listing API ─────────────────────────────────────────────────────────
+  loadJournalEntries(page = this.page): void {
+    this.isListLoading = true;
+    this.page = page;
+
+    this.journalEntryService
+      .getJournalEntries({
+        firm_id: this.firmIdFilter || undefined,
+        sauda_id: this.saudaIdFilter || undefined,
+        truck_id: this.truckIdFilter || undefined,
+        party_id: this.appliedPartyId ?? undefined,
+        from: this.appliedFromDate || undefined,
+        to: this.appliedToDate || undefined,
+        search: this.appliedSearchTerm || undefined,
+        page: this.page,
+        per_page: this.pageSize,
+      })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isListLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const rawItems = this.extractArrayFromResponse(res, [
+            'journal_entries',
+            'entries',
+            'items',
+          ]);
+          this.journalEntries = rawItems.map((it: any) =>
+            mapJournalEntryApiToView(it),
+          );
+          const meta =
+            res?.data?.meta ??
+            res?.meta ??
+            res?.data?.pagination ??
+            res?.pagination ??
+            res?.data ??
+            res;
+          const total = Number(meta?.total ?? this.journalEntries.length);
+          this.totalItems = isNaN(total) ? this.journalEntries.length : total;
+          this.cdr.detectChanges();
+        },
+        error: (err: any) => {
+          this.notificationService.show(
+            this.extractErrorMessage(err, 'Failed to load journal entries.'),
+            'error',
+            3500,
+          );
+        },
+      });
+  }
+
+  onSearch(): void {
+    if (
+      this.fromDateFilter &&
+      this.toDateFilter &&
+      this.fromDateFilter > this.toDateFilter
+    ) {
       this.notificationService.show(
-        'Please select a Sauda, Invoice Number, or Buyer Party to record journal adjustments.',
+        'From Date cannot be later than To Date.',
         'error',
-        3500,
+        3000,
       );
       return;
     }
 
-    if (this.totalAdjustments <= 0) {
-      this.notificationService.show(
-        'Please enter or calculate at least one deduction/adjustment amount.',
-        'error',
-        3500,
-      );
-      return;
-    }
+    this.appliedSearchTerm = this.searchTerm.trim();
+    this.appliedPartyId = this.filterPartyId ? Number(this.filterPartyId) : null;
+    this.appliedFromDate = this.fromDateFilter;
+    this.appliedToDate = this.toDateFilter;
+    this.showReset =
+      this.appliedSearchTerm.length > 0 ||
+      this.appliedPartyId !== null ||
+      this.appliedFromDate.length > 0 ||
+      this.appliedToDate.length > 0;
+    this.loadJournalEntries(1);
+  }
 
-    const payload = {
-      entryDate: this.form.entryDate,
-      saudaNo: this.selectedSauda?.saudaNo || this.form.saudaNo || undefined,
-      buyerName: (this.form.buyer || '').trim() || '—',
-      sellerName: '',
-      invoiceNo:
-        (this.form.invoiceNo || '').trim() ||
-        (this.selectedSauda ? `SAU-${this.selectedSauda.saudaNo}` : 'DIRECT-JV'),
-      invoiceId: this.selectedInvoice?.id,
-      originalInvoicePendingAmount: this.invoicePendingAmount,
-      dharamKanta: Number(this.form.dharamKanta || 0),
-      mudat: Number(this.form.mudat || 0),
-      labour: Number(this.form.labour || 0),
-      claim: Number(this.form.claim || 0),
-      brokerage: Number(this.form.brokerage || 0),
-      interest: Number(this.form.interest || 0),
-      warehouseRent: Number(this.form.warehouseRent || 0),
-      tds: Number(this.form.tds || 0),
-      other: Number(this.form.other || 0),
-      otherDetails: this.otherDetails || undefined,
-      totalAdjustments: this.totalAdjustments,
-      netPendingAmountAfter: this.netPendingAfterAdjustment,
-      narration: this.form.narration.trim() || 'Journal Entry Adjustment',
-      recordedBy: 'Sauda Admin',
+  resetFilters(): void {
+    this.searchTerm = '';
+    this.filterPartyId = null;
+    this.fromDateFilter = '';
+    this.toDateFilter = '';
+    this.appliedSearchTerm = '';
+    this.appliedPartyId = null;
+    this.appliedFromDate = '';
+    this.appliedToDate = '';
+    this.showReset = false;
+    this.loadJournalEntries(1);
+  }
+
+  onPageChange(newPage: number): void {
+    this.loadJournalEntries(newPage);
+  }
+
+  // ── Create & Update (Edit Prefill via Show-by-ID) ───────────────────────
+  startEditById(id: string): void {
+    this.viewMode = 'create';
+    this.isEditMode = true;
+    this.editingEntryId = String(id);
+    this.editReason = '';
+    this.isEntryLoading = true;
+
+    this.journalEntryService
+      .getJournalEntryById(id)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isEntryLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          const raw = res?.data?.journal_entry ?? res?.data ?? res;
+          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+            this.notificationService.show(
+              'Journal entry details could not be loaded for editing.',
+              'error',
+              3500,
+            );
+            return;
+          }
+
+          const entry = mapJournalEntryApiToView(raw);
+          this.applyEntryToForm(entry);
+          this.cdr.detectChanges();
+        },
+        error: (err: any) => {
+          this.notificationService.show(
+            this.extractErrorMessage(
+              err,
+              'Failed to fetch journal entry details for edit.',
+            ),
+            'error',
+            3500,
+          );
+        },
+      });
+  }
+
+  private applyEntryToForm(entry: JournalEntryViewRecord): void {
+    this.editingEntryId = entry.id;
+    this.editingVersion = entry.version || 1;
+    this.selectedSaudaNo = entry.saudaNo || '';
+
+    this.form = {
+      entryDate: entry.entryDate || this.getLocalTodayDate(),
+      saudaNo: entry.saudaNo || '',
+      buyerId: entry.buyerId,
+      buyerName: entry.buyerName,
+      invoiceNo: entry.invoiceNo && entry.invoiceNo !== '—' ? entry.invoiceNo : null,
+      dharamKanta: entry.dharamKanta,
+      mudat: entry.mudat,
+      labour: entry.labour,
+      claim: entry.claim,
+      brokerage: entry.brokerage,
+      interest: entry.interest,
+      warehouseRent: entry.warehouseRent,
+      tds: entry.tds,
+      other: entry.other,
+      otherDetails: entry.otherDetails || '',
+      narration: entry.narration || '',
     };
 
-    const res = this.erpService.createJournalEntry(payload);
-    if (res.ok) {
-      this.notificationService.show(res.message, 'success', 4000);
-      this.resetForm();
-      this.viewMode = 'list';
-    } else {
-      this.notificationService.show(res.message, 'error', 3500);
+    this.dkQtyQtl = entry.dkQtyQtl;
+    this.dkGm = entry.dkGm;
+    this.dkRate = entry.dkRate;
+
+    this.mudatQtyQtl = entry.mudatQtyQtl;
+    this.mudatPercent = entry.mudatPercent;
+    this.mudatRate = entry.mudatRate;
+
+    this.labourQtyQtl = entry.labourQtyQtl;
+    this.labourRate = entry.labourRate;
+
+    this.claimRemarks = entry.claimRemarks || '';
+    this.interestRemarks = entry.interestRemarks || '';
+    this.warehouseRentRemarks = entry.warehouseRentRemarks || '';
+    this.tdsRemarks = entry.tdsRemarks || '';
+
+    this.brokerageQtyQtl = entry.brokerageQtyQtl;
+    this.brokerageRate = entry.brokerageRate;
+
+    this.otherDetails = entry.otherDetails || '';
+
+    if (entry.buyerId) {
+      this.fetchInvoiceOptionsForParty(entry.buyerId, {
+        preserveExistingInvoice: this.form.invoiceNo,
+        applyMissingQtyRateOnly: true,
+      });
+    } else if (this.form.invoiceNo) {
+      this.invoiceOptions = [this.mapInvoiceOption(this.form.invoiceNo)];
+      this.selectedInvoiceOption = this.invoiceOptions[0];
     }
   }
 
+  saveJournalEntry(): void {
+    if (this.isSubmitting) return;
+
+    if (!this.form.entryDate) {
+      this.notificationService.show(
+        'Please select Voucher Date.',
+        'error',
+        3500,
+      );
+      return;
+    }
+
+    if (!this.form.buyerId) {
+      this.notificationService.show(
+        'Please select Buyer Party.',
+        'error',
+        3500,
+      );
+      return;
+    }
+
+    if (!this.form.invoiceNo) {
+      this.notificationService.show(
+        'Please select Invoice Number.',
+        'error',
+        3500,
+      );
+      return;
+    }
+
+    if (this.isEditMode && !this.editReason.trim()) {
+      this.notificationService.show(
+        'Please enter a revision reason for updating this journal entry.',
+        'error',
+        3500,
+      );
+      return;
+    }
+
+    const basePayload: JournalEntryCreatePayload = {
+      entry_date: this.form.entryDate,
+      buyer_id: Number(this.form.buyerId),
+      invoice_no: String(this.form.invoiceNo).trim(),
+      dk_gm: Number(this.dkGm || 0),
+      mudat_percent: Number(this.mudatPercent || 0),
+      labour_rate: Number(this.labourRate || 0),
+      brokerage_rate: Number(this.brokerageRate || 0),
+      claim: Number(this.form.claim || 0),
+      claim_remarks: this.claimRemarks.trim() || null,
+      interest: Number(this.form.interest || 0),
+      warehouse_rent: Number(this.form.warehouseRent || 0),
+      tds: Number(this.form.tds || 0),
+      other: Number(this.form.other || 0),
+      other_details: this.otherDetails.trim() || null,
+      narration: this.form.narration.trim() || null,
+    };
+
+    this.isSubmitting = true;
+    const request$ =
+      this.isEditMode && this.editingEntryId
+        ? this.journalEntryService.updateJournalEntry(this.editingEntryId, {
+            ...basePayload,
+            reason: this.editReason.trim(),
+            version: this.editingVersion,
+          } as JournalEntryUpdatePayload)
+        : this.journalEntryService.createJournalEntry(basePayload);
+
+    request$
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.ngZone.run(() => {
+            this.isSubmitting = false;
+            this.cdr.detectChanges();
+          });
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.ngZone.run(() => {
+            const wasEditMode = this.isEditMode;
+            const msg =
+              res?.message ||
+              (wasEditMode
+                ? 'Journal entry updated successfully.'
+                : 'Journal entry created successfully.');
+            this.isSubmitting = false;
+            this.resetForm();
+            this.viewMode = 'list';
+            this.cdr.detectChanges();
+            this.notificationService.show(msg, 'success', 4000);
+            this.router.navigate([], {
+              relativeTo: this.route,
+              queryParams: { view: 'list' },
+              replaceUrl: true,
+            });
+            this.loadJournalEntries(wasEditMode ? this.page : 1);
+          });
+        },
+        error: (err: any) => {
+          this.ngZone.run(() => {
+            this.isSubmitting = false;
+            this.cdr.detectChanges();
+            this.notificationService.show(
+              this.extractErrorMessage(
+                err,
+                this.isEditMode
+                  ? 'Failed to update journal entry.'
+                  : 'Failed to create journal entry.',
+              ),
+              'error',
+              4000,
+            );
+          });
+        },
+      });
+  }
+
   resetForm(): void {
+    this.isEditMode = false;
+    this.editingEntryId = null;
+    this.editingVersion = 1;
+    this.editReason = '';
     this.selectedSaudaNo = '';
-    this.selectedSauda = null;
-    this.selectedInvoice = null;
+    this.selectedInvoiceOption = null;
+    this.invoiceOptions = [];
 
     this.form = {
-      entryDate: new Date().toISOString().slice(0, 10),
+      entryDate: this.getLocalTodayDate(),
       saudaNo: '',
-      buyer: null,
+      buyerId: null,
+      buyerName: '',
       invoiceNo: null,
       dharamKanta: 0,
       mudat: 0,
@@ -487,34 +921,73 @@ export class JunralEntriesComponent implements OnInit {
     this.otherDetails = '';
   }
 
-  applyFilter(): void {
-    const term = this.searchTerm.trim().toLowerCase();
-    if (!term) {
-      this.filteredEntries = [...this.journalEntries];
-    } else {
-      this.filteredEntries = this.journalEntries.filter(
-        (e) =>
-          e.voucherNo.toLowerCase().includes(term) ||
-          e.invoiceNo.toLowerCase().includes(term) ||
-          (e.saudaNo && e.saudaNo.toLowerCase().includes(term)) ||
-          e.buyerName.toLowerCase().includes(term) ||
-          e.narration.toLowerCase().includes(term),
-      );
+  // ── Delete Confirmation (Admin) ─────────────────────────────────────────
+  openDeleteModal(entry: JournalEntryViewRecord): void {
+    this.entryToDelete = entry;
+    this.deleteReason = '';
+    this.deleteError = '';
+    this.isDeleteModalOpen = true;
+  }
+
+  closeDeleteModal(): void {
+    this.isDeleteModalOpen = false;
+    this.entryToDelete = null;
+    this.deleteReason = '';
+    this.deleteError = '';
+  }
+
+  confirmDelete(): void {
+    if (!this.entryToDelete || this.isDeleting) return;
+    const reason = this.deleteReason.trim();
+    if (!reason) {
+      this.deleteError = 'Please enter a reason for deleting this voucher.';
+      return;
     }
-    this.page = 1;
+
+    this.deleteError = '';
+    this.isDeleting = true;
+
+    this.journalEntryService
+      .deleteJournalEntry(this.entryToDelete.id, reason)
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.ngZone.run(() => {
+            this.isDeleting = false;
+            this.cdr.detectChanges();
+          });
+        }),
+      )
+      .subscribe({
+        next: (res: any) => {
+          this.ngZone.run(() => {
+            this.isDeleting = false;
+            this.closeDeleteModal();
+            this.cdr.detectChanges();
+            this.notificationService.show(
+              res?.message || 'Journal entry deleted successfully.',
+              'success',
+              3500,
+            );
+            this.loadJournalEntries(this.page);
+          });
+        },
+        error: (err: any) => {
+          this.ngZone.run(() => {
+            this.isDeleting = false;
+            this.deleteError = this.extractErrorMessage(
+              err,
+              'Failed to delete journal entry.',
+            );
+            this.cdr.detectChanges();
+          });
+        },
+      });
   }
 
-  openViewModal(entry: JournalEntryRecord): void {
-    this.selectedEntryForView = entry;
-    this.showViewModal = true;
-  }
-
-  closeViewModal(): void {
-    this.selectedEntryForView = null;
-    this.showViewModal = false;
-  }
-
-  printVoucher(): void {
-    window.print();
+  openDetailsPage(entry: JournalEntryViewRecord): void {
+    this.router.navigate(['/admin/journal-entries', entry.id], {
+      state: { entry },
+    });
   }
 }

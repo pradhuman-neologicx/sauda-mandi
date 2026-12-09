@@ -34,6 +34,14 @@ export const ADMIN_ROUTES: Routes = [
           ),
       },
       {
+        path: 'party-management/:id',
+        canActivate: [AuthGuard],
+        loadComponent: () =>
+          import('./party-mangement/party-details/party-details.component').then(
+            (c) => c.PartyDetailsComponent,
+          ),
+      },
+      {
         path: 'party-mangement',
         redirectTo: 'party-management',
         pathMatch: 'full',
@@ -70,6 +78,14 @@ export const ADMIN_ROUTES: Routes = [
         loadComponent: () =>
           import('./sauda-management/sauda-management.component').then(
             (c) => c.SaudaManagementComponent,
+          ),
+      },
+      {
+        path: 'sauda-management/:id',
+        canActivate: [AuthGuard],
+        loadComponent: () =>
+          import('./sauda-management/sauda-details/sauda-details.component').then(
+            (c) => c.SaudaDetailsComponent,
           ),
       },
       {
@@ -122,6 +138,14 @@ export const ADMIN_ROUTES: Routes = [
         loadComponent: () =>
           import('./junral-entries/junral-entries.component').then(
             (c) => c.JunralEntriesComponent,
+          ),
+      },
+      {
+        path: 'journal-entries/:id',
+        canActivate: [AuthGuard],
+        loadComponent: () =>
+          import('./junral-entries/junal-details/junal-details.component').then(
+            (c) => c.JunalDetailsComponent,
           ),
       },
       {

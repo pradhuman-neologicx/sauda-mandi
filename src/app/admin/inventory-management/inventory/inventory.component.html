@@ -7,29 +7,11 @@
       </div>
       <h1 class="erp-title">Product Inventory</h1>
       <p class="erp-subtitle">
-        Physical inventory tracked by Firm + Warehouse + Commodity with
-        Maker-Checker controls
+        Physical inventory tracked by Firm + Warehouse + Commodity
       </p>
     </div>
 
     <div class="erp-actions">
-      <!-- Role Switcher Banner -->
-      <div class="role-pill-selector">
-        <span class="role-pill-label">Active Role:</span>
-        <button type="button" class="role-pill-btn" [class.active]="isChecker"
-          (click)="switchActorRole('Business Owner / Admin (Checker)')"
-          title="Full access across all client firms, Checker authority for adjustments">
-          <i class="fa-solid fa-user-shield"></i>
-          <span>Admin (Checker)</span>
-        </button>
-        <button type="button" class="role-pill-btn" [class.active]="isMaker"
-          (click)="switchActorRole('Operations Executive (Maker)')"
-          title="Assigned to Desert Fresh Traders, Maker role for adjustments">
-          <i class="fa-solid fa-user-pen"></i>
-          <span>Operations Exec (Maker)</span>
-        </button>
-      </div>
-
       <button type="button" class="btn-erp-primary" (click)="openCreateAdjModal()">
         <i class="fa-solid fa-plus-circle"></i>
         <span>Create Stock Adjustment</span>
@@ -37,13 +19,7 @@
     </div>
   </div>
 
-  @if (isMaker) {
-  <div class="alert-erp alert-info-erp mb-3">
-    <i class="fa-solid fa-circle-info me-2"></i>
-    <strong>Operations Executive Scope:</strong> Restricted to your assigned
-    firm: <strong>{{ assignedPrimaryFirm }}</strong>. You can create stock adjustments (Maker role).
-  </div>
-  }
+
 
   <!-- Navigation Tabs -->
   <div class="inv-tabs-bar mb-3">
@@ -116,16 +92,6 @@
           </select>
         </div>
 
-        <div class="filter-field">
-          <label>Commodity</label>
-          <ng-select class="erp-ng-select erp-ng-select-single" name="stockCommodityFilter"
-            [(ngModel)]="stockCommodityFilter" (ngModelChange)="
-                onStockFilterSelect('stockCommodityFilter', $event)
-              " [items]="commodityFilterOptions" bindLabel="label" bindValue="value" [multiple]="false"
-            [searchable]="true" [clearable]="stockCommodityFilter !== 'All'" placeholder="All Commodities"
-            notFoundText="No commodity found" appendTo="body">
-          </ng-select>
-        </div>
 
         <div class="filter-field">
           <label>Party</label>
@@ -157,9 +123,9 @@
         <thead>
           <tr>
             <th class="w-sno">S.No.</th>
-            <th>Commodity / Product</th>
+            <th>Commodity</th>
             <th>Party</th>
-            <th>Warehouse &amp; Location</th>
+            <th>Warehouse </th>
             <th>Packaging UOM</th>
             <th class="text-end">Available Quantity</th>
             <th class="text-center">Stock Status</th>
@@ -167,6 +133,14 @@
           </tr>
         </thead>
         <tbody>
+          @if (isStockLoading) {
+          <tr>
+            <td colspan="8" class="erp-table-empty text-center ">
+              <i class="fa-solid fa-spinner fa-spin"></i>
+              <p>Loading current stock...</p>
+            </td>
+          </tr>
+          } @else {
           @for (
           item of filteredCommodities
           | paginate
@@ -264,7 +238,7 @@
           </tr>
           } @empty {
           <tr>
-            <td colspan="8" class="erp-table-empty">
+            <td colspan="8" class="erp-table-empty text-center">
               <i class="fa-solid fa-boxes-stacked"></i>
               <p>
                 No inventory balance records match your filter criteria.
@@ -276,6 +250,7 @@
               }
             </td>
           </tr>
+          }
           }
         </tbody>
       </table>
@@ -370,12 +345,11 @@
 
         <div class="filter-field">
           <label>Party</label>
-          <select class="erp-input" name="adjPartyFilter" [(ngModel)]="adjPartyFilter" (ngModelChange)="onAdjSearch()">
-            <option value="All">All Parties</option>
-            @for (p of parties; track p) {
-            <option [value]="p">{{ p }}</option>
-            }
-          </select>
+          <ng-select class="erp-ng-select erp-ng-select-single" name="adjPartyFilter" [(ngModel)]="adjPartyFilter"
+            (ngModelChange)="onAdjPartyFilterChange($event)" [items]="partyFilterOptions" bindLabel="label"
+            bindValue="value" [multiple]="false" [searchable]="true" [clearable]="adjPartyFilter !== 'All'"
+            placeholder="All Parties" notFoundText="No party found" appendTo="body">
+          </ng-select>
         </div>
 
         <div class="filter-btn-col">
@@ -397,26 +371,34 @@
       <table class="erp-table">
         <thead>
           <tr>
-            <th>Reference No</th>
-            <th>Adjustment Date</th>
-            <th>Warehouse &amp; Location</th>
+            <th>Ref. No</th>
+            <th>Date</th>
+            <th>Warehouse</th>
             <th>Party</th>
             <th>Commodity</th>
             <th>Type</th>
-            <th class="text-end">Quantity</th>
-            <th class="text-end">Total Weight</th>
-            <th>Maker</th>
+            <th>Packaging UOM</th>
+            <th class="text-end">Quantity (QTL)</th>
             <th>Status</th>
             <th class="text-center">Action</th>
           </tr>
         </thead>
         <tbody>
+          @if (isAdjLoading) {
+          <tr>
+            <td colspan="10" class="erp-table-empty text-center">
+              <i class="fa-solid fa-spinner fa-spin"></i>
+              <p>Loading stock adjustments...</p>
+            </td>
+          </tr>
+          } @else {
           @for (
           adj of filteredAdjustments
           | paginate
           : {
           itemsPerPage: adjPageSize,
           currentPage: adjPage,
+          totalItems: totalAdjustments,
           id: "adj-pg",
           };
           track adj.id
@@ -437,22 +419,7 @@
               <div class="fw-semibold text-dark">
                 {{ adj.warehouseName }}
               </div>
-              @if (adj.godownName || adj.chamberName || adj.stackNumber) {
-              <div class="wh-hierarchy-sub mt-1">
-                @if (adj.godownName) {
-                <span class="badge-loc"><i class="fa-solid fa-warehouse me-1 text-slate-500"></i>{{ adj.godownName
-                  }}</span>
-                }
-                @if (adj.chamberName) {
-                <span class="badge-loc"><i class="fa-solid fa-door-open me-1 text-purple"></i>{{ adj.chamberName
-                  }}</span>
-                }
-                @if (adj.stackNumber) {
-                <span class="badge-stack"><i class="fa-solid fa-layer-group me-1 text-teal"></i>{{ adj.stackNumber
-                  }}</span>
-                }
-              </div>
-              }
+
             </td>
             <td>
               <span class="fw-semibold text-dark"><i class="fa-solid fa-user-group me-1 text-primary"></i>{{
@@ -460,9 +427,7 @@
             </td>
             <td>
               <div class="fw-semibold text-dark">{{ adj.commodity }}</div>
-              <span class="badge-uom">{{
-                getPackagingDisplay(adj.packagingUom)
-                }}</span>
+
             </td>
             <td>
               @if (adj.adjustmentType === "Increase") {
@@ -477,12 +442,10 @@
               </span>
               }
             </td>
-            <td class="text-end">
-              <span class="fw-bold" [class.text-pos]="adj.adjustmentType === 'Increase'"
-                [class.text-neg]="adj.adjustmentType === 'Decrease'">
-                {{ adj.adjustmentType === "Increase" ? "+" : "-"
-                }}{{ adj.quantity | number }}
-              </span>
+            <td>
+              <span class="badge-uom">{{
+                getPackagingDisplay(adj.packagingUom)
+                }}</span>
             </td>
             <td class="text-end">
               <span class="fw-bold" [class.text-pos]="adj.adjustmentType === 'Increase'"
@@ -491,12 +454,7 @@
                 }}{{ adj.totalWeightMt | number: "1.2-3" }} QTL
               </span>
             </td>
-            <td>
-              <div class="text-xs fw-semibold text-dark">
-                {{ adj.makerName }}
-              </div>
-              <div class="text-xxs text-muted">{{ adj.makerRole }}</div>
-            </td>
+
             <td>
               @if (adj.status === "Pending Approval") {
               <span class="badge-erp badge-amber">
@@ -531,7 +489,7 @@
           </tr>
           } @empty {
           <tr>
-            <td colspan="10" class="erp-table-empty">
+            <td colspan="10" class="erp-table-empty text-center">
               <i class="fa-solid fa-sliders"></i>
               <p>
                 No
@@ -545,23 +503,20 @@
             </td>
           </tr>
           }
+          }
         </tbody>
       </table>
     </div>
 
     <!-- Pagination -->
-    @if (filteredAdjustments.length > 0) {
+    @if (totalAdjustments > 0) {
     <div class="table-footer">
       <div class="pagination-info">
         Showing {{ (adjPage - 1) * adjPageSize + 1 }} to
-        {{
-        adjTableSize === "all"
-        ? filteredAdjustments.length
-        : Math.min(adjPage * adjPageSize, filteredAdjustments.length)
-        }}
-        of {{ filteredAdjustments.length }} entries
+        {{ Math.min(adjPage * adjPageSize, totalAdjustments) }}
+        of {{ totalAdjustments }} entries
       </div>
-      <pagination-controls id="adj-pg" (pageChange)="adjPage = $event" [maxSize]="5" [responsive]="true"
+      <pagination-controls id="adj-pg" (pageChange)="onAdjPageChange($event)" [maxSize]="5" [responsive]="true"
         previousLabel="Prev" nextLabel="Next" class="my-pagination"></pagination-controls>
     </div>
     }
@@ -611,31 +566,13 @@
             (ngModelChange)="onMovSearch()">
             <option value="All">All Warehouses</option>
             @for (wh of warehouses; track wh.id) {
-            <option [value]="wh.name">{{ wh.name }}</option>
+            <option [value]="wh.id">{{ wh.name }}</option>
             }
           </select>
         </div>
 
-        <div class="filter-field">
-          <label>Commodity</label>
-          <select class="erp-input" name="movCommodityFilter" [(ngModel)]="movCommodityFilter"
-            (ngModelChange)="onMovSearch()">
-            <option value="All">All Commodities</option>
-            @for (c of commodities; track c.id) {
-            <option [value]="c.name">{{ c.name }}</option>
-            }
-          </select>
-        </div>
 
-        <div class="filter-field">
-          <label>Movement Type</label>
-          <select class="erp-input" name="movTypeFilter" [(ngModel)]="movTypeFilter" (ngModelChange)="onMovSearch()">
-            <option value="All">All Types</option>
-            <option value="Purchase Receipt">Purchase Receipt</option>
-            <option value="Sales Dispatch">Sales Dispatch</option>
-            <option value="Stock Adjustment">Stock Adjustment</option>
-          </select>
-        </div>
+
 
         <div class="filter-field">
           <label>Movement Direction</label>
@@ -649,23 +586,22 @@
 
         <div class="filter-field">
           <label>Party</label>
-          <select class="erp-input" name="movPartyFilter" [(ngModel)]="movPartyFilter" (ngModelChange)="onMovSearch()">
-            <option value="All">All Parties</option>
-            @for (p of parties; track p) {
-            <option [value]="p">{{ p }}</option>
-            }
-          </select>
+          <ng-select class="erp-ng-select erp-ng-select-single" name="movPartyFilter" [(ngModel)]="movPartyFilter"
+            (ngModelChange)="onMovPartyFilterChange($event)" [items]="partyFilterOptions" bindLabel="label"
+            bindValue="value" [multiple]="false" [searchable]="true" [clearable]="movPartyFilter !== 'All'"
+            placeholder="All Parties" notFoundText="No party found" appendTo="body">
+          </ng-select>
         </div>
 
         <div class="filter-field">
           <label>From Date</label>
-          <input type="date" class="erp-input" name="movFromDate" [(ngModel)]="movFromDate"
+          <input type="date" class="erp-input" name="movFromDate" [(ngModel)]="movFromDate" [max]="movToDate || null"
             (ngModelChange)="onMovSearch()" />
         </div>
 
         <div class="filter-field">
           <label>To Date</label>
-          <input type="date" class="erp-input" name="movToDate" [(ngModel)]="movToDate"
+          <input type="date" class="erp-input" name="movToDate" [(ngModel)]="movToDate" [min]="movFromDate || null"
             (ngModelChange)="onMovSearch()" />
         </div>
 
@@ -689,24 +625,33 @@
         <thead>
           <tr>
             <th>Movement Ref</th>
-            <th>Date &amp; Recorded At</th>
-            <th>Direction &amp; Type</th>
+            <th>Date</th>
+            <th>Type</th>
             <th>Party &amp; Warehouse</th>
             <th>Commodity</th>
-            <th class="text-end">Quantity &amp; UOM</th>
-            <th class="text-end">Total Weight</th>
-            <th>Source / Truck Ref</th>
-            <th>Recorded By</th>
+            <th>Packaging UOM</th>
+            <th class="text-end">Quantity (QTL)</th>
+            <th>Truck Ref</th>
             <th class="text-end">Balance After</th>
+            <th class="text-center">Action</th>
           </tr>
         </thead>
         <tbody>
+          @if (isMovLoading) {
+          <tr>
+            <td colspan="10" class="erp-table-empty text-center">
+              <i class="fa-solid fa-spinner fa-spin"></i>
+              <p>Loading stock movement history...</p>
+            </td>
+          </tr>
+          } @else {
           @for (
           m of filteredMovements
           | paginate
           : {
           itemsPerPage: movPageSize,
           currentPage: movPage,
+          totalItems: totalMovements,
           id: "mov-pg",
           };
           track m.id
@@ -719,7 +664,6 @@
             </td>
             <td>
               <div class="fw-medium text-dark">{{ m.movementDate }}</div>
-              <div class="text-xs text-muted">{{ m.recordedAt }}</div>
             </td>
             <td>
               @if (m.movementDirection === "Stock In") {
@@ -731,43 +675,21 @@
                 <i class="fa-solid fa-arrow-up me-1"></i>Stock Out
               </span>
               }
-              <div class="text-xxs text-muted mt-1">
-                {{ m.movementType }}
-              </div>
+
             </td>
             <td>
               <div class="fw-semibold text-dark">
                 <i class="fa-solid fa-user-group me-1 text-primary"></i>{{ m.partyName || m.clientFirm }}
               </div>
               <div class="text-xs text-muted">{{ m.warehouseName }}</div>
-              @if (m.godownName || m.chamberName || m.stackNumber) {
-              <div class="wh-hierarchy-sub mt-1">
-                @if (m.godownName) {
-                <span class="badge-loc" title="Godown"><i class="fa-solid fa-warehouse me-1 text-slate-500"></i>{{
-                  m.godownName }}</span>
-                }
-                @if (m.chamberName) {
-                <span class="badge-loc" title="Chamber"><i class="fa-solid fa-door-open me-1 text-purple"></i>{{
-                  m.chamberName }}</span>
-                }
-                @if (m.stackNumber) {
-                <span class="badge-stack" title="Stack Number"><i class="fa-solid fa-layer-group me-1 text-teal"></i>{{
-                  m.stackNumber }}</span>
-                }
-              </div>
-              }
+
             </td>
             <td>
               <div class="fw-semibold text-dark">{{ m.commodity }}</div>
             </td>
-            <td class="text-end">
-              <span class="fw-bold" [class.text-pos]="m.movementDirection === 'Stock In'"
-                [class.text-neg]="m.movementDirection === 'Stock Out'">
-                {{ m.movementDirection === "Stock In" ? "+" : "-"
-                }}{{ m.quantity | number }}
-              </span>
-              <span class="text-xs text-muted ms-1">{{
-                m.packagingUom
+            <td>
+              <span class="badge-uom">{{
+                getPackagingDisplay(m.packagingUom)
                 }}</span>
             </td>
             <td class="text-end">
@@ -785,28 +707,23 @@
               </div>
               }
             </td>
-            <td>
-              <div class="text-xs fw-semibold text-dark">
-                {{ m.recordedBy }}
-              </div>
-              @if (m.makerCheckerDetails) {
-              <div class="text-xxs text-muted">
-                {{ m.makerCheckerDetails }}
-              </div>
-              }
-            </td>
+
             <td class="text-end">
-              <div class="fw-bold text-dark">
-                {{ m.stockBalanceUnitsAfter | number }} {{ m.packagingUom }}
-              </div>
               <div class="text-xs text-muted">
                 {{ m.stockBalanceWeightMtAfter | number: "1.2-3" }} QTL
               </div>
             </td>
+            <td class="text-center text-nowrap">
+              <button type="button" class="btn-row-action btn-erp-view" (click)="openMovementDetailModal(m)"
+                title="View movement details">
+                <i class="fa-solid fa-eye me-1"></i>
+                <span>View</span>
+              </button>
+            </td>
           </tr>
           } @empty {
           <tr>
-            <td colspan="10" class="erp-table-empty">
+            <td colspan="10" class="erp-table-empty text-center">
               <i class="fa-solid fa-clock-rotate-left"></i>
               <p>
                 No completed stock movements match your filter criteria.
@@ -814,23 +731,20 @@
             </td>
           </tr>
           }
+          }
         </tbody>
       </table>
     </div>
 
     <!-- Pagination -->
-    @if (filteredMovements.length > 0) {
+    @if (totalMovements > 0) {
     <div class="table-footer">
       <div class="pagination-info">
         Showing {{ (movPage - 1) * movPageSize + 1 }} to
-        {{
-        movTableSize === "all"
-        ? filteredMovements.length
-        : Math.min(movPage * movPageSize, filteredMovements.length)
-        }}
-        of {{ filteredMovements.length }} entries
+        {{ Math.min(movPage * movPageSize, totalMovements) }}
+        of {{ totalMovements }} entries
       </div>
-      <pagination-controls id="mov-pg" (pageChange)="movPage = $event" [maxSize]="5" [responsive]="true"
+      <pagination-controls id="mov-pg" (pageChange)="onMovPageChange($event)" [maxSize]="5" [responsive]="true"
         previousLabel="Prev" nextLabel="Next" class="my-pagination"></pagination-controls>
     </div>
     }
@@ -867,24 +781,45 @@
           <!-- Party -->
           <div class="field-group">
             <label class="erp-label">Party *</label>
-            <select class="erp-input" [(ngModel)]="createAdjForm.partyName"
-              (ngModelChange)="createAdjError = ''; updateAdjCalculations()">
-              <option value="" disabled>Select Party</option>
-              @for (p of parties; track p) {
-              <option [value]="p">{{ p }}</option>
-              }
-            </select>
+            <ng-select class="erp-ng-select erp-ng-select-single" name="createAdjPartyId"
+              [(ngModel)]="createAdjForm.partyId" (ngModelChange)="onCreateAdjPartyChange($event)"
+              [items]="lookupParties" bindLabel="name" bindValue="id" [multiple]="false" [searchable]="true"
+              [clearable]="!!createAdjForm.partyId" placeholder="Select Party" notFoundText="No party found"
+              appendTo="body">
+            </ng-select>
+            @if (createAdjErrors.partyId) {
+            <span class="field-error">{{ createAdjErrors.partyId }}</span>
+            }
           </div>
 
           <!-- Commodity -->
           <div class="field-group">
             <label class="erp-label">Commodity *</label>
-            <select class="erp-input" [(ngModel)]="createAdjForm.commodity"
-              (ngModelChange)="createAdjError = ''; updateAdjCalculations()">
-              @for (c of commodities; track c.id) {
-              <option [value]="c.name">{{ c.name }}</option>
+            <select class="erp-input" [class.is-invalid]="!!createAdjErrors.productId"
+              [(ngModel)]="createAdjForm.productId" (ngModelChange)="onCreateAdjFieldChange()">
+              <option value="" disabled>Select Commodity</option>
+              @for (c of lookupProducts; track c.id) {
+              <option [ngValue]="c.id">{{ c.name }}</option>
               }
             </select>
+            @if (createAdjErrors.productId) {
+            <span class="field-error">{{ createAdjErrors.productId }}</span>
+            }
+          </div>
+
+          <!-- Firm -->
+          <div class="field-group span-2">
+            <label class="erp-label">Firm <span class="text-muted text-xs">(Optional)</span></label>
+            <select class="erp-input" [class.is-invalid]="!!createAdjErrors.firmId" [(ngModel)]="createAdjForm.firmId"
+              (ngModelChange)="onCreateAdjFieldChange()">
+              <option value="">Select Firm (Optional)</option>
+              @for (f of lookupFirms; track f.id) {
+              <option [ngValue]="f.id">{{ f.name }}</option>
+              }
+            </select>
+            @if (createAdjErrors.firmId) {
+            <span class="field-error">{{ createAdjErrors.firmId }}</span>
+            }
           </div>
 
           <!-- 4-Level Location Hierarchy: Warehouse -> Godown -> Chamber -> Stack -->
@@ -917,18 +852,33 @@
                   <span class="level-num">1</span>
                   <span>Warehouse *</span>
                 </label>
-                <select class="erp-input" [(ngModel)]="createAdjForm.warehouseId" (ngModelChange)="
+                <select class="erp-input" [class.is-invalid]="!!createAdjErrors.warehouseId"
+                  [(ngModel)]="createAdjForm.warehouseId"
+                  [disabled]="!createAdjForm.partyId || isModalWarehousesLoading || availableWarehouses.length === 0"
+                  (ngModelChange)="
                       onWarehouseChange();
-                      createAdjError = '';
-                      updateAdjCalculations()
+                      onCreateAdjFieldChange()
                     ">
-                  <option value="" disabled>Select Warehouse</option>
-                  @for (wh of warehouses; track wh.id) {
+                  <option value="" disabled>
+                    {{
+                    !createAdjForm.partyId
+                    ? "Select Party First"
+                    : isModalWarehousesLoading
+                    ? "Loading Warehouses..."
+                    : availableWarehouses.length === 0
+                    ? "No Warehouses for Party"
+                    : "Select Warehouse"
+                    }}
+                  </option>
+                  @for (wh of availableWarehouses; track wh.id) {
                   <option [value]="wh.id">
                     {{ wh.name }}{{ wh.isActive ? "" : " (Inactive)" }}
                   </option>
                   }
                 </select>
+                @if (createAdjErrors.warehouseId) {
+                <span class="field-error">{{ createAdjErrors.warehouseId }}</span>
+                }
               </div>
 
               <!-- Level 2: Godown -->
@@ -986,8 +936,9 @@
                   <span>Stack Number</span>
                   <span class="opt-tag">Optional</span>
                 </label>
-                <select class="erp-input" [(ngModel)]="createAdjForm.stackNumber"
-                  (ngModelChange)="updateAdjCalculations()" [disabled]="availableStacks.length === 0">
+                <select class="erp-input" [ngModel]="createAdjForm.stackId ?? createAdjForm.stackNumber"
+                  (ngModelChange)="onStackChange($event); updateAdjCalculations()"
+                  [disabled]="availableStacks.length === 0">
                   <option value="">
                     {{
                     availableStacks.length === 0
@@ -995,8 +946,8 @@
                     : "Select Stack (Optional)"
                     }}
                   </option>
-                  @for (st of availableStacks; track st) {
-                  <option [value]="st">{{ st }}</option>
+                  @for (st of availableStacks; track st.stackNo) {
+                  <option [ngValue]="st.id ?? st.stackNo">{{ st.stackNo }}</option>
                   }
                 </select>
               </div>
@@ -1006,7 +957,11 @@
           <!-- Adjustment Date -->
           <div class="field-group">
             <label class="erp-label">Adjustment Date *</label>
-            <input type="date" class="erp-input" [(ngModel)]="createAdjForm.adjustmentDate" />
+            <input type="date" class="erp-input" [class.is-invalid]="!!createAdjErrors.adjustmentDate" [max]="todayDate"
+              [(ngModel)]="createAdjForm.adjustmentDate" (ngModelChange)="onCreateAdjFieldChange()" />
+            @if (createAdjErrors.adjustmentDate) {
+            <span class="field-error">{{ createAdjErrors.adjustmentDate }}</span>
+            }
           </div>
 
           <!-- Live Stock Info Callout -->
@@ -1036,7 +991,8 @@
             <label class="erp-label">Adjustment Type *</label>
             <div class="adj-type-toggle">
               <label class="type-radio-btn" [class.selected]="createAdjForm.adjustmentType === 'Increase'">
-                <input type="radio" name="adjType" value="Increase" [(ngModel)]="createAdjForm.adjustmentType" />
+                <input type="radio" name="adjType" value="Increase" [(ngModel)]="createAdjForm.adjustmentType"
+                  (ngModelChange)="onCreateAdjFieldChange()" />
                 <i class="fa-solid fa-arrow-trend-up text-pos me-2"></i>
                 <div>
                   <strong>Increase (Stock In)</strong>
@@ -1047,7 +1003,8 @@
               </label>
 
               <label class="type-radio-btn" [class.selected]="createAdjForm.adjustmentType === 'Decrease'">
-                <input type="radio" name="adjType" value="Decrease" [(ngModel)]="createAdjForm.adjustmentType" />
+                <input type="radio" name="adjType" value="Decrease" [(ngModel)]="createAdjForm.adjustmentType"
+                  (ngModelChange)="onCreateAdjFieldChange()" />
                 <i class="fa-solid fa-arrow-trend-down text-neg me-2"></i>
                 <div>
                   <strong>Decrease (Stock Out)</strong>
@@ -1062,38 +1019,57 @@
           <!-- Packaging UOM -->
           <div class="field-group">
             <label class="erp-label">Packaging UOM *</label>
-            <select class="erp-input" [(ngModel)]="createAdjForm.packagingUom">
+            <select class="erp-input" [class.is-invalid]="!!createAdjErrors.uomId" [(ngModel)]="createAdjForm.uomId"
+              (ngModelChange)="onCreateAdjFieldChange()">
+              <option value="" disabled>Select Packaging UOM</option>
               @for (u of packagingUomRecords; track u.id) {
-              <option [value]="u.name">
+              <option [ngValue]="+u.id">
                 {{ u.name }}
               </option>
               }
             </select>
+            @if (createAdjErrors.uomId) {
+            <span class="field-error">{{ createAdjErrors.uomId }}</span>
+            }
           </div>
 
           <!-- Quantity (QTL) -->
           <div class="field-group">
             <label class="erp-label">Quantity (QTL) *</label>
-            <input type="number" step="0.001" min="0.001" class="erp-input" [(ngModel)]="createAdjForm.totalWeightMt"
-              (ngModelChange)="updateAdjCalculations()" placeholder="e.g. 2.500" />
+            <input type="number" step="0.001" min="0.001" class="erp-input"
+              [class.is-invalid]="!!createAdjErrors.totalWeightMt" [(ngModel)]="createAdjForm.totalWeightMt"
+              (ngModelChange)="onCreateAdjFieldChange()" placeholder="e.g. 10.000" />
+            @if (createAdjErrors.totalWeightMt) {
+            <span class="field-error">{{ createAdjErrors.totalWeightMt }}</span>
+            }
           </div>
 
           <!-- Mandatory Reason -->
           <div class="field-group span-2">
             <label class="erp-label">Reason for Stock Adjustment *</label>
-            <textarea class="erp-input" rows="3" [(ngModel)]="createAdjForm.reason"
+            <textarea class="erp-input" [class.is-invalid]="!!createAdjErrors.reason" rows="3" maxlength="500"
+              [(ngModel)]="createAdjForm.reason" (ngModelChange)="onCreateAdjFieldChange()"
               placeholder="Provide a clear operational reason for this stock adjustment (mandatory for audit)..."></textarea>
+            @if (createAdjErrors.reason) {
+            <span class="field-error">{{ createAdjErrors.reason }}</span>
+            }
           </div>
         </div>
       </div>
 
       <div class="modal-footer-erp">
-        <button type="button" class="btn-erp-ghost" (click)="closeCreateAdjModal()">
+        <button type="button" class="btn-erp-ghost" (click)="closeCreateAdjModal()" [disabled]="isCreateAdjSubmitting">
           Cancel
         </button>
-        <button type="button" class="btn-erp-primary" (click)="submitCreateAdjustment()">
+        <button type="button" class="btn-erp-primary" (click)="submitCreateAdjustment()"
+          [disabled]="isCreateAdjSubmitting">
+          @if (isCreateAdjSubmitting) {
+          <i class="fa-solid fa-spinner fa-spin me-1"></i>
+          <span>Submitting...</span>
+          } @else {
           <i class="fa-solid fa-paper-plane me-1"></i>
-          Submit Adjustment Request
+          <span>Submit Adjustment Request</span>
+          }
         </button>
       </div>
     </div>
@@ -1127,12 +1103,17 @@
         </div>
         }
 
+        @if (isReviewDetailLoading) {
+        <div class="text-center py-2 text-muted small">
+          <i class="fa-solid fa-spinner fa-spin me-1"></i> Loading adjustment details...
+        </div>
+        }
+
         <!-- Segregation of Duties Check -->
         @if (
         isChecker &&
         selectedAdj.status === "Pending Approval" &&
-        currentActorName.toLowerCase() ===
-        selectedAdj.makerName.toLowerCase()
+        isSelfSubmittedAdjustment(selectedAdj)
         ) {
         <div class="alert-erp alert-danger-erp mb-3">
           <i class="fa-solid fa-hand me-2"></i>
@@ -1248,16 +1229,19 @@
             <div class="val reason-text mt-1">{{ selectedAdj.reason }}</div>
           </div>
 
-          @if (selectedAdj.status !== "Pending Approval") {
+          @if (selectedAdj.status !== "Pending Approval" && selectedAdj.checkerName) {
           <div class="review-item">
             <span class="label">Checker / Decision Maker:</span>
-            <span class="val fw-semibold">{{ selectedAdj.checkerName }} ({{
-              selectedAdj.checkerRole
-              }})</span>
+            <span class="val fw-semibold">
+              {{ selectedAdj.checkerName }}
+              @if (selectedAdj.checkerRole) {
+              ({{ selectedAdj.checkerRole }})
+              }
+            </span>
           </div>
           <div class="review-item">
             <span class="label">Decision Date &amp; Time:</span>
-            <span class="val text-muted">{{ selectedAdj.reviewedAt }}</span>
+            <span class="val text-muted">{{ selectedAdj.reviewedAt || '—' }}</span>
           </div>
           }
 
@@ -1277,14 +1261,18 @@
           <label class="erp-label text-danger">
             <strong>Mandatory Rejection Reason *</strong>
           </label>
-          <textarea class="erp-input border-danger" rows="3" [(ngModel)]="rejectionReasonInput"
+          <textarea class="erp-input border-danger" [class.is-invalid]="!!rejectionReasonError" rows="3" maxlength="500"
+            [(ngModel)]="rejectionReasonInput" (ngModelChange)="onRejectionReasonChange()"
             placeholder="Explain why this adjustment request is being rejected (recorded for audit)..."></textarea>
+          @if (rejectionReasonError) {
+          <span class="field-error">{{ rejectionReasonError }}</span>
+          }
         </div>
         }
       </div>
 
       <div class="modal-footer-erp">
-        <button type="button" class="btn-erp-ghost" (click)="closeReviewAdjModal()">
+        <button type="button" class="btn-erp-ghost" (click)="closeReviewAdjModal()" [disabled]="isReviewSubmitting">
           Close
         </button>
 
@@ -1292,9 +1280,9 @@
         @if (!isRejecting) {
         <!-- Reject Trigger -->
         <button type="button" class="btn-erp-danger" [disabled]="
+                  isReviewSubmitting ||
                   !isChecker ||
-                  currentActorName.toLowerCase() ===
-                    selectedAdj.makerName.toLowerCase()
+                  isSelfSubmittedAdjustment(selectedAdj)
                 " (click)="startRejectFlow()">
           <i class="fa-solid fa-xmark me-1"></i>
           Reject Request
@@ -1302,20 +1290,31 @@
 
         <!-- Approve Trigger -->
         <button type="button" class="btn-erp-success" [disabled]="
+                  isReviewSubmitting ||
                   !isChecker ||
-                  currentActorName.toLowerCase() ===
-                    selectedAdj.makerName.toLowerCase()
+                  isSelfSubmittedAdjustment(selectedAdj)
                 " (click)="approveAdjustment(selectedAdj)">
+          @if (isReviewSubmitting) {
+          <i class="fa-solid fa-spinner fa-spin me-1"></i>
+          <span>Processing...</span>
+          } @else {
           <i class="fa-solid fa-check me-1"></i>
-          Approve &amp; Update Inventory
+          <span>Approve &amp; Update Inventory</span>
+          }
         </button>
         } @else {
-        <button type="button" class="btn-erp-ghost" (click)="cancelRejectFlow()">
+        <button type="button" class="btn-erp-ghost" (click)="cancelRejectFlow()" [disabled]="isReviewSubmitting">
           Cancel
         </button>
-        <button type="button" class="btn-erp-danger" (click)="confirmRejectAdjustment()">
+        <button type="button" class="btn-erp-danger" (click)="confirmRejectAdjustment()"
+          [disabled]="isReviewSubmitting">
+          @if (isReviewSubmitting) {
+          <i class="fa-solid fa-spinner fa-spin me-1"></i>
+          <span>Rejecting...</span>
+          } @else {
           <i class="fa-solid fa-circle-xmark me-1"></i>
-          Confirm Rejection
+          <span>Confirm Rejection</span>
+          }
         </button>
         }
         }
@@ -1373,9 +1372,8 @@
               </div>
               <div class="metric-lbl">Total Available Quantity</div>
               <div class="metric-sub">
-                {{ selectedCommodityGroup.totalAvailableUnits | number }}
-                {{ selectedCommodityGroup.packagingUoms[0] || "Units" }} in
-                stock
+                Across {{ selectedCommodityGroup.lots.length }} storage
+                {{ selectedCommodityGroup.lots.length === 1 ? "lot" : "lots" }}
               </div>
             </div>
           </div>
@@ -1386,13 +1384,11 @@
             </div>
             <div class="metric-content">
               <div class="metric-val">
-                {{ selectedCommodityGroup.totalAvailableUnits | number }}
-                {{ selectedCommodityGroup.packagingUoms[0] || "Units" }}
+                {{ selectedCommodityGroup.packagingUoms.join(", ") || "—" }}
               </div>
-              <div class="metric-lbl">Total Units in Stock</div>
+              <div class="metric-lbl">Packaging UOM</div>
               <div class="metric-sub">
-                Packaging:
-                {{ selectedCommodityGroup.packagingUoms.join(", ") }}
+                Configured packaging types in stock
               </div>
             </div>
           </div>
@@ -1530,10 +1526,6 @@
                     [class.text-muted]="lot.availableWeightMt === 0">
                     {{ lot.availableWeightMt | number: "1.2-3" }} QTL
                   </div>
-                  <div class="text-xs text-muted font-monospace">
-                    {{ lot.availableUnits | number }}
-                    {{ getPackagingDisplay(lot.packagingUom) }}
-                  </div>
                 </td>
                 <td class="text-center">
                   @if (lot.availableWeightMt > 0) {
@@ -1565,8 +1557,7 @@
                 <th class="w-sno">#</th>
                 <th>Party Name / Firm</th>
                 <th>Stored In Warehouse(s)</th>
-                <th class="text-end">Units</th>
-                <th class="text-end">Available Weight</th>
+                <th class="text-end">Available Quantity (QTL)</th>
                 <th class="text-center" style="width: 160px">
                   Stock Share
                 </th>
@@ -1591,9 +1582,6 @@
                     <span class="badge-loc"><i class="fa-solid fa-warehouse me-1 text-slate-500"></i>{{ w }}</span>
                     }
                   </div>
-                </td>
-                <td class="text-end font-monospace fw-semibold">
-                  {{ party.totalUnits | number }}
                 </td>
                 <td class="text-end font-monospace fw-bold text-dark">
                   {{ party.totalWeightMt | number: "1.2-3" }} QTL
@@ -1636,6 +1624,14 @@
               </tr>
             </thead>
             <tbody>
+              @if (isCommodityMovLoading) {
+              <tr>
+                <td colspan="9" class="erp-table-empty py-4 text-center">
+                  <i class="fa-solid fa-spinner fa-spin"></i>
+                  <p class="mb-0">Loading movement history...</p>
+                </td>
+              </tr>
+              } @else {
               @for (
               mov of selectedCommodityMovements;
               track mov.id;
@@ -1708,7 +1704,6 @@
                   {{ mov.movementDirection === "Stock In" ? "+" : "-"
                   }}{{ mov.totalWeightMt | number: "1.2-3" }} QTL
                   <div class="text-xs text-muted fw-normal">
-                    {{ mov.quantity }}
                     {{ getPackagingDisplay(mov.packagingUom) }}
                   </div>
                 </td>
@@ -1725,7 +1720,7 @@
               </tr>
               } @empty {
               <tr>
-                <td colspan="9" class="erp-table-empty py-4">
+                <td colspan="9" class="erp-table-empty py-4 text-center">
                   <i class="fa-solid fa-clock-rotate-left"></i>
                   <p class="mb-0">
                     No historical movement records found for
@@ -1733,6 +1728,7 @@
                   </p>
                 </td>
               </tr>
+              }
               }
             </tbody>
           </table>
@@ -1748,6 +1744,157 @@
           <i class="fa-solid fa-sliders me-1"></i>
           <span>Create Adjustment for
             {{ selectedCommodityGroup.commodity }}</span>
+        </button>
+      </div>
+    </div>
+  </div>
+  }
+
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  <!-- MODAL: STOCK MOVEMENT DETAIL (BY ID / SOURCE DETAIL)          -->
+  <!-- ══════════════════════════════════════════════════════════════ -->
+  @if (showMovementDetailModal && selectedMovement) {
+  <div class="modal-backdrop-erp" (click)="closeMovementDetailModal()">
+    <div class="modal-panel modal-lg" (click)="$event.stopPropagation()">
+      <div class="modal-header-erp">
+        <div>
+          <h3 class="modal-title-erp">
+            Stock Movement Details &bull; {{ selectedMovement.movementNo }}
+          </h3>
+          <p class="modal-sub-erp">
+            {{ selectedMovement.movementType }} &bull; {{ selectedMovement.movementDate }}
+          </p>
+        </div>
+        <button type="button" class="close-btn" (click)="closeMovementDetailModal()">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="modal-body-erp">
+        @if (isMovementDetailLoading) {
+        <div class="text-center py-2 text-muted small">
+          <i class="fa-solid fa-spinner fa-spin me-1"></i> Loading linked record details...
+        </div>
+        }
+
+        <div class="review-details-grid">
+          <div class="review-item">
+            <span class="label">Movement Ref:</span>
+            <span class="val font-monospace text-primary fw-bold">{{ selectedMovement.movementNo }}</span>
+          </div>
+          <div class="review-item">
+            <span class="label">Direction &amp; Type:</span>
+            <span class="val d-flex align-items-center gap-2">
+              @if (selectedMovement.movementDirection === "Stock In") {
+              <span class="badge-erp badge-green"><i class="fa-solid fa-arrow-down me-1"></i>Stock In</span>
+              } @else {
+              <span class="badge-erp badge-amber"><i class="fa-solid fa-arrow-up me-1"></i>Stock Out</span>
+              }
+              <span class="badge-tag">{{ selectedMovement.movementType }}</span>
+            </span>
+          </div>
+
+          <div class="review-item">
+            <span class="label">Party:</span>
+            <span class="val fw-semibold">
+              <i class="fa-solid fa-user-group me-1 text-primary"></i>{{ selectedMovement.partyName || '—' }}
+            </span>
+          </div>
+          <div class="review-item">
+            <span class="label">Firm:</span>
+            <span class="val fw-semibold">{{ selectedMovement.clientFirm || '—' }}</span>
+          </div>
+
+          <div class="review-item">
+            <span class="label">Warehouse:</span>
+            <span class="val fw-semibold">{{ selectedMovement.warehouseName }}</span>
+          </div>
+          <div class="review-item">
+            <span class="label">Location Hierarchy:</span>
+            <span class="val text-primary fw-semibold">
+              {{ selectedMovement.godownName || '—' }}
+              @if (selectedMovement.chamberName) { &bull; {{ selectedMovement.chamberName }} }
+              @if (selectedMovement.stackNumber) { &bull; {{ selectedMovement.stackNumber }} }
+            </span>
+          </div>
+
+          <div class="review-item">
+            <span class="label">Commodity:</span>
+            <span class="val fw-bold text-dark">{{ selectedMovement.commodity }}</span>
+          </div>
+          <div class="review-item">
+            <span class="label">Packaging UOM:</span>
+            <span class="val">
+              <span class="badge-uom">{{ getPackagingDisplay(selectedMovement.packagingUom) }}</span>
+            </span>
+          </div>
+
+          <div class="review-item">
+            <span class="label">Quantity (QTL):</span>
+            <span class="val fw-bold" [class.text-pos]="selectedMovement.movementDirection === 'Stock In'"
+              [class.text-neg]="selectedMovement.movementDirection === 'Stock Out'">
+              {{ selectedMovement.movementDirection === 'Stock In' ? '+' : '-' }}{{ selectedMovement.totalWeightMt |
+              number: '1.2-3' }} QTL
+            </span>
+          </div>
+          <div class="review-item">
+            <span class="label">Balance After:</span>
+            <span class="val fw-bold text-dark">
+              {{ selectedMovement.stockBalanceWeightMtAfter | number: '1.2-3' }} QTL
+            </span>
+          </div>
+
+          <div class="review-item">
+            <span class="label">Source / Truck Ref:</span>
+            <span class="val fw-semibold">
+              {{ selectedMovement.sourceRef }}
+              @if (selectedMovement.truckNo) {
+              <span class="text-xs text-muted ms-1">({{ selectedMovement.truckNo }})</span>
+              }
+            </span>
+          </div>
+          <div class="review-item">
+            <span class="label">Recorded By &amp; At:</span>
+            <span class="val">
+              {{ selectedMovement.recordedBy }}
+              @if (selectedMovement.recordedAt) {
+              <span class="text-xs text-muted ms-1">({{ selectedMovement.recordedAt }})</span>
+              }
+            </span>
+          </div>
+
+          @if (selectedMovement.remarks || selectedMovementAdjustment?.reason) {
+          <div class="review-item span-2">
+            <span class="label">Remarks / Reason:</span>
+            <div class="val reason-text mt-1">
+              {{ selectedMovementAdjustment?.reason || selectedMovement.remarks }}
+            </div>
+          </div>
+          }
+
+          @if (selectedMovementAdjustment) {
+          <div class="review-item">
+            <span class="label">Adjustment Status:</span>
+            <span class="val">
+              <span class="badge-erp badge-green">{{ selectedMovementAdjustment.status }}</span>
+            </span>
+          </div>
+          <div class="review-item">
+            <span class="label">Maker / Checker:</span>
+            <span class="val fw-semibold">
+              {{ selectedMovementAdjustment.makerName }}
+              @if (selectedMovementAdjustment.checkerName) {
+              &rarr; {{ selectedMovementAdjustment.checkerName }}
+              }
+            </span>
+          </div>
+          }
+        </div>
+      </div>
+
+      <div class="modal-footer-erp">
+        <button type="button" class="btn-erp-ghost" (click)="closeMovementDetailModal()">
+          Close
         </button>
       </div>
     </div>

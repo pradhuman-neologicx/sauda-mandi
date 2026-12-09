@@ -1,0 +1,316 @@
+<div class="erp-page">
+  <!-- Page Header -->
+  <div class="erp-header">
+    <div>
+      <div class="erp-breadcrumb">
+        <a [routerLink]="['/admin/journal-entries']" [queryParams]="{ view: 'list' }" class="breadcrumb-link">
+          JP-BROCKERS ERP &bull; Junral Entries
+        </a>
+        <span> &bull; Voucher Details</span>
+      </div>
+      <div class="d-flex align-items-center gap-2 flex-wrap">
+        <h1 class="erp-title mb-0">
+          {{
+          selectedEntry
+          ? "Junral Voucher: " + selectedEntry.voucherNo
+          : "Junral Voucher Details"
+          }}
+        </h1>
+      </div>
+      @if (selectedEntry) {
+      <p class="erp-subtitle">
+        Mandi Expense Deductions &amp; Settlement Breakdown &bull; Dated :
+        <span class="fw-bold text-dark">{{ selectedEntry.entryDate }}</span>
+      </p>
+      }
+    </div>
+
+    <div class="erp-actions">
+      @if (selectedEntry) {
+      @if (isAdmin) {
+      <button type="button" class="btn-erp-ghost" (click)="editEntry()">
+        <i class="fa-solid fa-pen-to-square"></i>
+        <span>Edit Voucher</span>
+      </button>
+      }
+      <button type="button" class="btn-erp-primary" (click)="printVoucher()">
+        <i class="fa-solid fa-print"></i>
+        <span>Print Voucher</span>
+      </button>
+      }
+      <button type="button" class="btn-erp-ghost" (click)="goBack()">
+        <i class="fa-solid fa-arrow-left"></i>
+        <span>Back to Vouchers</span>
+      </button>
+    </div>
+  </div>
+
+  @if (isLoading && !selectedEntry) {
+  <div class="erp-card p-5 text-center text-muted">
+    <i class="fa-solid fa-spinner fa-spin me-2 text-primary"></i>Loading journal voucher details...
+  </div>
+  } @else if (loadError && !selectedEntry) {
+  <div class="erp-card p-4">
+    <div class="alert-erp alert-danger-erp mb-3">
+      <i class="fa-solid fa-circle-exclamation me-2"></i>{{ loadError }}
+    </div>
+    <button type="button" class="btn-erp-ghost" (click)="goBack()">
+      <i class="fa-solid fa-arrow-left"></i>
+      <span>Back to Vouchers</span>
+    </button>
+  </div>
+  } @else if (selectedEntry) {
+  <div class="erp-card">
+    <!-- Tabs: Voucher Details | Revision History -->
+    <div class="detail-tabs-bar px-4 pt-3 d-flex align-items-center gap-2 border-bottom">
+      <button type="button" class="tab-btn-erp" [class.active]="activeTab === 'details'" (click)="switchTab('details')">
+        <i class="fa-solid fa-receipt me-1"></i> Voucher Details
+      </button>
+      <button type="button" class="tab-btn-erp" [class.active]="activeTab === 'revisions'"
+        (click)="switchTab('revisions')">
+        <i class="fa-solid fa-clock-rotate-left me-1"></i> Revision History ({{ revisionsList.length }})
+      </button>
+    </div>
+
+    @if (activeTab === "details") {
+    <div id="printableVoucher">
+      <div class="details-body">
+        <!-- Voucher Meta Header -->
+        <div class="view-detail-card mb-4">
+          <div class="view-grid">
+            <div class="view-item">
+              <span class="view-label">Voucher Number</span>
+              <span class="view-val fw-bold font-monospace text-primary">
+                {{ selectedEntry.voucherNo }}
+              </span>
+            </div>
+            <div class="view-item">
+              <span class="view-label">Voucher Date</span>
+              <span class="view-val fw-bold">{{ selectedEntry.entryDate }}</span>
+            </div>
+            <div class="view-item">
+              <span class="view-label">Linked Invoice</span>
+              <span class="view-val fw-bold text-primary">
+                {{ selectedEntry.invoiceNo }}
+              </span>
+            </div>
+            <div class="view-item">
+              <span class="view-label">Party Name (Buyer)</span>
+              <span class="view-val fw-semibold">{{
+                selectedEntry.buyerName
+                }}</span>
+            </div>
+            @if (selectedEntry.firmName) {
+            <div class="view-item">
+              <span class="view-label">Firm</span>
+              <span class="view-val fw-semibold">{{ selectedEntry.firmName }}</span>
+            </div>
+            }
+            @if (selectedEntry.truckEntryNo) {
+            <div class="view-item">
+              <span class="view-label">Linked Truck</span>
+              <span class="view-val fw-semibold">{{ selectedEntry.truckEntryNo }}</span>
+            </div>
+            }
+            @if (selectedEntry.saudaNo) {
+            <div class="view-item">
+              <span class="view-label">Linked Sauda</span>
+              <span class="view-val fw-semibold">{{
+                selectedEntry.saudaNo
+                }}</span>
+            </div>
+            }
+
+            <div class="view-item">
+              <span class="view-label">Recorded By</span>
+              <span class="view-val">{{ selectedEntry.recordedBy || "—" }}</span>
+            </div>
+            <div class="view-item">
+              <span class="view-label">Created At</span>
+              <span class="view-val text-muted">{{
+                selectedEntry.createdAt || "—"
+                }}</span>
+            </div>
+            @if (selectedEntry.updatedBy) {
+            <div class="view-item">
+              <span class="view-label">Last Updated By</span>
+              <span class="view-val">{{ selectedEntry.updatedBy }}</span>
+            </div>
+            }
+          </div>
+        </div>
+
+        <!-- 9 Deductions Grid Breakdown -->
+        <div class="section-sub-title mb-2">
+          <i class="fa-solid fa-receipt text-primary me-2"></i>Deduction &amp;
+          Adjustment Breakdown
+        </div>
+        <div class="table-responsive table-card-wrap mb-4">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>Expense Head</th>
+                <th>Formula / Remarks</th>
+                <th class="text-end">Amount (₹)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td class="fw-semibold">1. DHARAM KANTA</td>
+                <td class="text-muted small">
+                  Qty: {{ selectedEntry.dkQtyQtl | number: "1.0-3" }} &bull;
+                  Gm: {{ selectedEntry.dkGm }} &bull;
+                  Rate: ₹{{ selectedEntry.dkRate }}
+                </td>
+                <td class="text-end fw-semibold">
+                  ₹{{ selectedEntry.dharamKanta | number: "1.2-2" }}
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">2. MUDAT</td>
+                <td class="text-muted small">
+                  Qty: {{ selectedEntry.mudatQtyQtl | number: "1.0-3" }} &bull;
+                  {{ selectedEntry.mudatPercent }}% &bull;
+                  Rate: ₹{{ selectedEntry.mudatRate }}
+                </td>
+                <td class="text-end fw-semibold">
+                  ₹{{ selectedEntry.mudat | number: "1.2-2" }}
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">3. LABOUR (Hamali)</td>
+                <td class="text-muted small">
+                  Qty: {{ selectedEntry.labourQtyQtl | number: "1.0-3" }} &bull;
+                  Rate: ₹{{ selectedEntry.labourRate }}
+                </td>
+                <td class="text-end fw-semibold">
+                  ₹{{ selectedEntry.labour | number: "1.2-2" }}
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">4. CLAIM</td>
+                <td class="text-muted small">
+                  {{ selectedEntry.claimRemarks || "Quality / moisture deduction" }}
+                </td>
+                <td class="text-end fw-semibold">
+                  ₹{{ selectedEntry.claim | number: "1.2-2" }}
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">5. BROKRAGE</td>
+                <td class="text-muted small">
+                  Qty: {{ selectedEntry.brokerageQtyQtl | number: "1.0-3" }} &bull;
+                  Rate: ₹{{ selectedEntry.brokerageRate }}
+                </td>
+                <td class="text-end fw-semibold">
+                  ₹{{ selectedEntry.brokerage | number: "1.2-2" }}
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">6. INTEREST</td>
+                <td class="text-muted small">
+                  {{ selectedEntry.interestRemarks || "Late interest charges" }}
+                </td>
+                <td class="text-end fw-semibold">
+                  ₹{{ selectedEntry.interest | number: "1.2-2" }}
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">7. WAREHOUSE RENT</td>
+                <td class="text-muted small">
+                  {{ selectedEntry.warehouseRentRemarks || "Storage / Godown hire charges" }}
+                </td>
+                <td class="text-end fw-semibold">
+                  ₹{{ selectedEntry.warehouseRent | number: "1.2-2" }}
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">8. TDS</td>
+                <td class="text-muted small">
+                  {{ selectedEntry.tdsRemarks || "Income tax TDS (194Q / 206C)" }}
+                </td>
+                <td class="text-end fw-semibold">
+                  ₹{{ selectedEntry.tds | number: "1.2-2" }}
+                </td>
+              </tr>
+              <tr>
+                <td class="fw-semibold">9. OTHER</td>
+                <td class="text-muted small">
+                  {{ selectedEntry.otherDetails || "Miscellaneous adjustments" }}
+                </td>
+                <td class="text-end fw-semibold">
+                  ₹{{ selectedEntry.other | number: "1.2-2" }}
+                </td>
+              </tr>
+              <tr class="table-summary-row fw-bold">
+                <td colspan="2">TOTAL ADJUSTMENTS</td>
+                <td class="text-end text-danger fs-6">
+                  ₹{{ selectedEntry.totalAdjustments | number: "1.2-2" }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Narration & Summary -->
+        <div class="narration-box p-3 rounded mb-3">
+          <strong class="text-secondary small text-uppercase d-block mb-1">NARRATION</strong>
+          <div>{{ selectedEntry.narration }}</div>
+        </div>
+
+      </div>
+    </div>
+    } @else {
+    <div class="details-body">
+      @if (isRevisionsLoading) {
+      <div class="text-center text-muted py-4">
+        <i class="fa-solid fa-spinner fa-spin me-2 text-primary"></i>Loading revision history...
+      </div>
+      } @else if (revisionsList.length === 0) {
+      <div class="helper-note-box">
+        No revisions recorded for this Journal Voucher yet.
+      </div>
+      } @else {
+      <div class="timeline-list">
+        @for (rev of revisionsList.slice().reverse(); track $index) {
+        <div class="timeline-card">
+          <div class="timeline-head">
+            <span class="fw-bold text-dark">
+              v{{ rev.version }} &bull; {{ rev.action }}
+            </span>
+            <span class="text-muted small">
+              {{ rev.changedBy }} &bull; {{ rev.changedAt }}
+            </span>
+          </div>
+          <div class="timeline-reason">
+            <strong>Reason:</strong> {{ rev.reason }}
+          </div>
+          @if (rev.changes.length > 0) {
+          <table class="diff-table">
+            <thead>
+              <tr>
+                <th>Field</th>
+                <th>Previous Value</th>
+                <th>Updated Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (diff of rev.changes; track $index) {
+              <tr>
+                <td class="fw-semibold">{{ diff.field }}</td>
+                <td class="text-muted">{{ diff.oldValue }}</td>
+                <td class="text-primary fw-semibold">{{ diff.newValue }}</td>
+              </tr>
+              }
+            </tbody>
+          </table>
+          }
+        </div>
+        }
+      </div>
+      }
+    </div>
+    }
+  </div>
+  }
+</div>
