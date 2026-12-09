@@ -57,8 +57,8 @@ export class NavbarComponent implements OnInit {
   ngOnInit() {
     this.checkRoute(this.router.url);
     this.router.events
-      .pipe(filter((event) => event instanceof NavigationEnd))
-      .subscribe((event: any) => {
+      .pipe(filter((event): event is NavigationEnd => event instanceof NavigationEnd))
+      .subscribe((event) => {
         this.checkRoute(event.urlAfterRedirects);
       });
   }

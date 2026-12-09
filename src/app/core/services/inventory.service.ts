@@ -1,7 +1,7 @@
 import { HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiService } from './api.service';
+import { ApiEnvelope, ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 
 export type PackagingUom =
@@ -215,7 +215,7 @@ export class InventoryService {
     });
   }
 
-  getStock(params?: InventoryStockParams): Observable<any> {
+  getStock(params?: InventoryStockParams): Observable<ApiEnvelope> {
     let httpParams = new HttpParams();
     if (params) {
       if (params.group_by) {
@@ -289,7 +289,7 @@ export class InventoryService {
     });
   }
 
-  getStockMovements(params?: InventoryMovementParams): Observable<any> {
+  getStockMovements(params?: InventoryMovementParams): Observable<ApiEnvelope> {
     let httpParams = new HttpParams();
     if (params) {
       if (params.movement_type) {
@@ -349,7 +349,7 @@ export class InventoryService {
     });
   }
 
-  getStockAdjustments(params?: StockAdjustmentListParams): Observable<any> {
+  getStockAdjustments(params?: StockAdjustmentListParams): Observable<ApiEnvelope> {
     let httpParams = new HttpParams();
     if (params) {
       if (params.status) {
@@ -416,19 +416,19 @@ export class InventoryService {
     });
   }
 
-  getStockAdjustmentById(id: number | string): Observable<any> {
+  getStockAdjustmentById(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`stock-adjustments/${id}`, {
       headers: this.authHeaders(),
     });
   }
 
-  createStockAdjustment(body: CreateStockAdjustmentPayload): Observable<any> {
+  createStockAdjustment(body: CreateStockAdjustmentPayload): Observable<ApiEnvelope> {
     return this.apiservice.post('stock-adjustments', body, {
       headers: this.authHeaders(),
     });
   }
 
-  approveStockAdjustment(id: number | string): Observable<any> {
+  approveStockAdjustment(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.post(
       `stock-adjustments/${id}/approve`,
       {},
@@ -439,7 +439,7 @@ export class InventoryService {
   rejectStockAdjustment(
     id: number | string,
     reason: string,
-  ): Observable<any> {
+  ): Observable<ApiEnvelope> {
     return this.apiservice.post(
       `stock-adjustments/${id}/reject`,
       { reason },

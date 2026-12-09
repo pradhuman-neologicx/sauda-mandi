@@ -1,11 +1,33 @@
 import { Injectable, inject } from '@angular/core';
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Observable, throwError } from 'rxjs';
 import { catchError, retry } from 'rxjs/operators';
 import { JwtService } from './jwt.service';
 import { environment } from 'src/environments/environment';
 import { Router } from '@angular/router';
 import { NotificationService } from './notificationnew.service';
+
+export interface ApiHttpOptions {
+  headers?: HttpHeaders | Record<string, string | string[]>;
+  params?: HttpParams | Record<string, string | number | boolean | ReadonlyArray<string | number | boolean>>;
+  body?: unknown;
+  responseType?: 'json' | 'blob' | 'text' | 'arraybuffer';
+  observe?: 'body' | 'response';
+}
+
+export interface ApiEnvelope<T = unknown> {
+  status?: number;
+  success?: boolean;
+  message?: string;
+  data?: T;
+  [key: string]: unknown;
+}
+
+interface WrappedHttpError extends Error {
+  status?: number;
+  error?: unknown;
+  validationErrors?: Record<string, string[]> | null;
+}
 
 @Injectable()
 export class ApiService {
@@ -15,7 +37,7 @@ export class ApiService {
   private notificationService = inject(NotificationService);
 
 
-  private formatErrors = (error: any) => {
+  private formatErrors = (error: unknown) => {
     return throwError(() => error);
   }
 
@@ -72,28 +94,18 @@ export class ApiService {
   //     .pipe(map((response: any) => response["routesModel"]));
 
   // }
-  get(path: string, options: any = {}): Observable<any> {
-    return this.http
-      .get(`${environment.api_url}${path}`, options)
+  get<T = ApiEnvelope>(path: string, options: ApiHttpOptions = {}): Observable<T> {
+    return (this.http
+      .get<T>(`${environment.api_url}${path}`, options as { headers?: HttpHeaders; params?: HttpParams }) as Observable<T>)
       .pipe(
         catchError(this.formatErrors),
         catchError(this.handleError)
       );
   }
 
-  put(path: string, body: any, options: any = {}): Observable<any> {
+  put<T = ApiEnvelope>(path: string, body: unknown, options: ApiHttpOptions = {}): Observable<T> {
     return this.http
-      .put(`${environment.api_url}${path}`, body, options)
-      .pipe(
-        catchError(this.formatErrors),
-        retry(1),
-        catchError(this.handleError)
-      );
-  }
-
-  post(path: string, body: any, options: any = {}): Observable<any> {
-    return this.http
-      .post(`${environment.api_url}${path}`, body, options)
+      .put<T>(`${environment.api_url}${path}`, body, options as { headers?: HttpHeaders; params?: HttpParams })
       .pipe(
         catchError(this.formatErrors),
         retry(1),
@@ -101,9 +113,9 @@ export class ApiService {
       );
   }
 
-  delete(path: string, options: any = {}): Observable<any> {
+  post<T = ApiEnvelope>(path: string, body: unknown, options: ApiHttpOptions = {}): Observable<T> {
     return this.http
-      .delete(`${environment.api_url}${path}`, options)
+      .post<T>(`${environment.api_url}${path}`, body, options as { headers?: HttpHeaders; params?: HttpParams })
       .pipe(
         catchError(this.formatErrors),
         retry(1),
@@ -111,9 +123,9 @@ export class ApiService {
       );
   }
 
-  patch(path: string, body: any, options: any = {}): Observable<any> {
+  delete<T = ApiEnvelope>(path: string, options: ApiHttpOptions = {}): Observable<T> {
     return this.http
-      .patch(`${environment.api_url}${path}`, body, options)
+      .delete<T>(`${environment.api_url}${path}`, options as { headers?: HttpHeaders; params?: HttpParams; body?: unknown })
       .pipe(
         catchError(this.formatErrors),
         retry(1),
@@ -121,9 +133,9 @@ export class ApiService {
       );
   }
 
-  putWithoutHeader(path: string, body: any): Observable<any> {
+  patch<T = ApiEnvelope>(path: string, body: unknown, options: ApiHttpOptions = {}): Observable<T> {
     return this.http
-      .put(`${environment.api_url}${path}`, body)
+      .patch<T>(`${environment.api_url}${path}`, body, options as { headers?: HttpHeaders; params?: HttpParams })
       .pipe(
         catchError(this.formatErrors),
         retry(1),
@@ -131,9 +143,9 @@ export class ApiService {
       );
   }
 
-  postwithoutbody(path: string, headers: HttpHeaders): Observable<any> {
+  putWithoutHeader<T = ApiEnvelope>(path: string, body: unknown): Observable<T> {
     return this.http
-      .post(`${environment.api_url}${path}`, {}, { headers })
+      .put<T>(`${environment.api_url}${path}`, body)
       .pipe(
         catchError(this.formatErrors),
         retry(1),
@@ -141,9 +153,9 @@ export class ApiService {
       );
   }
 
-  postWithoutHeader(path: string, body: any): Observable<any> {
+  postwithoutbody<T = ApiEnvelope>(path: string, headers: HttpHeaders): Observable<T> {
     return this.http
-      .post(`${environment.api_url}${path}`, body)
+      .post<T>(`${environment.api_url}${path}`, {}, { headers })
       .pipe(
         catchError(this.formatErrors),
         retry(1),
@@ -151,58 +163,76 @@ export class ApiService {
       );
   }
 
-  deleteFun(
+  postWithoutHeader<T = ApiEnvelope>(path: string, body: unknown): Observable<T> {
+    return this.http
+      .post<T>(`${environment.api_url}${path}`, body)
+      .pipe(
+        catchError(this.formatErrors),
+        retry(1),
+        catchError(this.handleError)
+      );
+  }
+
+  deleteFun<T = ApiEnvelope>(
     path: string,
     options: { headers?: HttpHeaders } = {}
-  ): Observable<any> {
-    return this.http.delete(`${environment.api_url}${path}`, options).pipe(
+  ): Observable<T> {
+    return this.http.delete<T>(`${environment.api_url}${path}`, options).pipe(
       retry(1),
-      catchError((error) => {
+      catchError((error: unknown) => {
         return this.handleError(error);
       })
     );
   }
 
-  handleError = (error: any) => {
+  handleError = (error: unknown) => {
     let errorMessage = 'An unexpected error occurred';
-    
+    const httpError = error as Partial<HttpErrorResponse> & {
+      error?: { message?: string; errors?: Record<string, string[]> } | string;
+      message?: string;
+    };
+
     // Check if error is an HttpErrorResponse
-    if (error.error) {
-      if (error.error.message) {
-        errorMessage = error.error.message;
-      } else if (typeof error.error === 'string') {
-        errorMessage = error.error;
+    if (httpError?.error) {
+      if (typeof httpError.error === 'string') {
+        errorMessage = httpError.error;
+      } else if (httpError.error.message) {
+        errorMessage = httpError.error.message;
       }
-    } else if (error.message) {
-      errorMessage = error.message;
+    } else if (httpError?.message) {
+      errorMessage = httpError.message;
     }
 
-    if (error.status === 401) {
+    if (httpError?.status === 401) {
       this.jwtService.clearStorage();
       this.router.navigate(['/sign_in']);
     }
 
-    if (error.status === 422 && error.error?.errors) {
-      const errs = error.error.errors;
-      const firstFieldError = Object.values(errs)
+    const rawErrors =
+      typeof httpError?.error === 'object' && httpError.error !== null
+        ? httpError.error.errors
+        : undefined;
+
+    if (httpError?.status === 422 && rawErrors) {
+      const firstFieldError = Object.values(rawErrors)
         .flat()
         .find((m): m is string => typeof m === 'string' && m.trim().length > 0);
       errorMessage =
-        errs?.name?.[0] ||
-        errs?.email?.[0] ||
-        errs?.mobile?.[0] ||
-        errs?.input_fields?.[0] ||
-        errs?.material_id?.[0] ||
+        rawErrors['name']?.[0] ||
+        rawErrors['email']?.[0] ||
+        rawErrors['mobile']?.[0] ||
+        rawErrors['input_fields']?.[0] ||
+        rawErrors['material_id']?.[0] ||
         firstFieldError ||
         errorMessage;
     }
 
     this.notificationService.show(errorMessage, 'error');
 
-    const wrappedError: any = new Error(errorMessage);
-    wrappedError.status = error.status;
-    wrappedError.error = error.error;
-    wrappedError.validationErrors = error.error?.errors || null;
+    const wrappedError: WrappedHttpError = new Error(errorMessage);
+    wrappedError.status = httpError?.status;
+    wrappedError.error = httpError?.error;
+    wrappedError.validationErrors = rawErrors || null;
     return throwError(() => wrappedError);
   }
 }

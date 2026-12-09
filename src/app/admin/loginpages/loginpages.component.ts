@@ -6,7 +6,7 @@ import { RouterOutlet } from '@angular/router';
     standalone: true,
     templateUrl: './loginpages.component.html',
     styleUrl: './loginpages.component.scss',
-    changeDetection: ChangeDetectionStrategy.Eager,
+    changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [RouterOutlet]
 })
 export class LoginpagesComponent {

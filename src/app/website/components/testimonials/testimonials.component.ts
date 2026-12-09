@@ -123,8 +123,8 @@ export class TestimonialsComponent implements AfterViewInit, OnDestroy {
         swiperEl.style.opacity = '1';
       });
 
-      swiperEl.addEventListener('slidechange', (e: any) => {
-        const swiper = (e.target as any).swiper;
+      swiperEl.addEventListener('slidechange', (e: Event) => {
+        const swiper = (e.target as HTMLElement & { swiper?: { realIndex: number } }).swiper;
         if (swiper) this.activeIndex = swiper.realIndex;
       });
     });

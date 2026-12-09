@@ -1,7 +1,7 @@
 import { HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiService } from './api.service';
+import { ApiEnvelope, ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 
 export type SaudaType =
@@ -72,6 +72,51 @@ export type AmendmentStatus =
   | 'Approved'
   | 'Rejected';
 
+export interface SaudaRawRevision {
+  version?: number;
+  revision_number?: number;
+  changed_at?: string | null;
+  created_at?: string | null;
+  changedAt?: string | null;
+  changed_by?: { name?: string } | string | null;
+  created_by?: { name?: string } | string | null;
+  actor?: { name?: string } | null;
+  user?: { name?: string } | null;
+  changedBy?: string | null;
+  action?: string;
+  event?: string;
+  reason?: string | null;
+  remarks?: string | null;
+  changes?: unknown;
+  diff?: unknown;
+  changed_fields?: unknown;
+}
+
+export interface SaudaAmendmentApiItem {
+  id?: number | string;
+  sauda?: { id?: number | string; sauda_no?: string } | null;
+  sauda_id?: number | string;
+  maker?: { name?: string } | string | null;
+  requested_by?: { name?: string } | null;
+  created_by?: { name?: string } | string | null;
+  maker_name?: string | null;
+  checker?: { name?: string } | null;
+  reviewed_by?: { name?: string } | null;
+  decided_by?: { name?: string } | null;
+  checker_name?: string | null;
+  submitted_at?: string | null;
+  created_at?: string | null;
+  decided_at?: string | null;
+  reviewed_at?: string | null;
+  reason?: string | null;
+  rejection_reason?: string | null;
+  status?: string;
+  payload?: Record<string, unknown>;
+  changes?: unknown;
+  diff?: unknown;
+  changed_fields?: unknown;
+}
+
 export interface SaudaAmendmentRecord {
   id: string;
   saudaId: string;
@@ -79,7 +124,7 @@ export interface SaudaAmendmentRecord {
   maker: string;
   submittedAt: string;
   reason: string;
-  proposedPayload: any;
+  proposedPayload: Record<string, unknown>;
   status: 'Pending Approval' | 'Approved' | 'Rejected';
   checker?: string;
   decidedAt?: string;
@@ -351,7 +396,9 @@ export interface SaudaApiItem {
   status?: string;
   amendment_status?: string | null;
   pending_amendment_id?: number | null;
-  pending_amendment?: any;
+  pending_amendment?: SaudaAmendmentApiItem | null;
+  linked_purchase_sauda_id?: number | string | null;
+  linked_purchase_sauda_no?: string | null;
   remarks?: string | null;
   conditions?: string[] | null;
   commodities?: string | null;
@@ -434,26 +481,26 @@ export class SaudaService {
     return httpParams;
   }
 
-  getSaudas(params?: SaudaListParams): Observable<any> {
+  getSaudas(params?: SaudaListParams): Observable<ApiEnvelope> {
     return this.apiservice.get('saudas', {
       headers: this.authHeaders(),
       params: this.buildListParams(params),
     });
   }
 
-  createSauda(body: SaudaCreatePayload): Observable<any> {
+  createSauda(body: SaudaCreatePayload): Observable<ApiEnvelope> {
     return this.apiservice.post('saudas', body, {
       headers: this.authHeaders(),
     });
   }
 
-  getSaudaById(id: number | string): Observable<any> {
+  getSaudaById(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`saudas/${id}`, {
       headers: this.authHeaders(),
     });
   }
 
-  updateSauda(id: number | string, body: SaudaUpdatePayload): Observable<any> {
+  updateSauda(id: number | string, body: SaudaUpdatePayload): Observable<ApiEnvelope> {
     return this.apiservice.put(`saudas/${id}`, body, {
       headers: this.authHeaders(),
     });
@@ -462,31 +509,31 @@ export class SaudaService {
   requestAmendment(
     id: number | string,
     body: SaudaUpdatePayload,
-  ): Observable<any> {
+  ): Observable<ApiEnvelope> {
     return this.apiservice.post(`saudas/${id}/amendments`, body, {
       headers: this.authHeaders(),
     });
   }
 
-  getSaudaRevisions(id: number | string): Observable<any> {
+  getSaudaRevisions(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`saudas/${id}/revisions`, {
       headers: this.authHeaders(),
     });
   }
 
-  getSaudaAmendments(id: number | string): Observable<any> {
+  getSaudaAmendments(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`saudas/${id}/amendments`, {
       headers: this.authHeaders(),
     });
   }
 
-  getAmendmentById(amendmentId: number | string): Observable<any> {
+  getAmendmentById(amendmentId: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`amendments/${amendmentId}`, {
       headers: this.authHeaders(),
     });
   }
 
-  approveAmendment(amendmentId: number | string): Observable<any> {
+  approveAmendment(amendmentId: number | string): Observable<ApiEnvelope> {
     return this.apiservice.post(
       `amendments/${amendmentId}/approve`,
       {},
@@ -499,7 +546,7 @@ export class SaudaService {
   rejectAmendment(
     amendmentId: number | string,
     reason: string,
-  ): Observable<any> {
+  ): Observable<ApiEnvelope> {
     return this.apiservice.post(
       `amendments/${amendmentId}/reject`,
       { reason },
@@ -509,7 +556,7 @@ export class SaudaService {
     );
   }
 
-  executeForwardSauda(id: number | string): Observable<any> {
+  executeForwardSauda(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.post(
       `saudas/${id}/execute-forward`,
       {},
@@ -519,7 +566,7 @@ export class SaudaService {
     );
   }
 
-  voidSauda(id: number | string, body: SaudaVoidPayload): Observable<any> {
+  voidSauda(id: number | string, body: SaudaVoidPayload): Observable<ApiEnvelope> {
     return this.apiservice.post(`saudas/${id}/void`, body, {
       headers: this.authHeaders(),
     });

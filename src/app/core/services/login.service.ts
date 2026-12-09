@@ -1,8 +1,19 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { ApiService } from './api.service';
-import { JwtService } from './jwt.service';
+import { ApiEnvelope, ApiHttpOptions, ApiService } from './api.service';
+import { JwtService, SaudaLoginData } from './jwt.service';
 import { BehaviorSubject, Observable } from 'rxjs';
+
+export interface LoginApiResponse extends ApiEnvelope<SaudaLoginData> {}
+
+export interface VerifyOtpResponse extends ApiEnvelope<{ reset_token?: string }> {}
+
+interface LegacyErrorPayload {
+  status?: number;
+  message?: string | Record<string, unknown>;
+  errors?: string | Record<string, unknown>;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -14,22 +25,22 @@ export class LoginService {
   private approvalStageMessage = new BehaviorSubject('');
   currentApprovalStageMessage = this.approvalStageMessage.asObservable();
 
-  AdminLoginapi(body: any): Observable<any> {
-    return this.apiservice.postWithoutHeader(`auth/login`, body);
+  AdminLoginapi(body: { email: string; password: string }): Observable<LoginApiResponse> {
+    return this.apiservice.postWithoutHeader<LoginApiResponse>(`auth/login`, body);
   }
 
-  AdminForgetPasswordApi(body: any): Observable<any> {
+  AdminForgetPasswordApi(body: { email: string }): Observable<ApiEnvelope> {
     return this.apiservice.postWithoutHeader(`auth/forgot-password`, body);
   }
 
-  VerifyOTP(body: any, headers?: any): Observable<any> {
+  VerifyOTP(body: { email: string; otp: string | number }, headers?: ApiHttpOptions): Observable<VerifyOtpResponse> {
     if (headers) {
-      return this.apiservice.post(`auth/verify-otp`, body, headers);
+      return this.apiservice.post<VerifyOtpResponse>(`auth/verify-otp`, body, headers);
     }
-    return this.apiservice.postWithoutHeader(`auth/verify-otp`, body);
+    return this.apiservice.postWithoutHeader<VerifyOtpResponse>(`auth/verify-otp`, body);
   }
 
-  AdminResetPassword(body: any): Observable<any> {
+  AdminResetPassword(body: unknown): Observable<ApiEnvelope> {
     return this.apiservice.postWithoutHeader(`auth/reset-password`, body);
   }
 
@@ -41,34 +52,34 @@ export class LoginService {
     });
   }
 
-  Adminlogout(): Observable<any> {
+  Adminlogout(): Observable<ApiEnvelope> {
     return this.apiservice.post(`auth/logout`, {}, { headers: this.authHeaders() });
   }
 
-  getMe(): Observable<any> {
+  getMe(): Observable<ApiEnvelope> {
     return this.apiservice.get(`auth/me`, { headers: this.authHeaders() });
   }
 
-  changePassword(body: any): Observable<any> {
+  changePassword(body: unknown): Observable<ApiEnvelope> {
     return this.apiservice.post(`auth/change-password`, body, { headers: this.authHeaders() });
   }
 
-  showInvite(userId: number | string, token: string): Observable<any> {
+  showInvite(userId: number | string, token: string): Observable<ApiEnvelope> {
     return this.apiservice.get(`auth/invite/${userId}/${token}`);
   }
 
-  acceptInvite(body: any): Observable<any> {
+  acceptInvite(body: unknown): Observable<ApiEnvelope> {
     return this.apiservice.postWithoutHeader(`auth/invite/accept`, body);
   }
 
-  Emailverify(formData: any, headers: any) {
+  Emailverify(formData: unknown, headers: ApiHttpOptions): Observable<ApiEnvelope> {
     return this.apiservice.post('auth/login', formData, headers);
   }
 
-  erromessagefunction(error: any) {
+  erromessagefunction(error: LegacyErrorPayload): void {
     console.log('Response received:', error);
-    var response = error;
-    var errorMessage;
+    const response = error;
+    let errorMessage = '';
     if (
       typeof response.message === 'object' &&
       response.message !== null &&
@@ -76,7 +87,7 @@ export class LoginService {
     ) {
       errorMessage = JSON.stringify(response.message);
     } else {
-      errorMessage = response.message;
+      errorMessage = String(response.message ?? '');
     }
     console.log(response);
     if (
@@ -101,7 +112,7 @@ export class LoginService {
       ) {
         errorMessage = JSON.stringify(response.errors);
       } else {
-        errorMessage = response.errors;
+        errorMessage = String(response.errors ?? '');
       }
       alert(errorMessage); // Show alert with error message
     } else if (error && error.message) {

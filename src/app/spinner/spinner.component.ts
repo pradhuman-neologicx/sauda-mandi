@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, OnInit, ViewEncapsulation, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ViewEncapsulation, inject } from '@angular/core';
 import { LoaderService } from '../core/services/loader.service';
 import { NgOptimizedImage } from '@angular/common';
 
@@ -7,13 +7,9 @@ import { NgOptimizedImage } from '@angular/common';
     templateUrl: './spinner.component.html',
     styleUrls: ['./spinner.component.scss'],
     encapsulation: ViewEncapsulation.None,
-    changeDetection: ChangeDetectionStrategy.Eager,
+    changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [NgOptimizedImage]
 })
-export class SpinnerComponent implements OnInit {
+export class SpinnerComponent {
   loader = inject(LoaderService);
-
-
-  ngOnInit(): void {
-  }
 }

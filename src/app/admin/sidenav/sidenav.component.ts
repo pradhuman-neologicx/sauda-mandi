@@ -3,6 +3,7 @@ import { Router, RouterLinkActive, RouterLink, NavigationEnd } from '@angular/ro
 import { filter } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { JwtService } from 'src/app/core/services/jwt.service';
+import { ApiEnvelope } from 'src/app/core/services/api.service';
 import { LoginService } from 'src/app/core/services/login.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 import { MatNavList, MatListItem, MatListItemIcon, MatListItemTitle } from '@angular/material/list';
@@ -38,7 +39,7 @@ export class SidenavComponent implements OnInit {
   readonly isMobile = input<boolean>(false);
   readonly closeSidenav = output<void>();
 
-  roles: any;
+  roles: string = '';
   ngOnInit(): void {
     this.roles =
       this.jwtService.getadmiRole() || this.jwtService.getUser()?.role || '';
@@ -193,7 +194,7 @@ export class SidenavComponent implements OnInit {
 
   logout() {
     this.loginService.Adminlogout().subscribe({
-      next: (response: any) => {
+      next: (response: ApiEnvelope) => {
         this.jwtService.clearStorage();
         this.router.navigate(['/sign_in'], { replaceUrl: true });
         this.notificationService.show(
@@ -202,10 +203,10 @@ export class SidenavComponent implements OnInit {
           3000,
         );
       },
-      error: (err: any) => {
+      error: (err: { message?: string }) => {
         this.jwtService.clearStorage();
         this.router.navigate(['/sign_in'], { replaceUrl: true });
-        this.notificationService.show(err.message, 'error', 3000);
+        this.notificationService.show(err?.message || 'Logout failed', 'error', 3000);
       },
     });
   }

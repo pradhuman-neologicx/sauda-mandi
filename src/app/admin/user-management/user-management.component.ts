@@ -179,7 +179,7 @@ export class UserManagementComponent implements OnInit {
       .getLookups('firms')
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             this.firmsList = res.data.firms || [];
           }
@@ -201,7 +201,7 @@ export class UserManagementComponent implements OnInit {
       })
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const items: UserApiItem[] = res.data.items || [];
             this.filteredUsers = items.map((u) => this.mapUser(u));
@@ -336,7 +336,7 @@ export class UserManagementComponent implements OnInit {
       .getUserById(user.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const latest = this.mapUser(res.data);
             this.userForm.patchValue({
@@ -375,7 +375,7 @@ export class UserManagementComponent implements OnInit {
 
     const formVal = this.userForm.getRawValue();
     const firmIds: number[] = Array.isArray(formVal.firmIds)
-      ? formVal.firmIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
+      ? formVal.firmIds.map((id: unknown) => Number(id)).filter((id: number) => id > 0)
       : [];
 
     if (firmIds.length === 0) {
@@ -411,7 +411,7 @@ export class UserManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isSubmitting = false;
           if (res?.status === 200 || res?.status === 201) {
             this.notificationService.show(
@@ -430,7 +430,7 @@ export class UserManagementComponent implements OnInit {
             this.cdr.detectChanges();
           }
         },
-        error: (err: any) => {
+        error: (err: { message?: string }) => {
           this.isSubmitting = false;
           this.formError = err?.message || 'Failed to save user';
           this.cdr.detectChanges();
@@ -449,7 +449,7 @@ export class UserManagementComponent implements OnInit {
       .getUserById(user.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             this.viewingUser = this.mapUser(res.data);
           }
@@ -503,7 +503,7 @@ export class UserManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isTogglingStatus = false;
           if (res?.status === 200) {
             this.notificationService.show(
@@ -519,7 +519,7 @@ export class UserManagementComponent implements OnInit {
             this.cdr.detectChanges();
           }
         },
-        error: (err: any) => {
+        error: (err: { message?: string }) => {
           this.isTogglingStatus = false;
           this.statusModalError = err?.message || 'Failed to update status';
           this.cdr.detectChanges();
@@ -535,7 +535,7 @@ export class UserManagementComponent implements OnInit {
       .resendInvite(user.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200) {
             this.notificationService.show(
               res.message || 'Invitation email sent.',

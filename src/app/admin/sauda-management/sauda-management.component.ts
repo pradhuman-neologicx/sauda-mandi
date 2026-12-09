@@ -26,6 +26,7 @@ import { forkJoin, of } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
+  AmendmentStatus,
   BrokerageBillingMode,
   BuyerRecord,
   ChamberConfig,
@@ -36,10 +37,12 @@ import {
   PackagingUomRecord,
   RevisionDiff,
   RevisionEntry,
+  SaudaAmendmentApiItem,
   SaudaApiItem,
   SaudaApiType,
   SaudaCreateItemPayload,
   SaudaCreatePayload,
+  SaudaRawRevision,
   SaudaRecord,
   SaudaService,
   SaudaStatus,
@@ -56,6 +59,7 @@ import {
   ProductApiItem,
 } from 'src/app/core/services/masters.service';
 import { JwtService } from 'src/app/core/services/jwt.service';
+import { ApiEnvelope } from 'src/app/core/services/api.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
 export interface SaudaAmendmentHistoryItem {
@@ -327,12 +331,12 @@ export class SaudaManagementComponent implements OnInit {
         finalize(() => this.cdr.detectChanges()),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           const data = res?.data ?? res ?? {};
           const rawFirms = Array.isArray(data.firms) ? data.firms : [];
           const rawParties = Array.isArray(data.parties) ? data.parties : [];
 
-          this.lookupFirms = rawFirms.map((f: any) => ({
+          this.lookupFirms = rawFirms.map((f) => ({
             id: Number(f.id),
             name: f.name || '',
           }));
@@ -353,10 +357,10 @@ export class SaudaManagementComponent implements OnInit {
           ];
           this.syncFormSelectOptions(this.isEditMode ? this.selectedSauda : null);
 
-          this.lookupParties = rawParties.map((p: any) => ({
+          this.lookupParties = rawParties.map((p) => ({
             id: Number(p.id),
             name: p.name || '',
-            default_credit_days: p.default_credit_days ?? null,
+            default_credit_days: (p as { default_credit_days?: number | null }).default_credit_days ?? null,
           }));
           this.allPartyOptions = this.lookupParties.map((p) => p.name);
           this.sellerOptions = this.allPartyOptions;
@@ -399,15 +403,15 @@ export class SaudaManagementComponent implements OnInit {
         finalize(() => this.cdr.detectChanges()),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           const items: ProductApiItem[] =
-            res?.data?.items || (Array.isArray(res?.data) ? res.data : []);
+            res?.data?.items || (Array.isArray(res?.data) ? (res.data as unknown as ProductApiItem[]) : []);
           this.setProductOptionsFromApi(items);
         },
       });
   }
 
-  private setProductOptionsFromApi(items: any[]): void {
+  private setProductOptionsFromApi(items: ProductApiItem[]): void {
     const mapped: InventoryCommodityOption[] = [];
     this.lookupProducts = [];
 
@@ -497,20 +501,25 @@ export class SaudaManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          if (res?.status === 200 && res?.data) {
+        next: (res: ApiEnvelope) => {
+          const resData = res?.data as {
+            items?: SaudaApiItem[];
+            pagination?: { total?: number; current_page?: number; per_page?: number };
+            counters?: { total?: number; all?: number; brokerage?: number; purchase?: number; sales?: number; forward?: number };
+          } | SaudaApiItem[] | undefined;
+          if (res?.status === 200 && resData) {
             const rawItems: SaudaApiItem[] =
-              res.data.items || (Array.isArray(res.data) ? res.data : []);
+              (!Array.isArray(resData) ? resData.items : undefined) || (Array.isArray(resData) ? resData : []);
             const mapped = rawItems.map((item) => this.mapSauda(item));
             this.allSaudas = mapped;
             this.filteredSaudas = mapped;
 
-            const pagination = res.data.pagination;
+            const pagination = !Array.isArray(resData) ? resData.pagination : undefined;
             this.totalSaudas = pagination?.total ?? mapped.length;
             this.page = pagination?.current_page ?? this.page;
             this.itemsPerPageCount = pagination?.per_page ?? perPage;
 
-            const counters = res.data.counters;
+            const counters = !Array.isArray(resData) ? resData.counters : undefined;
             if (counters) {
               this.totalActiveCount =
                 counters.total ?? counters.all ?? this.totalSaudas;
@@ -735,7 +744,7 @@ export class SaudaManagementComponent implements OnInit {
       createdBy,
       createdAt: item.created_at || '',
       updatedAt: item.updated_at || '',
-      amendmentStatus: (item.amendment_status || 'None') as any,
+      amendmentStatus: (item.amendment_status || 'None') as AmendmentStatus,
       pendingAmendmentId:
         item.pending_amendment_id ??
         (item.pending_amendment?.id ? Number(item.pending_amendment.id) : null),
@@ -1578,8 +1587,8 @@ export class SaudaManagementComponent implements OnInit {
         finalize(() => this.cdr.detectChanges()),
       )
       .subscribe({
-        next: (res: any) => {
-          const raw = res?.data ?? res;
+        next: (res: ApiEnvelope) => {
+          const raw = (res?.data ?? res) as SaudaApiItem | undefined;
           if (res?.status === 200 && raw && raw.id) {
             const latest = this.mapSauda(raw);
             this.selectedSauda = latest;
@@ -1661,8 +1670,13 @@ export class SaudaManagementComponent implements OnInit {
     this.saudaForm.get('revisionReason')?.updateValueAndValidity();
   }
 
-  private formatApiError(err: any, fallback: string): string {
-    const fieldErrors = err?.validationErrors || err?.error?.errors;
+  private formatApiError(err: unknown, fallback: string): string {
+    const httpErr = err as {
+      validationErrors?: Record<string, string[] | string>;
+      error?: { errors?: Record<string, string[] | string>; message?: string };
+      message?: string;
+    } | undefined;
+    const fieldErrors = httpErr?.validationErrors || httpErr?.error?.errors;
     if (fieldErrors && typeof fieldErrors === 'object') {
       const messages = Object.entries(fieldErrors).flatMap(([field, msgs]) => {
         const list = Array.isArray(msgs) ? msgs : [msgs];
@@ -1676,7 +1690,7 @@ export class SaudaManagementComponent implements OnInit {
         return messages.join(' | ');
       }
     }
-    return err?.error?.message || err?.message || fallback;
+    return httpErr?.error?.message || httpErr?.message || fallback;
   }
 
   private scrollToTopOfForm(): void {
@@ -1731,7 +1745,7 @@ export class SaudaManagementComponent implements OnInit {
 
     const saudaType = v.saudaType as SaudaApiType;
     const items: SaudaCreateItemPayload[] = (v.commodityItems || []).map(
-      (c: any) => ({
+      (c: { productId?: unknown; actualWeight?: unknown; rate?: unknown }) => ({
         product_id: Number(c.productId),
         weight_qtl: Number(c.actualWeight),
         rate_per_kg: Number(c.rate),
@@ -1794,7 +1808,7 @@ export class SaudaManagementComponent implements OnInit {
           }),
         )
         .subscribe({
-          next: (res: any) => {
+          next: (res: ApiEnvelope) => {
             this.notificationService.show(
               res?.message ||
                 (isOpsExecutive
@@ -1806,7 +1820,7 @@ export class SaudaManagementComponent implements OnInit {
             this.viewMode = 'listing';
             this.loadSaudas();
           },
-          error: (err: any) => {
+          error: (err: unknown) => {
             this.formError = this.formatApiError(
               err,
               isOpsExecutive
@@ -1829,7 +1843,7 @@ export class SaudaManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notificationService.show(
             res?.message || 'Sauda created successfully.',
             'success',
@@ -1839,7 +1853,7 @@ export class SaudaManagementComponent implements OnInit {
           this.page = 1;
           this.loadSaudas();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.formError = this.formatApiError(err, 'Failed to create Sauda.');
           this.scrollToTopOfForm();
         },
@@ -1860,7 +1874,7 @@ export class SaudaManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notificationService.show(
             res?.message || 'Forward Sauda executed successfully.',
             'success',
@@ -1868,7 +1882,7 @@ export class SaudaManagementComponent implements OnInit {
           );
           this.loadSaudas();
           if (this.selectedSauda && this.selectedSauda.id === sauda.id) {
-            const raw = res?.data;
+            const raw = res?.data as SaudaApiItem | undefined;
             if (raw && raw.id) {
               this.selectedSauda = this.mapSauda(raw);
             } else {
@@ -1879,8 +1893,8 @@ export class SaudaManagementComponent implements OnInit {
                   finalize(() => this.cdr.detectChanges()),
                 )
                 .subscribe({
-                  next: (detailRes: any) => {
-                    const detailRaw = detailRes?.data ?? detailRes;
+                  next: (detailRes: ApiEnvelope) => {
+                    const detailRaw = (detailRes?.data ?? detailRes) as SaudaApiItem | undefined;
                     if (detailRes?.status === 200 && detailRaw?.id) {
                       this.selectedSauda = this.mapSauda(detailRaw);
                     }
@@ -1954,8 +1968,8 @@ export class SaudaManagementComponent implements OnInit {
         finalize(() => this.cdr.detectChanges()),
       )
       .subscribe({
-        next: (res: any) => {
-          const raw = res?.data ?? res;
+        next: (res: ApiEnvelope) => {
+          const raw = (res?.data ?? res) as SaudaApiItem | undefined;
           if (raw && raw.id) {
             const mapped = this.mapSauda(raw);
             if (mode === 'edit') {
@@ -1994,26 +2008,26 @@ export class SaudaManagementComponent implements OnInit {
         }),
       )
       .subscribe(({ revisions, amendments }) => {
+        const revData = revisions?.data as { items?: SaudaRawRevision[]; revisions?: SaudaRawRevision[] } | SaudaRawRevision[] | undefined;
         const rawRevs =
-          revisions?.data?.items ||
-          revisions?.data?.revisions ||
-          (Array.isArray(revisions?.data) ? revisions.data : []) ||
+          (!Array.isArray(revData) ? revData?.items || revData?.revisions : undefined) ||
+          (Array.isArray(revData) ? revData : []) ||
           [];
         this.revisionsList = (Array.isArray(rawRevs) ? rawRevs : []).map(
-          (r: any, idx: number) => this.mapRevisionEntry(r, idx),
+          (r: SaudaRawRevision, idx: number) => this.mapRevisionEntry(r, idx),
         );
         if (this.selectedSauda) {
           this.selectedSauda.revisions = this.revisionsList;
         }
 
+        const amendData = amendments?.data as { items?: SaudaAmendmentApiItem[]; amendments?: SaudaAmendmentApiItem[] } | SaudaAmendmentApiItem[] | undefined;
         const rawAmends =
-          amendments?.data?.items ||
-          amendments?.data?.amendments ||
-          (Array.isArray(amendments?.data) ? amendments.data : []) ||
+          (!Array.isArray(amendData) ? amendData?.items || amendData?.amendments : undefined) ||
+          (Array.isArray(amendData) ? amendData : []) ||
           [];
         this.amendmentHistoryList = (
           Array.isArray(rawAmends) ? rawAmends : []
-        ).map((a: any, idx: number) => this.mapAmendmentHistoryItem(a, idx));
+        ).map((a: SaudaAmendmentApiItem, idx: number) => this.mapAmendmentHistoryItem(a, idx));
         this.isRevisionLoading = false;
         this.cdr.detectChanges();
       });
@@ -2025,41 +2039,45 @@ export class SaudaManagementComponent implements OnInit {
     return isNaN(d.getTime()) ? String(value) : d.toLocaleString();
   }
 
-  private mapDiffChanges(rawChanges: any): RevisionDiff[] {
+  private mapDiffChanges(rawChanges: unknown): RevisionDiff[] {
     if (Array.isArray(rawChanges)) {
-      return rawChanges.map((c: any) => ({
-        field: String(c.field ?? c.key ?? c.attribute ?? '—'),
-        oldValue:
-          c.oldValue !== undefined
-            ? String(c.oldValue ?? '—')
-            : c.old_value !== undefined
-              ? String(c.old_value ?? '—')
-              : String(c.old ?? '—'),
-        newValue:
-          c.newValue !== undefined
-            ? String(c.newValue ?? '—')
-            : c.new_value !== undefined
-              ? String(c.new_value ?? '—')
-              : String(c.new ?? '—'),
-      }));
+      return rawChanges.map((item) => {
+        const c = (item ?? {}) as Record<string, unknown>;
+        return {
+          field: String(c['field'] ?? c['key'] ?? c['attribute'] ?? '—'),
+          oldValue:
+            c['oldValue'] !== undefined
+              ? String(c['oldValue'] ?? '—')
+              : c['old_value'] !== undefined
+                ? String(c['old_value'] ?? '—')
+                : String(c['old'] ?? '—'),
+          newValue:
+            c['newValue'] !== undefined
+              ? String(c['newValue'] ?? '—')
+              : c['new_value'] !== undefined
+                ? String(c['new_value'] ?? '—')
+                : String(c['new'] ?? '—'),
+        };
+      });
     }
     if (rawChanges && typeof rawChanges === 'object') {
-      return Object.entries(rawChanges).map(([field, val]: [string, any]) => ({
-        field,
-        oldValue:
-          val && typeof val === 'object'
-            ? String(val.old ?? val.old_value ?? val.from ?? '—')
-            : '—',
-        newValue:
-          val && typeof val === 'object'
-            ? String(val.new ?? val.new_value ?? val.to ?? '—')
-            : String(val ?? '—'),
-      }));
+      return Object.entries(rawChanges as Record<string, unknown>).map(([field, rawVal]) => {
+        const val = (typeof rawVal === 'object' && rawVal !== null
+          ? rawVal
+          : null) as Record<string, unknown> | null;
+        return {
+          field,
+          oldValue: val ? String(val['old'] ?? val['old_value'] ?? val['from'] ?? '—') : '—',
+          newValue: val
+            ? String(val['new'] ?? val['new_value'] ?? val['to'] ?? '—')
+            : String(rawVal ?? '—'),
+        };
+      });
     }
     return [];
   }
 
-  private mapRevisionEntry(r: any, idx: number): RevisionEntry {
+  private mapRevisionEntry(r: SaudaRawRevision, idx: number): RevisionEntry {
     const version = Number(r?.version ?? r?.revision_number ?? idx + 1);
     const changedBy =
       (typeof r?.changed_by === 'object' ? r.changed_by?.name : r?.changed_by) ||
@@ -2085,11 +2103,11 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   private mapAmendmentHistoryItem(
-    a: any,
+    a: SaudaAmendmentApiItem,
     idx: number,
   ): SaudaAmendmentHistoryItem {
     const makerName =
-      a?.maker?.name ||
+      (typeof a?.maker === 'object' ? a.maker?.name : a?.maker) ||
       a?.requested_by?.name ||
       (typeof a?.created_by === 'object'
         ? a.created_by?.name
@@ -2119,7 +2137,7 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   private mapPendingAmendmentRecord(
-    raw: any,
+    raw: SaudaAmendmentApiItem,
     fallbackSaudaId: string,
     fallbackSaudaNo: string,
   ) {
@@ -2128,15 +2146,14 @@ export class SaudaManagementComponent implements OnInit {
       saudaId: String(raw?.sauda?.id ?? raw?.sauda_id ?? fallbackSaudaId),
       saudaNo: String(raw?.sauda?.sauda_no || fallbackSaudaNo),
       maker: String(
-        raw?.maker?.name ||
-          (typeof raw?.maker === 'string' ? raw.maker : '') ||
+        (typeof raw?.maker === 'object' ? raw.maker?.name : raw?.maker) ||
           'Operations Executive',
       ),
       submittedAt: this.formatAuditTimestamp(
         raw?.submitted_at || raw?.created_at,
       ),
       reason: String(raw?.reason || '—'),
-      proposedPayload: raw?.payload || raw,
+      proposedPayload: raw?.payload || (raw as unknown as Record<string, unknown>),
       status: (raw?.status || 'Pending Approval') as
         | 'Pending Approval'
         | 'Approved'
@@ -2184,8 +2201,8 @@ export class SaudaManagementComponent implements OnInit {
           }),
         )
         .subscribe({
-          next: (res: any) => {
-            const raw = res?.data ?? res;
+          next: (res: ApiEnvelope) => {
+            const raw = (res?.data ?? res) as SaudaAmendmentApiItem | undefined;
             if (res?.status === 200 && raw && raw.id && this.selectedSauda) {
               this.selectedSauda = {
                 ...this.selectedSauda,
@@ -2200,7 +2217,7 @@ export class SaudaManagementComponent implements OnInit {
             this.isReviewLoading = false;
             this.cdr.detectChanges();
           },
-          error: (err: any) => {
+          error: (err: unknown) => {
             this.reviewError = this.formatApiError(
               err,
               'Failed to load amendment details.',
@@ -2232,7 +2249,7 @@ export class SaudaManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notificationService.show(
             res?.message || 'Amendment approved successfully.',
             'success',
@@ -2241,7 +2258,7 @@ export class SaudaManagementComponent implements OnInit {
           this.closeAllModals();
           this.loadSaudas();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.reviewError = this.formatApiError(
             err,
             'Failed to approve amendment.',
@@ -2283,7 +2300,7 @@ export class SaudaManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notificationService.show(
             res?.message || 'Amendment rejected successfully.',
             'success',
@@ -2292,7 +2309,7 @@ export class SaudaManagementComponent implements OnInit {
           this.closeAllModals();
           this.loadSaudas();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.reviewError = this.formatApiError(
             err,
             'Failed to reject amendment.',
@@ -2341,7 +2358,7 @@ export class SaudaManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notificationService.show(
             res?.message || 'Sauda voided successfully.',
             'success',
@@ -2350,8 +2367,9 @@ export class SaudaManagementComponent implements OnInit {
           this.closeAllModals();
           this.loadSaudas();
         },
-        error: (err: any) => {
-          this.voidError = err?.error?.message || 'Failed to void Sauda.';
+        error: (err: unknown) => {
+          const httpErr = err as { error?: { message?: string } } | undefined;
+          this.voidError = httpErr?.error?.message || 'Failed to void Sauda.';
         },
       });
   }
@@ -2439,7 +2457,7 @@ export class SaudaManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 || res?.status === 201) {
             const createdId = res?.data?.id ? Number(res.data.id) : null;
             this.loadLookups();
@@ -2465,7 +2483,7 @@ export class SaudaManagementComponent implements OnInit {
             this.partyError = res?.message || 'Failed to add party.';
           }
         },
-        error: (err: any) => {
+        error: (err: { error?: { message?: string }; message?: string }) => {
           this.partyError =
             err?.error?.message || err?.message || 'Failed to add party.';
         },

@@ -191,7 +191,7 @@ export class PartyMangementComponent implements OnInit {
       })
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const items: PartyApiItem[] = res.data.items || [];
             this.filteredParties = items.map((item) => this.mapParty(item));
@@ -319,7 +319,7 @@ export class PartyMangementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isSubmitting = false;
           if (res?.status === 200 || res?.status === 201) {
             this.notificationService.show(
@@ -335,7 +335,7 @@ export class PartyMangementComponent implements OnInit {
             this.cdr.detectChanges();
           }
         },
-        error: (err: any) => {
+        error: (err: { message?: string }) => {
           this.isSubmitting = false;
           this.modalError = err?.message || 'Failed to add party.';
           this.cdr.detectChanges();
@@ -360,7 +360,7 @@ export class PartyMangementComponent implements OnInit {
       .getPartyById(party.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const latest = this.mapParty(res.data);
             this.editingPartyName = latest.name;
@@ -395,7 +395,7 @@ export class PartyMangementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isSubmitting = false;
           if (res?.status === 200) {
             this.notificationService.show(
@@ -411,7 +411,7 @@ export class PartyMangementComponent implements OnInit {
             this.cdr.detectChanges();
           }
         },
-        error: (err: any) => {
+        error: (err: { message?: string }) => {
           this.isSubmitting = false;
           this.modalError = err?.message || 'Failed to update party.';
           this.cdr.detectChanges();
@@ -448,7 +448,7 @@ export class PartyMangementComponent implements OnInit {
       .updatePartyStatus(party.id, nextStatus)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200) {
             this.notificationService.show(
               res.message || 'Party status updated.',
@@ -467,7 +467,7 @@ export class PartyMangementComponent implements OnInit {
       .updatePartyStatus(party.id, nextStatus)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200) {
             this.notificationService.show(
               res.message || 'Party status updated.',

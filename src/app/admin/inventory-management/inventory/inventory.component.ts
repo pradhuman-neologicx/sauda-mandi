@@ -29,9 +29,170 @@ import {
 import {
   GodownApiItem,
   MastersService,
+  WarehouseApiItem,
 } from '../../../core/services/masters.service';
+import { ApiEnvelope } from '../../../core/services/api.service';
 import { NotificationService } from '../../../core/services/notificationnew.service';
 import { JwtService } from '../../../core/services/jwt.service';
+
+interface NamedRef {
+  id?: number | string | null;
+  name?: string | null;
+  role?: string | null;
+  is_active?: boolean;
+  party?: { id?: number | string | null; name?: string | null } | null;
+  sub_category?: { category_id?: number | string | null; name?: string | null } | null;
+}
+
+interface StockLotApiItem {
+  id?: number | string;
+  lot_id?: number | string;
+  warehouse_id?: number | string | null;
+  warehouse_name?: string | null;
+  warehouse?: NamedRef | null;
+  is_active_warehouse?: boolean;
+  product_id?: number | string | null;
+  product_name?: string | null;
+  product?: NamedRef | null;
+  commodity?: string | null;
+  commodity_name?: string | null;
+  party?: NamedRef | null;
+  party_name?: string | null;
+  counterparty_name?: string | null;
+  warehouse_owner_party?: NamedRef | null;
+  warehouse_owner_party_name?: string | null;
+  firm?: NamedRef | null;
+  firm_name?: string | null;
+  client_firm?: string | null;
+  godown_id?: number | string | null;
+  godown_name?: string | null;
+  godown?: NamedRef | null;
+  chamber_id?: number | string | null;
+  chamber_name?: string | null;
+  chamber?: NamedRef | null;
+  stack_no?: string | null;
+  stack_number?: string | null;
+  stack?: { stack_no?: string | null } | null;
+  uom?: NamedRef | null;
+  uom_name?: string | null;
+  packaging_uom?: string | null;
+  available_units?: number | string | null;
+  available_bags?: number | string | null;
+  units?: number | string | null;
+  quantity?: number | string | null;
+  qty?: number | string | null;
+  available_qtl?: number | string | null;
+  available_weight_qtl?: number | string | null;
+  available_qty_qtl?: number | string | null;
+  quantity_qtl?: number | string | null;
+  weight_qtl?: number | string | null;
+  stock_qtl?: number | string | null;
+  total_weight_qtl?: number | string | null;
+  qtl?: number | string | null;
+  available_weight_mt?: number | string | null;
+  available_weight?: number | string | null;
+  category_id?: number | string | null;
+  category?: NamedRef | null;
+  category_name?: string | null;
+  sub_category?: NamedRef | null;
+  sub_category_name?: string | null;
+  avg_weight_kg?: number | string | null;
+  average_weight_kg?: number | string | null;
+  min_stock_qtl?: number | string | null;
+  min_threshold_qtl?: number | string | null;
+  min_threshold_mt?: number | string | null;
+  updated_at?: string | null;
+  last_updated?: string | null;
+}
+
+interface StockMovementApiItem extends StockLotApiItem {
+  direction?: string | null;
+  movement_direction?: string | null;
+  movement_no?: string | null;
+  movement_number?: string | null;
+  movement_type?: string | null;
+  ref_no?: string | null;
+  reference_no?: string | null;
+  reference?: string | null;
+  source_ref?: string | null;
+  source_reference?: string | null;
+  source_type?: string | null;
+  source_id?: number | string | null;
+  sauda_no?: string | null;
+  truck_no?: string | null;
+  truck_number?: string | null;
+  truck_ref?: string | null;
+  truck?: { vehicle_no?: string | null; truck_no?: string | null } | null;
+  vehicle_no?: string | null;
+  movement_date?: string | null;
+  date?: string | null;
+  recorded_at?: string | null;
+  created_at?: string | null;
+  recorded_by?: NamedRef | string | null;
+  created_by?: NamedRef | string | null;
+  created_by_name?: string | null;
+  remarks?: string | null;
+  notes?: string | null;
+  maker_checker_details?: string | null;
+  balance_units_after?: number | string | null;
+  balance_after_units?: number | string | null;
+  stock_balance_units_after?: number | string | null;
+  balance_qtl_after?: number | string | null;
+  balance_weight_qtl_after?: number | string | null;
+  balance_after_qtl?: number | string | null;
+  stock_balance_qtl_after?: number | string | null;
+  stock_balance_weight_mt_after?: number | string | null;
+  weight_mt?: number | string | null;
+  total_weight_mt?: number | string | null;
+  weight?: number | string | null;
+  adjustment_type?: string | null;
+  stock_adjustment_id?: number | string | null;
+  adjustment_id?: number | string | null;
+  reference_id?: number | string | null;
+  adj_no?: string | null;
+  stock_adjustment_no?: string | null;
+  reason?: string | null;
+  status?: string | null;
+  checker_name?: string | null;
+  approved_by_name?: string | null;
+  checker_role?: string | null;
+}
+
+interface StockAdjustmentApiItem extends StockLotApiItem {
+  total_weight_mt?: number | string | null;
+  adjustment_type?: string | null;
+  adj_no?: string | null;
+  adjustment_no?: string | null;
+  reference_no?: string | null;
+  godown_chamber_id?: number | string | null;
+  godown_chamber?: NamedRef | null;
+  godown_stack?: { stack_no?: string | null } | null;
+  reason?: string | null;
+  adjustment_date?: string | null;
+  date?: string | null;
+  submitted_at?: string | null;
+  created_at?: string | null;
+  maker_id?: number | string | null;
+  maker?: NamedRef | null;
+  maker_name?: string | null;
+  maker_role?: string | null;
+  created_by?: NamedRef | string | null;
+  created_by_name?: string | null;
+  checker?: NamedRef | null;
+  checker_name?: string | null;
+  checker_role?: string | null;
+  reviewed_by?: NamedRef | null;
+  approved_by?: NamedRef | null;
+  approved_by_name?: string | null;
+  rejected_by?: NamedRef | null;
+  rejected_by_name?: string | null;
+  reviewed_at?: string | null;
+  approved_at?: string | null;
+  rejected_at?: string | null;
+  decided_at?: string | null;
+  rejection_reason?: string | null;
+  status?: string | null;
+}
 
 interface CommodityWarehouseLot {
   warehouseId: string;
@@ -328,12 +489,12 @@ export class InventoryComponent implements OnInit {
         finalize(() => this.cdr.detectChanges()),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           const data = res?.data ?? res ?? {};
 
           const rawParties = Array.isArray(data.parties) ? data.parties : [];
           this.lookupParties = rawParties
-            .map((p: any) => ({
+            .map((p) => ({
               id: Number(p.id),
               name: (p.name || '').trim(),
             }))
@@ -347,7 +508,7 @@ export class InventoryComponent implements OnInit {
           const rawWarehouses = Array.isArray(data.warehouses)
             ? data.warehouses
             : [];
-          this.lookupWarehouses = rawWarehouses.map((w: any) => ({
+          this.lookupWarehouses = rawWarehouses.map((w) => ({
             id: Number(w.id),
             name: (w.name || '').trim(),
             isActive: w.is_active !== false,
@@ -357,7 +518,7 @@ export class InventoryComponent implements OnInit {
                 : w.party?.id != null
                   ? Number(w.party.id)
                   : null,
-            partyName: w.party?.name ?? w.party_name ?? '',
+            partyName: w.party?.name ?? (w as { party_name?: string }).party_name ?? '',
           }));
           this.warehouses = this.lookupWarehouses.map((w) => ({
             id: String(w.id),
@@ -367,7 +528,7 @@ export class InventoryComponent implements OnInit {
 
           const rawProducts = Array.isArray(data.products) ? data.products : [];
           this.lookupProducts = rawProducts
-            .map((p: any) => ({
+            .map((p) => ({
               id: Number(p.id),
               name: (p.name || '').trim(),
             }))
@@ -384,7 +545,7 @@ export class InventoryComponent implements OnInit {
 
           const rawFirms = Array.isArray(data.firms) ? data.firms : [];
           this.lookupFirms = rawFirms
-            .map((f: any) => ({
+            .map((f) => ({
               id: Number(f.id),
               name: (f.name || '').trim(),
             }))
@@ -397,7 +558,7 @@ export class InventoryComponent implements OnInit {
 
           const rawUoms = Array.isArray(data.uoms) ? data.uoms : [];
           if (rawUoms.length > 0) {
-            this.packagingUomRecords = rawUoms.map((u: any) => ({
+            this.packagingUomRecords = rawUoms.map((u) => ({
               id: String(u.id),
               name: (u.name || '').trim(),
               bagQuantity: Number(u.bag_quantity ?? 0) || 0,
@@ -425,11 +586,11 @@ export class InventoryComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
         catchError(() => of(null)),
       )
-      .subscribe((res: any) => {
+      .subscribe((res) => {
         const rawGodowns: GodownApiItem[] =
           res?.data?.items ??
           res?.data?.data ??
-          (Array.isArray(res?.data) ? res.data : []);
+          (Array.isArray(res?.data) ? (res.data as unknown as GodownApiItem[]) : []);
         if (Array.isArray(rawGodowns) && rawGodowns.length > 0) {
           this.setGodownsFromApi(rawGodowns);
         }
@@ -474,15 +635,20 @@ export class InventoryComponent implements OnInit {
     this.chamberStacksMap = stacksMap;
   }
 
-  private extractArrayFromResponse(res: any, fallbackKeys: string[] = []): any[] {
-    if (Array.isArray(res)) return res;
-    if (Array.isArray(res?.data?.items)) return res.data.items;
+  private extractArrayFromResponse<T = Record<string, unknown>>(res: unknown, fallbackKeys: string[] = []): T[] {
+    if (Array.isArray(res)) return res as T[];
+    const obj = (res ?? {}) as Record<string, unknown>;
+    const dataObj =
+      typeof obj['data'] === 'object' && obj['data'] !== null
+        ? (obj['data'] as Record<string, unknown>)
+        : null;
+    if (dataObj && Array.isArray(dataObj['items'])) return dataObj['items'] as T[];
     for (const key of fallbackKeys) {
-      if (Array.isArray(res?.data?.[key])) return res.data[key];
-      if (Array.isArray(res?.[key])) return res[key];
+      if (dataObj && Array.isArray(dataObj[key])) return dataObj[key] as T[];
+      if (Array.isArray(obj[key])) return obj[key] as T[];
     }
-    if (Array.isArray(res?.data?.data)) return res.data.data;
-    if (Array.isArray(res?.data)) return res.data;
+    if (dataObj && Array.isArray(dataObj['data'])) return dataObj['data'] as T[];
+    if (Array.isArray(obj['data'])) return obj['data'] as T[];
     return [];
   }
 
@@ -500,7 +666,7 @@ export class InventoryComponent implements OnInit {
     return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
   }
 
-  private mapStockLotToInventoryRecord(item: any): InventoryRecord {
+  private mapStockLotToInventoryRecord(item: StockLotApiItem): InventoryRecord {
     const warehouseIdNum = Number(item.warehouse_id ?? item.warehouse?.id ?? 0);
     const warehouseId = warehouseIdNum ? String(warehouseIdNum) : '';
     const warehouseLookup = this.lookupWarehouses.find(
@@ -661,7 +827,7 @@ export class InventoryComponent implements OnInit {
     };
   }
 
-  private mapMovementItem(m: any): StockMovementRecord {
+  private mapMovementItem(m: StockMovementApiItem): StockMovementRecord {
     const rawDirection = String(
       m.direction ??
         m.movement_direction ??
@@ -808,16 +974,18 @@ export class InventoryComponent implements OnInit {
     this.inventoryService
       .getStock({ ...baseParams, page: 1 })
       .pipe(
-        switchMap((firstRes: any) => {
-          const firstItems = this.extractArrayFromResponse(firstRes, [
+        switchMap((firstRes: ApiEnvelope) => {
+          const firstItems = this.extractArrayFromResponse<StockLotApiItem>(firstRes, [
             'lots',
             'stock',
           ]);
-          const pagination =
-            firstRes?.data?.pagination ??
-            firstRes?.meta ??
-            firstRes?.data?.meta ??
-            null;
+          const dataObj = (firstRes?.data ?? {}) as Record<string, unknown>;
+          const pagination = (
+            dataObj['pagination'] ??
+            firstRes?.['meta'] ??
+            dataObj['meta'] ??
+            null
+          ) as { last_page?: number } | null;
           const lastPage = Math.min(Number(pagination?.last_page ?? 1), 10);
 
           if (lastPage <= 1) {
@@ -838,7 +1006,7 @@ export class InventoryComponent implements OnInit {
               for (const res of restResponses) {
                 if (res) {
                   allItems.push(
-                    ...this.extractArrayFromResponse(res, ['lots', 'stock']),
+                    ...this.extractArrayFromResponse<StockLotApiItem>(res, ['lots', 'stock']),
                   );
                 }
               }
@@ -853,7 +1021,7 @@ export class InventoryComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (rawItems: any[]) => {
+        next: (rawItems: StockLotApiItem[]) => {
           this.inventoryList = rawItems.map((item) =>
             this.mapStockLotToInventoryRecord(item),
           );
@@ -905,16 +1073,18 @@ export class InventoryComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const rawItems = this.extractArrayFromResponse(res, ['movements']);
+        next: (res: ApiEnvelope) => {
+          const rawItems = this.extractArrayFromResponse<StockMovementApiItem>(res, ['movements']);
           const mapped = rawItems.map((m) => this.mapMovementItem(m));
           this.stockMovements = mapped;
           this.filteredMovements = mapped;
 
-          const pagination =
-            res?.data?.pagination ?? res?.meta ?? res?.data?.meta ?? null;
+          const dataObj = (res?.data ?? {}) as Record<string, unknown>;
+          const pagination = (
+            dataObj['pagination'] ?? res?.['meta'] ?? dataObj['meta'] ?? null
+          ) as { total?: number; current_page?: number; per_page?: number } | null;
           this.totalMovements = Number(
-            pagination?.total ?? res?.total ?? mapped.length,
+            pagination?.total ?? res?.['total'] ?? mapped.length,
           );
           this.movPage = Number(pagination?.current_page ?? this.movPage);
           this.movPageSize = Number(pagination?.per_page ?? perPage);
@@ -945,7 +1115,12 @@ export class InventoryComponent implements OnInit {
     }
   }
 
-  private mapStockAdjustmentItem(item: any): StockAdjustmentViewRecord {
+  private mapStockAdjustmentItem(item: StockAdjustmentApiItem): StockAdjustmentRecord & {
+    partyName?: string;
+    makerId?: number | null;
+    stockAdjustmentId?: number | string | null;
+    isMovementLedger?: boolean;
+  } {
     const units = Number(item.units ?? item.quantity ?? 0) || 0;
     const weightQtl =
       Number(item.weight_qtl ?? item.total_weight_qtl ?? item.total_weight_mt ?? 0) ||
@@ -1088,7 +1263,7 @@ export class InventoryComponent implements OnInit {
   }
 
   private mapAdjustmentMovementToViewRecord(
-    m: any,
+    m: StockMovementApiItem,
   ): StockAdjustmentViewRecord {
     const mappedMov = this.mapMovementItem(m);
     const isDecrease =
@@ -1192,26 +1367,29 @@ export class InventoryComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const rawItems = this.extractArrayFromResponse(res, [
-            'adjustments',
-            'stock_adjustments',
-            'movements',
-          ]);
+        next: (res: ApiEnvelope) => {
           const mapped =
             this.adjSubView === 'pending'
-              ? rawItems.map((item) => this.mapStockAdjustmentItem(item))
-              : rawItems.map((item) =>
-                  this.mapAdjustmentMovementToViewRecord(item),
-                );
+              ? this.extractArrayFromResponse<StockAdjustmentApiItem>(res, [
+                  'adjustments',
+                  'stock_adjustments',
+                  'movements',
+                ]).map((item) => this.mapStockAdjustmentItem(item))
+              : this.extractArrayFromResponse<StockMovementApiItem>(res, [
+                  'adjustments',
+                  'stock_adjustments',
+                  'movements',
+                ]).map((item) => this.mapAdjustmentMovementToViewRecord(item));
 
           this.stockAdjustments = mapped;
           this.filteredAdjustments = mapped;
 
-          const pagination =
-            res?.data?.pagination ?? res?.meta ?? res?.data?.meta ?? null;
+          const dataObj = (res?.data ?? {}) as Record<string, unknown>;
+          const pagination = (
+            dataObj['pagination'] ?? res?.['meta'] ?? dataObj['meta'] ?? null
+          ) as { total?: number; current_page?: number; per_page?: number } | null;
           this.totalAdjustments = Number(
-            pagination?.total ?? res?.total ?? mapped.length,
+            pagination?.total ?? res?.['total'] ?? mapped.length,
           );
           this.adjPage = Number(pagination?.current_page ?? this.adjPage);
           this.adjPageSize = Number(pagination?.per_page ?? perPage);
@@ -1553,14 +1731,14 @@ export class InventoryComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           // Guard against stale async response if user changed party meanwhile
           if (Number(this.createAdjForm.partyId) !== pidNum) return;
 
-          const rawList = this.extractArrayFromResponse(res, ['warehouses']);
+          const rawList = this.extractArrayFromResponse<WarehouseApiItem>(res, ['warehouses']);
           this.availableWarehouses = rawList
-            .filter((w: any) => w.is_active !== false)
-            .map((w: any) => ({
+            .filter((w) => w.is_active !== false)
+            .map((w) => ({
               id: String(w.id),
               name: String(w.name || '').trim(),
               isActive: w.is_active !== false,
@@ -2078,7 +2256,7 @@ export class InventoryComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notification.show(
             res?.message || 'Stock adjustment request submitted.',
             'success',
@@ -2090,7 +2268,7 @@ export class InventoryComponent implements OnInit {
           this.adjPage = 1;
           this.loadStockAdjustments();
         },
-        error: (err: any) => {
+        error: (err: { validationErrors?: Record<string, string[] | string>; message?: string; error?: { message?: string } }) => {
           const valErrors = err?.validationErrors;
           if (valErrors && typeof valErrors === 'object') {
             const fieldMap: Record<string, keyof typeof this.createAdjErrors> = {
@@ -2164,10 +2342,11 @@ export class InventoryComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const item = res?.data?.adjustment ?? res?.data ?? res ?? null;
+        next: (res: ApiEnvelope) => {
+          const resData = res?.data as { adjustment?: StockAdjustmentApiItem } | StockAdjustmentApiItem | undefined;
+          const item = (resData && !Array.isArray(resData) && 'adjustment' in resData ? resData.adjustment : resData) ?? null;
           if (item && typeof item === 'object' && !Array.isArray(item)) {
-            this.selectedAdj = this.mapStockAdjustmentItem(item);
+            this.selectedAdj = this.mapStockAdjustmentItem(item as StockAdjustmentApiItem);
           }
         },
         error: () => {
@@ -2200,7 +2379,7 @@ export class InventoryComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notification.show(
             res?.message || 'Stock adjustment approved and inventory updated.',
             'success',
@@ -2211,7 +2390,7 @@ export class InventoryComponent implements OnInit {
           this.loadCurrentStock();
           this.loadStockMovements();
         },
-        error: (err: any) => {
+        error: (err: { message?: string; error?: { message?: string } }) => {
           const msg =
             err?.message ||
             err?.error?.message ||
@@ -2279,7 +2458,7 @@ export class InventoryComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notification.show(
             res?.message || 'Stock adjustment request rejected.',
             'success',
@@ -2288,7 +2467,7 @@ export class InventoryComponent implements OnInit {
           this.closeReviewAdjModal();
           this.loadStockAdjustments();
         },
-        error: (err: any) => {
+        error: (err: { message?: string; error?: { message?: string } }) => {
           const msg =
             err?.message ||
             err?.error?.message ||
@@ -2456,11 +2635,12 @@ export class InventoryComponent implements OnInit {
           }),
         )
         .subscribe({
-          next: (res: any) => {
-            const item = res?.data?.adjustment ?? res?.data ?? res ?? null;
+          next: (res: ApiEnvelope) => {
+            const resData = res?.data as { adjustment?: StockAdjustmentApiItem } | StockAdjustmentApiItem | undefined;
+            const item = (resData && !Array.isArray(resData) && 'adjustment' in resData ? resData.adjustment : resData) ?? null;
             if (item && typeof item === 'object' && !Array.isArray(item)) {
               this.selectedMovementAdjustment =
-                this.mapStockAdjustmentItem(item);
+                this.mapStockAdjustmentItem(item as StockAdjustmentApiItem);
             }
             this.isMovementDetailLoading = false;
             this.cdr.detectChanges();

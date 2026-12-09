@@ -103,7 +103,7 @@ export class UomComponent implements OnInit {
       })
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const items: UomApiItem[] = res.data.items || [];
             this.filteredPackagingUoms = items.map((u) => this.mapUom(u));
@@ -182,7 +182,7 @@ export class UomComponent implements OnInit {
       .getUomById(uom.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const latest = this.mapUom(res.data);
             this.selectedPkgUom = latest;
@@ -220,7 +220,7 @@ export class UomComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isSubmitting = false;
           if (res?.status === 200 || res?.status === 201) {
             this.notificationService.show(
@@ -239,7 +239,7 @@ export class UomComponent implements OnInit {
             this.cdr.detectChanges();
           }
         },
-        error: (err: any) => {
+        error: (err: { message?: string }) => {
           this.isSubmitting = false;
           this.formError = err?.message || 'Failed to save UOM';
           this.cdr.detectChanges();
@@ -253,7 +253,7 @@ export class UomComponent implements OnInit {
       .updateUomStatus(uom.id, nextStatus)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200) {
             this.notificationService.show(
               res.message || 'UOM status updated',

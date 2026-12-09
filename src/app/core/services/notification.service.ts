@@ -13,10 +13,10 @@ export class NotificationService {
     private jwtService: JwtService
   ) {}
 
-  Getnotification(sudentId: any) {
+  Getnotification(sudentId: string | number) {
     return this.apiservice.get('notifications/' + sudentId + '/student');
   }
-  deletenotification(sudentId: any) {
+  deletenotification(sudentId: string | number) {
     return this.apiservice.delete('notifications/' + sudentId + '/student');
   }
 }

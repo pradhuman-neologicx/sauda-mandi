@@ -165,10 +165,10 @@ export class WarehouseComponent implements OnInit {
       .getLookups('parties')
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           const data = res?.data ?? res ?? {};
           const list = Array.isArray(data?.parties) ? data.parties : [];
-          this.parties = list.map((p: any) => ({
+          this.parties = list.map((p) => ({
             id: Number(p.id),
             name: p.name ?? '',
           }));
@@ -207,7 +207,7 @@ export class WarehouseComponent implements OnInit {
       .getWarehouses(params)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           const rawList: WarehouseApiItem[] = Array.isArray(res?.data?.items)
             ? res.data.items
             : Array.isArray(res?.data)
@@ -227,7 +227,7 @@ export class WarehouseComponent implements OnInit {
           this.isLoading = false;
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: { error?: { message?: string } }) => {
           this.isLoading = false;
           this.warehouses = [];
           this.totalWarehouses = 0;
@@ -415,8 +415,8 @@ export class WarehouseComponent implements OnInit {
       .getWarehouseById(w.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (res: any) => {
-          const item: WarehouseApiItem | undefined = res?.data ?? res;
+        next: (res) => {
+          const item = res?.data;
           if (item && this.isModalOpen && this.isEdit && this.selectedWarehouse?.id === w.id) {
             const mapped = this.mapWarehouse(item);
             this.selectedWarehouse = mapped;
@@ -473,7 +473,7 @@ export class WarehouseComponent implements OnInit {
         : this.mastersService.createWarehouse(payload);
 
     request$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: (res: any) => {
+      next: (res) => {
         this.isSubmitting = false;
         const msg =
           res?.message ||
@@ -483,7 +483,7 @@ export class WarehouseComponent implements OnInit {
         this.loadWarehouses();
         this.cdr.detectChanges();
       },
-      error: (err: any) => {
+      error: (err: { error?: { errors?: Record<string, string[]>; message?: string } }) => {
         this.isSubmitting = false;
         this.formError = this.extractApiError(err, 'Failed to save warehouse.');
         this.cdr.detectChanges();
@@ -500,8 +500,8 @@ export class WarehouseComponent implements OnInit {
       .getWarehouseById(w.id)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (res: any) => {
-          const item: WarehouseApiItem | undefined = res?.data ?? res;
+        next: (res) => {
+          const item = res?.data;
           if (item && this.isViewModalOpen && this.viewingWarehouse?.id === w.id) {
             this.viewingWarehouse = this.mapWarehouse(item);
             this.cdr.detectChanges();
@@ -528,7 +528,7 @@ export class WarehouseComponent implements OnInit {
         .canDeactivateWarehouse(w.id)
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
-          next: (res: any) => {
+          next: (res) => {
             const data = res?.data ?? res ?? {};
             this.deactivationCheck = {
               canDeactivate: Boolean(data?.allowed ?? true),
@@ -576,7 +576,7 @@ export class WarehouseComponent implements OnInit {
       .updateWarehouseStatus(this.statusTargetWarehouse.id, nextState)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isStatusSubmitting = false;
           const msg =
             res?.message ||
@@ -586,7 +586,7 @@ export class WarehouseComponent implements OnInit {
           this.loadWarehouses();
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: { error?: { errors?: Record<string, string[]>; message?: string } }) => {
           this.isStatusSubmitting = false;
           this.statusModalError = this.extractApiError(err, 'Failed to update warehouse status.');
           this.cdr.detectChanges();
@@ -594,7 +594,7 @@ export class WarehouseComponent implements OnInit {
       });
   }
 
-  private extractApiError(err: any, fallback: string): string {
+  private extractApiError(err: { error?: { errors?: Record<string, string[]>; message?: string } }, fallback: string): string {
     const errors = err?.error?.errors;
     if (errors && typeof errors === 'object') {
       const firstKey = Object.keys(errors)[0];

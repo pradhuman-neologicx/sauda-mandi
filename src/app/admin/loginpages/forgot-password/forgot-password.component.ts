@@ -2,10 +2,10 @@ import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef, inject }
 import { finalize } from 'rxjs/operators';
 import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { ApiService } from '../../../core/services/api.service';
+import { ApiEnvelope } from '../../../core/services/api.service';
 import { DataService } from '../../../core/services/data.service';
 import { JwtService } from '../../../core/services/jwt.service';
-import { LoginService } from '../../../core/services/login.service';
+import { LoginService, VerifyOtpResponse } from '../../../core/services/login.service';
 import { NotificationService } from '../../../core/services/notificationnew.service';
 import { NgClass } from '@angular/common';
 
@@ -20,7 +20,6 @@ import { NgClass } from '@angular/common';
 export class ForgotPasswordComponent implements OnInit {
   private formBuilder = inject(FormBuilder);
   private router = inject(Router);
-  private apiservice = inject(ApiService);
   private dataService = inject(DataService);
   private jwtService = inject(JwtService);
   private loginService = inject(LoginService);
@@ -83,8 +82,8 @@ export class ForgotPasswordComponent implements OnInit {
   }
 
   openSecondsuccess: boolean = false;
-  successName: any = '';
-  errorMessage: any;
+  successName: string = '';
+  errorMessage: string = '';
   submitted!: boolean;
 
   closeModal() {
@@ -116,10 +115,10 @@ export class ForgotPasswordComponent implements OnInit {
           }),
         )
         .subscribe(
-          (response: any) => {
+          (response: ApiEnvelope) => {
             this.errorMessage = '';
             if (response.status === 200) {
-              this.notificationService.show(response.message, 'success', 3000);
+              this.notificationService.show(response.message ?? '', 'success', 3000);
               this.isEmailSent = true;
               this.step = 'otp';
               this.title = 'Verify OTP';
@@ -162,7 +161,7 @@ export class ForgotPasswordComponent implements OnInit {
           }),
         )
         .subscribe(
-          (verifyRes: any) => {
+          (verifyRes: VerifyOtpResponse) => {
             const reset_token = verifyRes?.data?.reset_token;
             if (verifyRes.status === 200 && reset_token) {
               this.resetToken = reset_token;
@@ -221,9 +220,9 @@ export class ForgotPasswordComponent implements OnInit {
           }),
         )
         .subscribe(
-          (response: any) => {
+          (response: ApiEnvelope) => {
             if (response.status === 200) {
-              this.notificationService.show(response.message, 'success', 3000);
+              this.notificationService.show(response.message ?? '', 'success', 3000);
               this.router.navigate(['/sign_in']);
             } else {
               this.errorMessage = response.message || 'Reset failed';
@@ -247,7 +246,7 @@ export class ForgotPasswordComponent implements OnInit {
     }
   }
 
-  findInvalidControls(formName: any) {
+  findInvalidControls(formName: FormGroup) {
     const invalid = [];
     const controls = formName.controls;
     for (const name in controls) {

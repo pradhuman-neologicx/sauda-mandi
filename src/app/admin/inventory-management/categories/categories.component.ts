@@ -140,7 +140,7 @@ export class CategoriesComponent implements OnInit {
       .getLookups('categories')
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const items: Array<{ id: number; name: string }> =
               res.data.categories || [];
@@ -166,7 +166,7 @@ export class CategoriesComponent implements OnInit {
       })
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const items: CategoryApiItem[] = res.data.items || [];
             this.filteredCategories = items.map((c) => this.mapCategory(c));
@@ -198,7 +198,7 @@ export class CategoriesComponent implements OnInit {
       })
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const items: SubCategoryApiItem[] = res.data.items || [];
             this.filteredSubCategories = items.map((sc) =>
@@ -310,7 +310,7 @@ export class CategoriesComponent implements OnInit {
       .getCategoryById(cat.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const latest = this.mapCategory(res.data);
             this.selectedCategory = latest;
@@ -343,7 +343,7 @@ export class CategoriesComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isSubmitting = false;
           if (res?.status === 200 || res?.status === 201) {
             this.notificationService.show(
@@ -363,7 +363,7 @@ export class CategoriesComponent implements OnInit {
             this.cdr.detectChanges();
           }
         },
-        error: (err: any) => {
+        error: (err: { message?: string }) => {
           this.isSubmitting = false;
           this.formError = err?.message || 'Failed to save category';
           this.cdr.detectChanges();
@@ -377,7 +377,7 @@ export class CategoriesComponent implements OnInit {
       .updateCategoryStatus(cat.id, nextStatus)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200) {
             this.notificationService.show(
               res.message || 'Category status updated',
@@ -419,7 +419,7 @@ export class CategoriesComponent implements OnInit {
       .getSubCategoryById(sub.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const latest = this.mapSubCategory(res.data);
             this.selectedSubCategory = latest;
@@ -463,7 +463,7 @@ export class CategoriesComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isSubmitting = false;
           if (res?.status === 200 || res?.status === 201) {
             this.notificationService.show(
@@ -482,7 +482,7 @@ export class CategoriesComponent implements OnInit {
             this.cdr.detectChanges();
           }
         },
-        error: (err: any) => {
+        error: (err: { message?: string }) => {
           this.isSubmitting = false;
           this.formError = err?.message || 'Failed to save sub category';
           this.cdr.detectChanges();
@@ -496,7 +496,7 @@ export class CategoriesComponent implements OnInit {
       .updateSubCategoryStatus(sub.id, nextStatus)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200) {
             this.notificationService.show(
               res.message || 'Sub category status updated',

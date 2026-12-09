@@ -18,13 +18,16 @@ import {
   PartyApiItem,
 } from 'src/app/core/services/masters.service';
 import {
+  PaymentEntryApiItem,
   PaymentEntryCreatePayload,
   PaymentEntryService,
   PaymentEntryViewRecord,
   PaymentVoucherOption,
+  PaymentVoucherOptionApiItem,
   mapPaymentEntryApiToView,
   mapPaymentVoucherOption,
 } from 'src/app/core/services/payment-entry.service';
+import { ApiEnvelope } from 'src/app/core/services/api.service';
 import {
   SaudaApiItem,
   SaudaService,
@@ -193,27 +196,33 @@ export class PartyDetailsComponent implements OnInit {
       });
   }
 
-  private extractArrayFromResponse(res: any, keys: string[] = []): any[] {
-    if (Array.isArray(res)) return res;
-    if (Array.isArray(res?.data)) return res.data;
+  private extractArrayFromResponse<T = Record<string, unknown>>(res: unknown, keys: string[] = []): T[] {
+    if (Array.isArray(res)) return res as T[];
+    const obj = (res ?? {}) as Record<string, unknown>;
+    if (Array.isArray(obj['data'])) return obj['data'] as T[];
+    const dataObj =
+      typeof obj['data'] === 'object' && obj['data'] !== null
+        ? (obj['data'] as Record<string, unknown>)
+        : null;
     for (const k of keys) {
-      if (Array.isArray(res?.[k])) return res[k];
-      if (Array.isArray(res?.data?.[k])) return res.data[k];
+      if (Array.isArray(obj[k])) return obj[k] as T[];
+      if (dataObj && Array.isArray(dataObj[k])) return dataObj[k] as T[];
     }
-    if (Array.isArray(res?.data?.items)) return res.data.items;
-    if (Array.isArray(res?.items)) return res.items;
+    if (dataObj && Array.isArray(dataObj['items'])) return dataObj['items'] as T[];
+    if (Array.isArray(obj['items'])) return obj['items'] as T[];
     return [];
   }
 
-  private extractErrorMessage(err: any, fallback: string): string {
-    const validationErrors = err?.error?.errors;
+  private extractErrorMessage(err: unknown, fallback: string): string {
+    const httpErr = err as { error?: { errors?: Record<string, string[] | string>; message?: string }; message?: string } | undefined;
+    const validationErrors = httpErr?.error?.errors;
     if (validationErrors && typeof validationErrors === 'object') {
       const firstKey = Object.keys(validationErrors)[0];
       const firstVal = validationErrors[firstKey];
       if (Array.isArray(firstVal) && firstVal[0]) return String(firstVal[0]);
       if (typeof firstVal === 'string' && firstVal) return firstVal;
     }
-    return err?.error?.message || err?.message || fallback;
+    return httpErr?.error?.message || httpErr?.message || fallback;
   }
 
   private mapParty(item: PartyApiItem): PartyDetailProfile {
@@ -296,8 +305,9 @@ export class PartyDetailsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const item = res?.data?.party ?? res?.data ?? res;
+        next: (res) => {
+          const data = res?.data as ({ party?: PartyApiItem } & PartyApiItem) | undefined;
+          const item = data?.party ?? data;
           if (item && item.id) {
             this.selectedParty = this.mapParty(item);
           } else if (!this.selectedParty) {
@@ -336,20 +346,23 @@ export class PartyDetailsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const rawSaudas = this.extractArrayFromResponse(res, [
+        next: (res: unknown) => {
+          const rawSaudas = this.extractArrayFromResponse<SaudaApiItem>(res, [
             'saudas',
             'items',
           ]);
           this.partySaudas = rawSaudas.map((it: SaudaApiItem) =>
             this.mapSaudaApiToRow(it),
           );
-          const pagination =
-            res?.data?.pagination ??
-            res?.pagination ??
-            res?.data?.meta ??
-            res?.meta ??
-            null;
+          const obj = (res ?? {}) as Record<string, unknown>;
+          const dataObj = (obj['data'] ?? {}) as Record<string, unknown>;
+          const pagination = (
+            dataObj['pagination'] ??
+            obj['pagination'] ??
+            dataObj['meta'] ??
+            obj['meta'] ??
+            null
+          ) as { total?: number; current_page?: number; per_page?: number } | null;
           const total = Number(pagination?.total ?? this.partySaudas.length);
           this.totalSaudas = Number.isFinite(total)
             ? total
@@ -363,7 +376,7 @@ export class PartyDetailsComponent implements OnInit {
           }
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(err, 'Failed to load party saudas.'),
             'error',
@@ -397,13 +410,13 @@ export class PartyDetailsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           const data = res?.data ?? res ?? {};
           const rawParties = Array.isArray(data.parties)
             ? data.parties
-            : this.extractArrayFromResponse(res, ['parties']);
+            : this.extractArrayFromResponse<{ id: number | string; name?: string }>(res, ['parties']);
           this.partiesList = rawParties
-            .map((p: any) => ({
+            .map((p) => ({
               id: Number(p.id),
               name: String(p.name || '').trim(),
             }))
@@ -443,23 +456,26 @@ export class PartyDetailsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const rawItems = this.extractArrayFromResponse(res, [
+        next: (res: ApiEnvelope) => {
+          const rawItems = this.extractArrayFromResponse<PaymentEntryApiItem>(res, [
             'payment_entries',
             'entries',
             'items',
           ]);
-          this.partyPaymentEntries = rawItems.map((it: any) =>
+          this.partyPaymentEntries = rawItems.map((it) =>
             mapPaymentEntryApiToView(it),
           );
-          const pagination =
-            res?.data?.pagination ??
-            res?.pagination ??
-            res?.data?.meta ??
-            res?.meta ??
-            null;
+          const dataObj = (res?.data ?? {}) as Record<string, unknown>;
+          const pagination = (
+            dataObj['pagination'] ??
+            res['pagination'] ??
+            dataObj['meta'] ??
+            res['meta'] ??
+            null
+          ) as { total?: number; current_page?: number; per_page?: number } | null;
+          const totalsObj = dataObj['totals'] as { entries?: number } | undefined;
           const fallbackTotal =
-            res?.data?.totals?.entries ?? this.partyPaymentEntries.length;
+            totalsObj?.entries ?? this.partyPaymentEntries.length;
           const total = Number(pagination?.total ?? fallbackTotal);
           this.totalPayments = Number.isFinite(total)
             ? total
@@ -474,7 +490,7 @@ export class PartyDetailsComponent implements OnInit {
           }
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(
               err,
@@ -524,8 +540,8 @@ export class PartyDetailsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const rawList = this.extractArrayFromResponse(res, [
+        next: (res: ApiEnvelope) => {
+          const rawList = this.extractArrayFromResponse<PaymentVoucherOptionApiItem>(res, [
             'vouchers',
             'voucher_options',
             'options',
@@ -533,7 +549,7 @@ export class PartyDetailsComponent implements OnInit {
             'items',
           ]);
           const mapped = rawList
-            .map((it: any) => mapPaymentVoucherOption(it))
+            .map((it) => mapPaymentVoucherOption(it))
             .filter(
               (opt: PaymentVoucherOption) =>
                 opt.journalEntryId > 0 || opt.voucherNo.length > 0,
@@ -548,7 +564,7 @@ export class PartyDetailsComponent implements OnInit {
           }));
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(
               err,
@@ -678,7 +694,7 @@ export class PartyDetailsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notificationService.show(
             res?.message || 'Payment entry recorded successfully.',
             'success',
@@ -691,7 +707,7 @@ export class PartyDetailsComponent implements OnInit {
             this.loadPartyPaymentEntries(this.selectedParty.id, 1);
           }
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(err, 'Failed to create payment entry.'),
             'error',

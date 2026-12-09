@@ -1,6 +1,6 @@
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { ApiService } from './api.service';
+import { ApiEnvelope, ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 import { BehaviorSubject, Observable, tap } from 'rxjs';
 import { Router } from '@angular/router';
@@ -15,9 +15,9 @@ export class EmployeeService {
 
   private approvalStageMessage = new BehaviorSubject('');
   currentApprovalStageMessage = this.approvalStageMessage.asObservable();
-  GetBatches: any;
-  updateBatches: any;
-  GetCourseType: any;
+  GetBatches: unknown;
+  updateBatches: unknown;
+  GetCourseType: unknown;
 
   GetStates() {
     const token = this.jwtService.getToken();
@@ -25,15 +25,15 @@ export class EmployeeService {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     });
-    return this.apiservice.get('states', headers).pipe(
-      tap((error: any) => {
+    return this.apiservice.get('states', { headers }).pipe(
+      tap((error: ApiEnvelope) => {
         console.log('Response received:', error);
         this.erromessagefunction(error);
       }),
     );
   }
 
-  getCity(state_id: any): Observable<any> {
+  getCity(state_id: string | number): Observable<ApiEnvelope> {
     const token = this.jwtService.getToken(); // Get the token for authorization
     const headers = new HttpHeaders({
       Authorization: `Bearer ${token}`,
@@ -45,18 +45,18 @@ export class EmployeeService {
     };
 
     // Make the POST request to the server
-    return this.apiservice.post(`cities`, body, headers).pipe(
-      tap((error: any) => {
+    return this.apiservice.post(`cities`, body, { headers }).pipe(
+      tap((error: ApiEnvelope) => {
         console.log('Response received:', error);
         this.erromessagefunction(error);
       }),
     );
   }
 
-  erromessagefunction(error: any) {
+  erromessagefunction(error: ApiEnvelope) {
     console.log('Response received:', error);
-    var response = error;
-    var errorMessage;
+    const response = error;
+    let errorMessage = '';
     if (
       typeof response.message === 'object' &&
       response.message !== null &&
@@ -64,7 +64,7 @@ export class EmployeeService {
     ) {
       errorMessage = JSON.stringify(response.message);
     } else {
-      errorMessage = response.message;
+      errorMessage = String(response.message ?? '');
     }
     console.log(response);
     if (

@@ -267,7 +267,7 @@
         <h2 class="details-entry-title">{{ selectedTruck.entryNo }}</h2>
         <p class="details-entry-sub">
           {{
-          selectedTruckSauda
+          selectedTruck.saudaNo
           ? "Linked Sauda: " + selectedTruck.saudaNo
           : getEntryTypeLabel(getEntryType(selectedTruck))
           }}
@@ -324,42 +324,6 @@
         </div>
       </div>
     </div>
-
-    <!-- Live Sauda Quantity Tracking (Remaining Quantity Only) -->
-    @if (selectedTruckSauda) {
-    <div class="live-tracker-panel mt-3">
-      <div class="tracker-header mb-0">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-          <span class="tracker-title">
-            <i class="fa-solid fa-chart-line text-primary me-2"></i>Remaining Quantity against {{
-            selectedTruckSauda.saudaNo }}
-          </span>
-          <span class="tracker-sub">({{ selectedTruckSauda.commodity }})</span>
-        </div>
-        <div class="d-flex align-items-center gap-3">
-          <div class="remaining-pill" [class.remaining-zero]="
-                  getSaudaRemainingQtl(selectedTruckSauda.id) === 0
-                " [class.remaining-open]="
-                  getSaudaRemainingQtl(selectedTruckSauda.id) > 0
-                ">
-            Remaining:
-            <strong>{{
-              getSaudaRemainingQtl(selectedTruckSauda.id)
-              | number: "1.2-3"
-              }}
-              QTL</strong>
-          </div>
-          <span class="status-badge" [ngClass]="
-                  selectedTruckSauda.status === 'Completed'
-                    ? 'badge-green'
-                    : 'badge-amber'
-                ">
-            {{ selectedTruckSauda.status }}
-          </span>
-        </div>
-      </div>
-    </div>
-    }
 
     @if (selectedTruck.removalInfo) {
     <div class="alert-erp alert-danger-erp mt-3">
@@ -1230,7 +1194,7 @@
           Remove Truck Entry — {{ selectedTruck.entryNo }}
         </h3>
         <p class="modal-sub-erp">
-          @if (selectedTruck.saudaNo && selectedTruckSauda) {
+          @if (selectedTruck.saudaNo) {
           Removing releases
           {{ selectedTruck.totalWeightQtl | number: "1.2-3" }} QTL back to
           Sauda {{ selectedTruck.saudaNo }}.

@@ -12,14 +12,18 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin, of } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
 import {
+  AmendmentStatus,
   RevisionDiff,
   RevisionEntry,
+  SaudaAmendmentApiItem,
   SaudaApiItem,
+  SaudaRawRevision,
   SaudaService,
   SaudaStatus,
   SaudaType,
   WeightUom,
 } from 'src/app/core/services/sauda.service';
+import { ApiEnvelope } from 'src/app/core/services/api.service';
 import { JwtService } from 'src/app/core/services/jwt.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 import type {
@@ -92,42 +96,46 @@ export class SaudaDetailsComponent implements OnInit {
     return isNaN(d.getTime()) ? String(value) : d.toLocaleString();
   }
 
-  private mapDiffChanges(rawChanges: any): RevisionDiff[] {
+  private mapDiffChanges(rawChanges: unknown): RevisionDiff[] {
     if (Array.isArray(rawChanges)) {
-      return rawChanges.map((c: any) => ({
-        field: String(c.field ?? c.key ?? c.attribute ?? '—'),
-        oldValue:
-          c.oldValue !== undefined
-            ? String(c.oldValue ?? '—')
-            : c.old_value !== undefined
-              ? String(c.old_value ?? '—')
-              : String(c.old ?? '—'),
-        newValue:
-          c.newValue !== undefined
-            ? String(c.newValue ?? '—')
-            : c.new_value !== undefined
-              ? String(c.new_value ?? '—')
-              : String(c.new ?? '—'),
-      }));
+      return rawChanges.map((item) => {
+        const c = (item ?? {}) as Record<string, unknown>;
+        return {
+          field: String(c['field'] ?? c['key'] ?? c['attribute'] ?? '—'),
+          oldValue:
+            c['oldValue'] !== undefined
+              ? String(c['oldValue'] ?? '—')
+              : c['old_value'] !== undefined
+                ? String(c['old_value'] ?? '—')
+                : String(c['old'] ?? '—'),
+          newValue:
+            c['newValue'] !== undefined
+              ? String(c['newValue'] ?? '—')
+              : c['new_value'] !== undefined
+                ? String(c['new_value'] ?? '—')
+                : String(c['new'] ?? '—'),
+        };
+      });
     }
     if (rawChanges && typeof rawChanges === 'object') {
-      return Object.entries(rawChanges).map(([field, val]: [string, any]) => ({
-        field,
-        oldValue:
-          val && typeof val === 'object'
-            ? String(val.old ?? val.old_value ?? val.from ?? '—')
-            : '—',
-        newValue:
-          val && typeof val === 'object'
-            ? String(val.new ?? val.new_value ?? val.to ?? '—')
-            : String(val ?? '—'),
-      }));
+      return Object.entries(rawChanges as Record<string, unknown>).map(([field, rawVal]) => {
+        const val = (typeof rawVal === 'object' && rawVal !== null
+          ? rawVal
+          : null) as Record<string, unknown> | null;
+        return {
+          field,
+          oldValue: val ? String(val['old'] ?? val['old_value'] ?? val['from'] ?? '—') : '—',
+          newValue: val
+            ? String(val['new'] ?? val['new_value'] ?? val['to'] ?? '—')
+            : String(rawVal ?? '—'),
+        };
+      });
     }
     return [];
   }
 
   private mapPendingAmendmentRecord(
-    raw: any,
+    raw: SaudaAmendmentApiItem,
     fallbackSaudaId: string,
     fallbackSaudaNo: string,
   ) {
@@ -136,15 +144,14 @@ export class SaudaDetailsComponent implements OnInit {
       saudaId: String(raw?.sauda?.id ?? raw?.sauda_id ?? fallbackSaudaId),
       saudaNo: String(raw?.sauda?.sauda_no || fallbackSaudaNo),
       maker: String(
-        raw?.maker?.name ||
-          (typeof raw?.maker === 'string' ? raw.maker : '') ||
+        (typeof raw?.maker === 'object' ? raw.maker?.name : raw?.maker) ||
           'Operations Executive',
       ),
       submittedAt: this.formatAuditTimestamp(
         raw?.submitted_at || raw?.created_at,
       ),
       reason: String(raw?.reason || '—'),
-      proposedPayload: raw?.payload || raw,
+      proposedPayload: raw?.payload || (raw as unknown as Record<string, unknown>),
       status: (raw?.status || 'Pending Approval') as
         | 'Pending Approval'
         | 'Approved'
@@ -328,22 +335,22 @@ export class SaudaDetailsComponent implements OnInit {
       createdBy,
       createdAt: item.created_at || '',
       updatedAt: item.updated_at || '',
-      amendmentStatus: (item.amendment_status || 'None') as any,
+      amendmentStatus: (item.amendment_status || 'None') as AmendmentStatus,
       pendingAmendmentId:
         item.pending_amendment_id ??
         (item.pending_amendment?.id ? Number(item.pending_amendment.id) : null),
       pendingAmendment,
       voidInfo,
       revisions: [],
-      linkedPurchaseSaudaId: (item as any).linked_purchase_sauda_id
-        ? String((item as any).linked_purchase_sauda_id)
+      linkedPurchaseSaudaId: item.linked_purchase_sauda_id
+        ? String(item.linked_purchase_sauda_id)
         : undefined,
       linkedPurchaseSaudaNo:
-        (item as any).linked_purchase_sauda_no || undefined,
+        item.linked_purchase_sauda_no || undefined,
     };
   }
 
-  private mapRevisionEntry(r: any, idx: number): RevisionEntry {
+  private mapRevisionEntry(r: SaudaRawRevision, idx: number): RevisionEntry {
     const version = Number(r?.version ?? r?.revision_number ?? idx + 1);
     const changedBy =
       (typeof r?.changed_by === 'object' ? r.changed_by?.name : r?.changed_by) ||
@@ -369,11 +376,11 @@ export class SaudaDetailsComponent implements OnInit {
   }
 
   private mapAmendmentHistoryItem(
-    a: any,
+    a: SaudaAmendmentApiItem,
     idx: number,
   ): SaudaAmendmentHistoryItem {
     const makerName =
-      a?.maker?.name ||
+      (typeof a?.maker === 'object' ? a.maker?.name : a?.maker) ||
       a?.requested_by?.name ||
       (typeof a?.created_by === 'object'
         ? a.created_by?.name
@@ -420,8 +427,8 @@ export class SaudaDetailsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const raw = res?.data ?? res;
+        next: (res: ApiEnvelope) => {
+          const raw = (res?.data ?? res) as SaudaApiItem | undefined;
           if (raw && raw.id) {
             this.selectedSauda = this.mapSauda(raw);
           } else if (!this.selectedSauda) {
@@ -466,23 +473,23 @@ export class SaudaDetailsComponent implements OnInit {
         }),
       )
       .subscribe(({ revisions, amendments }) => {
+        const revData = revisions?.data as { items?: SaudaRawRevision[]; revisions?: SaudaRawRevision[] } | SaudaRawRevision[] | undefined;
         const rawRevs =
-          revisions?.data?.items ||
-          revisions?.data?.revisions ||
-          (Array.isArray(revisions?.data) ? revisions.data : []) ||
+          (!Array.isArray(revData) ? revData?.items || revData?.revisions : undefined) ||
+          (Array.isArray(revData) ? revData : []) ||
           [];
         this.revisionsList = (Array.isArray(rawRevs) ? rawRevs : []).map(
-          (r: any, idx: number) => this.mapRevisionEntry(r, idx),
+          (r: SaudaRawRevision, idx: number) => this.mapRevisionEntry(r, idx),
         );
 
+        const amendData = amendments?.data as { items?: SaudaAmendmentApiItem[]; amendments?: SaudaAmendmentApiItem[] } | SaudaAmendmentApiItem[] | undefined;
         const rawAmends =
-          amendments?.data?.items ||
-          amendments?.data?.amendments ||
-          (Array.isArray(amendments?.data) ? amendments.data : []) ||
+          (!Array.isArray(amendData) ? amendData?.items || amendData?.amendments : undefined) ||
+          (Array.isArray(amendData) ? amendData : []) ||
           [];
         this.amendmentHistoryList = (
           Array.isArray(rawAmends) ? rawAmends : []
-        ).map((a: any, idx: number) => this.mapAmendmentHistoryItem(a, idx));
+        ).map((a: SaudaAmendmentApiItem, idx: number) => this.mapAmendmentHistoryItem(a, idx));
 
         this.isHistoryLoading = false;
         this.historyLoaded = true;
@@ -505,22 +512,23 @@ export class SaudaDetailsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notificationService.show(
             res?.message || 'Forward Sauda executed successfully.',
             'success',
             3500,
           );
-          const raw = res?.data;
+          const raw = res?.data as SaudaApiItem | undefined;
           if (raw && raw.id) {
             this.selectedSauda = this.mapSauda(raw);
           } else {
             this.fetchSaudaDetails(saudaId);
           }
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
+          const httpErr = err as { error?: { message?: string }; message?: string } | undefined;
           this.notificationService.show(
-            err?.error?.message || err?.message || 'Failed to execute Forward Sauda.',
+            httpErr?.error?.message || httpErr?.message || 'Failed to execute Forward Sauda.',
             'error',
             3500,
           );

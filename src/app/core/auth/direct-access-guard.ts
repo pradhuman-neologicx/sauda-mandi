@@ -21,7 +21,7 @@ export class DirectAccessGuard implements CanActivate {
         window.performance.navigation.type === 1) ||
       window.performance
         .getEntriesByType("navigation")
-        .map((nav: any) => nav.type)
+        .map((nav) => (nav as PerformanceNavigationTiming).type)
         .includes("reload");
     console.log(pageAccessedByReload);
     if (pageAccessedByReload === true) {

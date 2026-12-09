@@ -9,7 +9,7 @@ import { FooterComponent } from '../components/footer/footer.component';
   selector: 'app-home',
   templateUrl: './home.component.html',
   styleUrl: './home.component.scss',
-  changeDetection: ChangeDetectionStrategy.Eager,
+  changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     NavbarComponent,
     TestimonialsComponent,

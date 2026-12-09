@@ -39,8 +39,18 @@ import {
 import {
   GodownApiItem,
   MastersService,
+  ProductApiItem,
 } from 'src/app/core/services/masters.service';
-import { SaudaApiItem, SaudaService } from 'src/app/core/services/sauda.service';
+import { ApiEnvelope } from 'src/app/core/services/api.service';
+import { SaudaService } from 'src/app/core/services/sauda.service';
+
+interface TruckCommodityFormRow {
+  productId?: number | string | null;
+  uomId?: number | string | null;
+  packagingQty?: number | string | null;
+  actualWeight?: number | string | null;
+  rate?: number | string | null;
+}
 import { InventoryService } from 'src/app/core/services/inventory.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
@@ -269,47 +279,6 @@ export class TruckManagementComponent implements OnInit {
     );
   }
 
-  get selectedTruckSauda(): TruckSaudaOption | undefined {
-    if (!this.selectedTruck?.saudaId) return undefined;
-    const fromList = this.getSaudaById(this.selectedTruck.saudaId);
-    if (fromList) return fromList;
-    if (this.selectedTruck.saudaNo) {
-      return {
-        id: this.selectedTruck.saudaId,
-        saudaNo: this.selectedTruck.saudaNo,
-        saudaDate: '',
-        saudaType: this.selectedTruck.saudaType,
-        firmId: this.selectedTruck.firmId ?? null,
-        clientFirm: this.selectedTruck.clientFirm,
-        partyId: this.selectedTruck.partyId ?? null,
-        partyName: this.selectedTruck.partyName || '',
-        sellerId: this.selectedTruck.sellerId ?? null,
-        sellerName: this.selectedTruck.sellerName || '',
-        buyerId: this.selectedTruck.buyerId ?? null,
-        buyerName: this.selectedTruck.buyerName || '',
-        commodity: this.selectedTruck.commodities,
-        isUnsold: false,
-        status: this.selectedTruck.saudaStatus || 'Open',
-        quantityMt: Number(
-          ((this.selectedTruck.saudaTotalQtyQtl ?? 0) / 10).toFixed(3),
-        ),
-        quantityQtl: this.selectedTruck.saudaTotalQtyQtl ?? 0,
-        dispatchedQtyQtl: Math.max(
-          0,
-          Number(
-            (
-              (this.selectedTruck.saudaTotalQtyQtl ?? 0) -
-              (this.selectedTruck.saudaRemainingQtyQtl ?? 0)
-            ).toFixed(3),
-          ),
-        ),
-        remainingQtyQtl: this.selectedTruck.saudaRemainingQtyQtl ?? 0,
-        commodityItems: [],
-      };
-    }
-    return undefined;
-  }
-
   getEntryType(truck: TruckEntryRecord): TruckEntryType {
     if (truck.entryType) return truck.entryType;
     if (truck.saudaType === 'Direct Sale') return 'Brokerage';
@@ -348,18 +317,6 @@ export class TruckManagementComponent implements OnInit {
       default:
         return 'type-purchase';
     }
-  }
-
-  getSaudaRemainingQtl(saudaId: string): number {
-    if (
-      this.selectedTruck?.saudaId === saudaId &&
-      this.selectedTruck.saudaRemainingQtyQtl !== undefined &&
-      this.selectedTruck.saudaRemainingQtyQtl !== null
-    ) {
-      return Number(this.selectedTruck.saudaRemainingQtyQtl);
-    }
-    const s = this.getSaudaById(saudaId);
-    return s ? Number(s.remainingQtyQtl || 0) : 0;
   }
 
   getItemQuantityQtl(item: TruckCommodityLineItem): number {
@@ -544,7 +501,7 @@ export class TruckManagementComponent implements OnInit {
             }))
         : [...this.allCommodityOptions];
 
-    const rows = (this.commodityRows?.getRawValue() || []) as any[];
+    const rows = (this.commodityRows?.getRawValue() || []) as TruckCommodityFormRow[];
     for (const r of rows) {
       const pidNum = r?.productId ? Number(r.productId) : null;
       if (pidNum && !base.some((o) => o.value === pidNum)) {
@@ -610,18 +567,23 @@ export class TruckManagementComponent implements OnInit {
     return `${yyyy}-${mm}-${dd}`;
   }
 
-  private extractArrayFromResponse(
-    res: any,
+  private extractArrayFromResponse<T = Record<string, unknown>>(
+    res: unknown,
     fallbackKeys: string[] = [],
-  ): any[] {
-    if (Array.isArray(res)) return res;
-    if (Array.isArray(res?.data?.items)) return res.data.items;
+  ): T[] {
+    if (Array.isArray(res)) return res as T[];
+    const obj = (res ?? {}) as Record<string, unknown>;
+    const dataObj =
+      typeof obj['data'] === 'object' && obj['data'] !== null
+        ? (obj['data'] as Record<string, unknown>)
+        : null;
+    if (dataObj && Array.isArray(dataObj['items'])) return dataObj['items'] as T[];
     for (const key of fallbackKeys) {
-      if (Array.isArray(res?.data?.[key])) return res.data[key];
-      if (Array.isArray(res?.[key])) return res[key];
+      if (dataObj && Array.isArray(dataObj[key])) return dataObj[key] as T[];
+      if (Array.isArray(obj[key])) return obj[key] as T[];
     }
-    if (Array.isArray(res?.data?.data)) return res.data.data;
-    if (Array.isArray(res?.data)) return res.data;
+    if (dataObj && Array.isArray(dataObj['data'])) return dataObj['data'] as T[];
+    if (Array.isArray(obj['data'])) return obj['data'] as T[];
     return [];
   }
 
@@ -654,12 +616,12 @@ export class TruckManagementComponent implements OnInit {
         finalize(() => this.cdr.detectChanges()),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           const data = res?.data ?? res ?? {};
 
           const rawFirms = Array.isArray(data.firms) ? data.firms : [];
           this.activeFirms = rawFirms
-            .map((f: any) => ({
+            .map((f) => ({
               id: Number(f.id),
               name: String(f.name || '').trim(),
             }))
@@ -667,7 +629,7 @@ export class TruckManagementComponent implements OnInit {
 
           const rawParties = Array.isArray(data.parties) ? data.parties : [];
           this.lookupParties = rawParties
-            .map((p: any) => ({
+            .map((p) => ({
               id: Number(p.id),
               name: String(p.name || '').trim(),
             }))
@@ -679,8 +641,8 @@ export class TruckManagementComponent implements OnInit {
             ? data.warehouses
             : [];
           this.allWarehouses = rawWarehouses
-            .filter((w: any) => w.is_active !== false)
-            .map((w: any) => {
+            .filter((w) => w.is_active !== false)
+            .map((w) => {
               const name = String(w.name || '').trim();
               const city = String(w.city || '').trim();
               return {
@@ -708,8 +670,8 @@ export class TruckManagementComponent implements OnInit {
 
           const rawUoms = Array.isArray(data.uoms) ? data.uoms : [];
           this.dynamicPackagingUoms = rawUoms
-            .filter((u: any) => u.is_active !== false)
-            .map((u: any) => ({
+            .filter((u) => u.is_active !== false)
+            .map((u) => ({
               id: Number(u.id),
               name: String(u.name || '').trim(),
               bagQuantity: Number(u.bag_quantity ?? 50) || 50,
@@ -733,7 +695,7 @@ export class TruckManagementComponent implements OnInit {
       });
   }
 
-  private setProductOptions(rawProducts: any[]): void {
+  private setProductOptions(rawProducts: ProductApiItem[]): void {
     const mapped: TruckProductOption[] = [];
     for (const p of rawProducts) {
       if (p.is_active === false) continue;
@@ -771,8 +733,8 @@ export class TruckManagementComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
         catchError(() => of(null)),
       )
-      .subscribe((res: any) => {
-        const rawGodowns: GodownApiItem[] = this.extractArrayFromResponse(res, [
+      .subscribe((res) => {
+        const rawGodowns = this.extractArrayFromResponse<GodownApiItem>(res, [
           'godowns',
         ]);
         if (rawGodowns.length > 0) {
@@ -826,9 +788,9 @@ export class TruckManagementComponent implements OnInit {
         takeUntilDestroyed(this.destroyRef),
         catchError(() => of(null)),
       )
-      .subscribe((res: any) => {
+      .subscribe((res) => {
         if (!res) return;
-        const rawItems: SaudaApiItem[] = this.extractArrayFromResponse(res, [
+        const rawItems = this.extractArrayFromResponse<Record<string, unknown>>(res, [
           'saudas',
         ]);
         this.allSaudas = rawItems.map((s) => this.mapSaudaOption(s));
@@ -843,7 +805,57 @@ export class TruckManagementComponent implements OnInit {
       });
   }
 
-  private mapSaudaOption(s: any): TruckSaudaOption {
+  private mapSaudaOption(raw: Record<string, unknown>): TruckSaudaOption {
+    const s = raw as unknown as {
+      id: number | string;
+      sauda_no?: string;
+      sauda_number?: string;
+      sauda_date?: string;
+      sauda_type?: string;
+      firm_id?: number | null;
+      firm?: { id?: number; name?: string } | null;
+      firm_name?: string | null;
+      seller_id?: number | null;
+      seller?: { id?: number; name?: string } | null;
+      seller_name?: string | null;
+      buyer_id?: number | null;
+      buyer?: { id?: number; name?: string } | null;
+      buyer_name?: string | null;
+      party_id?: number | null;
+      party?: { id?: number; name?: string } | null;
+      party_label?: string | null;
+      party_name?: string | null;
+      commodities?: string | null;
+      is_unsold?: boolean;
+      status?: string | null;
+      total_qty_qtl?: number | string | null;
+      total_weight_qtl?: number | string | null;
+      quantity_qtl?: number | string | null;
+      qtl?: number | string | null;
+      dispatched_qtl?: number | string | null;
+      dispatched_qty_qtl?: number | string | null;
+      remaining_qtl?: number | string | null;
+      remaining_qty_qtl?: number | string | null;
+      items?: Array<{
+        product_id?: number | string | null;
+        product?: { id?: number | string; name?: string } | null;
+        product_name?: string | null;
+        commodity?: string | null;
+        uom_id?: number | string | null;
+        uom?: { id?: number | string; name?: string } | null;
+        uom_name?: string | null;
+        packaging_qty?: number | string | null;
+        weight_qtl?: number | string | null;
+        qtl?: number | string | null;
+        quantity_qtl?: number | string | null;
+        dispatched_qtl?: number | string | null;
+        dispatched_qty_qtl?: number | string | null;
+        remaining_qtl?: number | string | null;
+        remaining_qty_qtl?: number | string | null;
+        rate_per_kg?: number | string | null;
+        rate?: number | string | null;
+      }>;
+    };
     const saudaType = String(s.sauda_type || 'Purchase');
     const sellerId =
       s.seller_id != null
@@ -883,7 +895,7 @@ export class TruckManagementComponent implements OnInit {
     }
 
     const rawItems = Array.isArray(s.items) ? s.items : [];
-    const commodityItems: TruckCommodityLineItem[] = rawItems.map((it: any) => {
+    const commodityItems: TruckCommodityLineItem[] = rawItems.map((it) => {
       const productId =
         it.product_id != null
           ? Number(it.product_id)
@@ -973,7 +985,118 @@ export class TruckManagementComponent implements OnInit {
     };
   }
 
-  private mapTruckItem(t: any): TruckEntryRecord {
+  private mapTruckItem(raw: Record<string, unknown>): TruckEntryRecord {
+    const t = raw as {
+      id: number | string;
+      entry_no?: string;
+      truck_entry_no?: string;
+      truck_no?: string;
+      entry_type?: string;
+      sauda_id?: number | string | null;
+      sauda_no?: string | null;
+      sauda_type?: string | null;
+      sauda?: {
+        id?: number | string;
+        sauda_no?: string;
+        sauda_type?: string;
+        party_name?: string;
+        remaining_qty_qtl?: number | string | null;
+        total_weight_qtl?: number | string | null;
+        quantity_qtl?: number | string | null;
+        status?: string | null;
+      } | null;
+      firm_id?: number | string | null;
+      firm_name?: string | null;
+      firm?: { id?: number | string; name?: string } | null;
+      seller_id?: number | string | null;
+      seller_name?: string | null;
+      seller?: { id?: number | string; name?: string } | null;
+      buyer_id?: number | string | null;
+      buyer_name?: string | null;
+      buyer?: { id?: number | string; name?: string } | null;
+      party_id?: number | string | null;
+      party_name?: string | null;
+      party_label?: string | null;
+      party?: { id?: number | string; name?: string } | null;
+      warehouse_id?: number | string | null;
+      warehouse_name?: string | null;
+      warehouse?: { id?: number | string; name?: string } | null;
+      godown_id?: number | string | null;
+      godown_name?: string | null;
+      godown?: { id?: number | string; name?: string } | null;
+      godown_chamber_id?: number | string | null;
+      godown_chamber?: { id?: number | string; name?: string } | null;
+      chamber_id?: number | string | null;
+      chamber_name?: string | null;
+      chamber?: { id?: number | string; name?: string } | null;
+      godown_stack_id?: number | string | null;
+      godown_stack?: { id?: number | string; stack_no?: string } | null;
+      stack_id?: number | string | null;
+      stack_no?: string | null;
+      stack_number?: string | null;
+      stack?: { id?: number | string; stack_no?: string } | null;
+      entry_date?: string | null;
+      dispatch_date?: string | null;
+      expected_arrival_date?: string | null;
+      vehicle_no?: string | null;
+      invoice_no?: string | null;
+      due_date?: string | null;
+      status?: string | null;
+      is_final_submit?: boolean;
+      total_weight_qtl?: number | string | null;
+      weight_qtl?: number | string | null;
+      loaded_qty_qtl?: number | string | null;
+      qtl?: number | string | null;
+      loaded_qty_mt?: number | string | null;
+      freight_rate_per_mt?: number | string | null;
+      advance_paid?: number | string | null;
+      commodities?: string | null;
+      total_amount?: number | string | null;
+      total_amount_inr?: number | string | null;
+      remarks?: string | null;
+      version?: number | string | null;
+      current_version?: number | string | null;
+      sauda_remaining_qty_qtl?: number | string | null;
+      sauda_total_qty_qtl?: number | string | null;
+      sauda_status?: string | null;
+      removal?: {
+        reason?: string | null;
+        removed_at?: string | null;
+        removed_by?: { name?: string } | string | null;
+      } | null;
+      removed?: {
+        reason?: string | null;
+        removed_at?: string | null;
+        removed_by?: { name?: string } | string | null;
+      } | null;
+      removal_reason?: string | null;
+      removed_at?: string | null;
+      removed_by_name?: string | null;
+      revisions?: Record<string, unknown>[];
+      created_by?: { name?: string } | string | null;
+      created_by_name?: string | null;
+      created_at?: string | null;
+      items?: Array<{
+        id?: number | string;
+        product_id?: number | string | null;
+        product?: { id?: number | string; name?: string } | null;
+        product_name?: string | null;
+        commodity?: string | null;
+        uom_id?: number | string | null;
+        uom?: { id?: number | string; name?: string } | null;
+        uom_name?: string | null;
+        packaging_uom?: string | null;
+        packaging_qty?: number | string | null;
+        units?: number | string | null;
+        weight_qtl?: number | string | null;
+        qtl?: number | string | null;
+        actual_weight?: number | string | null;
+        rate_per_kg?: number | string | null;
+        rate?: number | string | null;
+        line_total?: number | string | null;
+        total_amount?: number | string | null;
+      }>;
+    };
     const entryType = (t.entry_type ?? t.sauda?.sauda_type ?? t.sauda_type ?? 'Purchase') as TruckEntryType;
     const sellerId =
       t.seller_id != null
@@ -1008,7 +1131,7 @@ export class TruckManagementComponent implements OnInit {
         : '');
 
     const rawItems = Array.isArray(t.items) ? t.items : [];
-    const commodityItems: TruckCommodityLineItem[] = rawItems.map((it: any) => {
+    const commodityItems: TruckCommodityLineItem[] = rawItems.map((it) => {
       const productId =
         it.product_id != null
           ? Number(it.product_id)
@@ -1086,13 +1209,13 @@ export class TruckManagementComponent implements OnInit {
             removedBy:
               typeof rawRemoval?.removed_by === 'object' &&
               rawRemoval?.removed_by !== null
-                ? rawRemoval.removed_by.name
+                ? (rawRemoval.removed_by.name ?? 'System')
                 : String(rawRemoval?.removed_by ?? t.removed_by_name ?? 'System'),
           }
         : undefined;
 
     const rawRevs = Array.isArray(t.revisions) ? t.revisions : [];
-    const revisions: RevisionEntry[] = rawRevs.map((r: any, idx: number) =>
+    const revisions: RevisionEntry[] = rawRevs.map((r, idx: number) =>
       this.mapRevisionItem(r, idx),
     );
 
@@ -1211,7 +1334,19 @@ export class TruckManagementComponent implements OnInit {
     };
   }
 
-  private mapRevisionItem(r: any, idx: number): RevisionEntry {
+  private mapRevisionItem(raw: Record<string, unknown>, idx: number): RevisionEntry {
+    const r = raw as {
+      changed_by?: { name?: string } | string | null;
+      user?: { name?: string } | null;
+      changed_by_name?: string | null;
+      changes?: Array<Record<string, unknown>>;
+      version?: number | string;
+      revision_no?: number | string;
+      changed_at?: string | null;
+      created_at?: string | null;
+      action?: string | null;
+      reason?: string | null;
+    };
     const changedBy =
       typeof r.changed_by === 'object' && r.changed_by !== null
         ? r.changed_by.name
@@ -1219,10 +1354,10 @@ export class TruckManagementComponent implements OnInit {
           ? r.user.name
           : String(r.changed_by_name ?? r.changed_by ?? 'System');
     const rawChanges = Array.isArray(r.changes) ? r.changes : [];
-    const changes: RevisionDiff[] = rawChanges.map((d: any) => ({
-      field: String(d.field ?? d.label ?? ''),
-      oldValue: String(d.old_value ?? d.oldValue ?? '—'),
-      newValue: String(d.new_value ?? d.newValue ?? '—'),
+    const changes: RevisionDiff[] = rawChanges.map((d) => ({
+      field: String(d['field'] ?? d['label'] ?? ''),
+      oldValue: String(d['old_value'] ?? d['oldValue'] ?? '—'),
+      newValue: String(d['new_value'] ?? d['newValue'] ?? '—'),
     }));
     return {
       version: Number(r.version ?? r.revision_no ?? idx + 1),
@@ -1267,16 +1402,18 @@ export class TruckManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           const rawItems = this.extractArrayFromResponse(res, ['trucks']);
           const mapped = rawItems.map((t) => this.mapTruckItem(t));
           this.allTrucks = mapped;
           this.filteredTrucks = mapped;
 
-          const pagination =
-            res?.data?.pagination ?? res?.meta ?? res?.data?.meta ?? null;
+          const dataObj = (res?.data ?? {}) as Record<string, unknown>;
+          const pagination = (
+            dataObj['pagination'] ?? res?.['meta'] ?? dataObj['meta'] ?? null
+          ) as { total?: number; current_page?: number; per_page?: number } | null;
           this.totalTrucks = Number(
-            pagination?.total ?? res?.total ?? mapped.length,
+            pagination?.total ?? res?.['total'] ?? mapped.length,
           );
           this.page = Number(pagination?.current_page ?? this.page);
           this.itemsPerPageCount = Number(pagination?.per_page ?? perPage);
@@ -1332,7 +1469,7 @@ export class TruckManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           // Ignore stale response if party was cleared while request was in flight
           if (!this.selectedParty && !preselectSaudaId && !this.isEditMode) {
             this.eligibleSaudasForForm = [];
@@ -1659,7 +1796,7 @@ export class TruckManagementComponent implements OnInit {
       this.availableWarehouseStockQtl = 0;
       return;
     }
-    const rows = (this.commodityRows?.getRawValue() || []) as any[];
+    const rows = (this.commodityRows?.getRawValue() || []) as TruckCommodityFormRow[];
     const productIds = rows
       .map((r) => Number(r.productId))
       .filter((id) => id > 0);
@@ -1690,10 +1827,10 @@ export class TruckManagementComponent implements OnInit {
           for (const it of items) {
             totalQtl +=
               Number(
-                it.available_qtl ??
-                  it.available_weight_qtl ??
-                  it.quantity_qtl ??
-                  it.qtl ??
+                it['available_qtl'] ??
+                  it['available_weight_qtl'] ??
+                  it['quantity_qtl'] ??
+                  it['qtl'] ??
                   0,
               ) || 0;
           }
@@ -1806,7 +1943,7 @@ export class TruckManagementComponent implements OnInit {
     this.selectedSaudaRemainingQtl =
       this.selectedLinkedSauda?.remainingQtyQtl || 0;
 
-    const rows = (this.truckForm?.getRawValue()?.commodityItems || []) as any[];
+    const rows = (this.truckForm?.getRawValue()?.commodityItems || []) as TruckCommodityFormRow[];
     this.formTotalWeightQtl = Number(
       rows
         .reduce((sum, r) => sum + (Number(r.actualWeight) || 0), 0)
@@ -1880,10 +2017,11 @@ export class TruckManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const item = res?.data?.truck ?? res?.data ?? res ?? null;
+        next: (res: ApiEnvelope) => {
+          const resData = res?.data as { truck?: Record<string, unknown> } | Record<string, unknown> | undefined;
+          const item = (resData && !Array.isArray(resData) && 'truck' in resData ? resData['truck'] : resData) ?? res ?? null;
           if (item && typeof item === 'object' && !Array.isArray(item)) {
-            this.selectedTruck = this.mapTruckItem(item);
+            this.selectedTruck = this.mapTruckItem(item as Record<string, unknown>);
           }
           this.isDetailsLoading = false;
           this.cdr.detectChanges();
@@ -1910,7 +2048,7 @@ export class TruckManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           const rawRevs = this.extractArrayFromResponse(res, ['revisions']);
           if (this.selectedTruck) {
             this.selectedTruck = {
@@ -1942,7 +2080,7 @@ export class TruckManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notificationService.show(
             res?.message || `Truck status updated to ${status}.`,
             'success',
@@ -1951,7 +2089,7 @@ export class TruckManagementComponent implements OnInit {
           this.openDetailsView(truck);
           this.loadTrucks();
         },
-        error: (err: any) => {
+        error: (err: { message?: string }) => {
           this.notificationService.show(
             err?.message || 'Failed to update truck status.',
             'error',
@@ -2065,10 +2203,11 @@ export class TruckManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const item = res?.data?.truck ?? res?.data ?? res ?? null;
+        next: (res: ApiEnvelope) => {
+          const resData = res?.data as { truck?: Record<string, unknown> } | Record<string, unknown> | undefined;
+          const item = (resData && !Array.isArray(resData) && 'truck' in resData ? resData['truck'] : resData) ?? res ?? null;
           if (item && typeof item === 'object' && !Array.isArray(item)) {
-            const detailed = this.mapTruckItem(item);
+            const detailed = this.mapTruckItem(item as Record<string, unknown>);
             this.selectedTruck = detailed;
             this.applyTruckToEditForm(detailed);
           }
@@ -2239,7 +2378,7 @@ export class TruckManagementComponent implements OnInit {
       if (!confirmed) return;
     }
 
-    const items: TruckItemPayload[] = (v.commodityItems || []).map((c: any) => ({
+    const items: TruckItemPayload[] = ((v.commodityItems || []) as TruckCommodityFormRow[]).map((c) => ({
       product_id: Number(c.productId),
       uom_id: c.uomId ? Number(c.uomId) : null,
       packaging_qty:
@@ -2307,7 +2446,7 @@ export class TruckManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notificationService.show(
             res?.message ||
               (this.isEditMode
@@ -2323,7 +2462,7 @@ export class TruckManagementComponent implements OnInit {
             this.viewMode = 'listing';
           }
         },
-        error: (err: any) => {
+        error: (err: { message?: string; error?: { message?: string } }) => {
           this.formError =
             err?.message ||
             err?.error?.message ||
@@ -2374,7 +2513,7 @@ export class TruckManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.notificationService.show(
             res?.message || 'Truck entry removed successfully.',
             'success',
@@ -2385,7 +2524,7 @@ export class TruckManagementComponent implements OnInit {
           this.loadTrucks();
           this.openDetailsView(truck);
         },
-        error: (err: any) => {
+        error: (err: { message?: string; error?: { message?: string } }) => {
           this.removeError =
             err?.message ||
             err?.error?.message ||

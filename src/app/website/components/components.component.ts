@@ -4,6 +4,6 @@ import { Component, ChangeDetectionStrategy } from '@angular/core';
     selector: 'app-components',
     templateUrl: './components.component.html',
     styleUrl: './components.component.scss',
-    changeDetection: ChangeDetectionStrategy.Eager,
+    changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ComponentsComponent {}

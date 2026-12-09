@@ -148,7 +148,7 @@ export class GodownComponent implements OnInit {
         next: (res) => {
           const list = res?.data?.warehouses ?? res?.warehouses ?? [];
           this.warehouses = Array.isArray(list)
-            ? list.map((w: any) => ({
+            ? list.map((w) => ({
                 id: Number(w.id),
                 name: w.name ?? '',
                 city: w.city ?? null,
@@ -202,8 +202,10 @@ export class GodownComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
-          const rawItems: GodownApiItem[] =
-            res?.data?.items ?? res?.data?.data ?? res?.data ?? [];
+          const rawItems =
+            res?.data?.items ??
+            res?.data?.data ??
+            (Array.isArray(res?.data) ? (res.data as GodownApiItem[]) : []);
           const items = Array.isArray(rawItems) ? rawItems : [];
           this.godowns = items.map((item) => this.mapApiToView(item));
           this.totalGodowns =
@@ -402,7 +404,7 @@ export class GodownComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
-          const item: GodownApiItem | undefined = res?.data ?? res;
+          const item = res?.data;
           if (item && item.id) {
             this.populateFormFromModel(this.mapApiToView(item));
           }
@@ -693,7 +695,7 @@ export class GodownComponent implements OnInit {
     });
   }
 
-  private applyBackendValidationErrors(err: any): void {
+  private applyBackendValidationErrors(err: { error?: { errors?: Record<string, string[] | string>; message?: string } }): void {
     const serverErrors = err?.error?.errors;
     if (serverErrors && typeof serverErrors === 'object') {
       for (const [key, messages] of Object.entries(serverErrors)) {
@@ -731,7 +733,7 @@ export class GodownComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {
-          const item: GodownApiItem | undefined = res?.data ?? res;
+          const item = res?.data;
           if (item && item.id) {
             this.viewingGodown = this.mapApiToView(item);
             this.cdr.detectChanges();

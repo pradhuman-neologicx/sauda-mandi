@@ -15,16 +15,20 @@ import { catchError, finalize } from 'rxjs/operators';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
 import {
+  PaymentEntryApiItem,
   PaymentEntryCreatePayload,
   PaymentEntryService,
   PaymentEntryUpdatePayload,
   PaymentEntryViewRecord,
+  PaymentRawRevision,
   PaymentRevisionDiff,
   PaymentRevisionEntry,
   PaymentVoucherOption,
+  PaymentVoucherOptionApiItem,
   mapPaymentEntryApiToView,
   mapPaymentVoucherOption,
 } from '../../core/services/payment-entry.service';
+import { ApiEnvelope } from '../../core/services/api.service';
 import { MastersService } from '../../core/services/masters.service';
 import { JwtService } from '../../core/services/jwt.service';
 import { NotificationService } from '../../core/services/notificationnew.service';
@@ -217,27 +221,33 @@ export class PaymentsComponent implements OnInit {
     this.loadPaymentEntries(1);
   }
 
-  private extractArrayFromResponse(res: any, keys: string[] = []): any[] {
-    if (Array.isArray(res)) return res;
-    if (Array.isArray(res?.data)) return res.data;
+  private extractArrayFromResponse<T = Record<string, unknown>>(res: unknown, keys: string[] = []): T[] {
+    if (Array.isArray(res)) return res as T[];
+    const obj = (res ?? {}) as Record<string, unknown>;
+    if (Array.isArray(obj['data'])) return obj['data'] as T[];
+    const dataObj =
+      typeof obj['data'] === 'object' && obj['data'] !== null
+        ? (obj['data'] as Record<string, unknown>)
+        : null;
     for (const k of keys) {
-      if (Array.isArray(res?.[k])) return res[k];
-      if (Array.isArray(res?.data?.[k])) return res.data[k];
+      if (Array.isArray(obj[k])) return obj[k] as T[];
+      if (dataObj && Array.isArray(dataObj[k])) return dataObj[k] as T[];
     }
-    if (Array.isArray(res?.data?.items)) return res.data.items;
-    if (Array.isArray(res?.items)) return res.items;
+    if (dataObj && Array.isArray(dataObj['items'])) return dataObj['items'] as T[];
+    if (Array.isArray(obj['items'])) return obj['items'] as T[];
     return [];
   }
 
-  private extractErrorMessage(err: any, fallback: string): string {
-    const validationErrors = err?.error?.errors;
+  private extractErrorMessage(err: unknown, fallback: string): string {
+    const httpErr = err as { error?: { errors?: Record<string, string[] | string>; message?: string }; message?: string } | undefined;
+    const validationErrors = httpErr?.error?.errors;
     if (validationErrors && typeof validationErrors === 'object') {
       const firstKey = Object.keys(validationErrors)[0];
       const firstVal = validationErrors[firstKey];
       if (Array.isArray(firstVal) && firstVal[0]) return String(firstVal[0]);
       if (typeof firstVal === 'string' && firstVal) return firstVal;
     }
-    return err?.error?.message || err?.message || fallback;
+    return httpErr?.error?.message || httpErr?.message || fallback;
   }
 
   // ── Lookups ─────────────────────────────────────────────────────────────
@@ -253,13 +263,13 @@ export class PaymentsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           const data = res?.data ?? res ?? {};
           const rawParties = Array.isArray(data.parties)
             ? data.parties
-            : this.extractArrayFromResponse(res, ['parties']);
+            : this.extractArrayFromResponse<{ id: number | string; name?: string }>(res, ['parties']);
           this.partiesList = rawParties
-            .map((p: any) => ({
+            .map((p) => ({
               id: Number(p.id),
               name: String(p.name || '').trim(),
             }))
@@ -269,7 +279,7 @@ export class PaymentsComponent implements OnInit {
             );
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(err, 'Failed to load parties.'),
             'error',
@@ -303,49 +313,52 @@ export class PaymentsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const rawItems = this.extractArrayFromResponse(res, [
+        next: (res: ApiEnvelope) => {
+          const rawItems = this.extractArrayFromResponse<PaymentEntryApiItem>(res, [
             'payment_entries',
             'entries',
             'items',
           ]);
-          this.paymentEntries = rawItems.map((it: any) =>
+          this.paymentEntries = rawItems.map((it) =>
             mapPaymentEntryApiToView(it),
           );
 
-          const meta =
-            res?.data?.meta ??
-            res?.meta ??
-            res?.data?.pagination ??
-            res?.pagination ??
+          const dataObj = (res?.data ?? {}) as Record<string, unknown>;
+          const metaObj = (
+            dataObj['meta'] ??
+            res['meta'] ??
+            dataObj['pagination'] ??
+            res['pagination'] ??
             res?.data ??
-            res;
-          const total = Number(meta?.total ?? this.paymentEntries.length);
+            res
+          ) as { total?: number; summary?: Record<string, unknown> } | undefined;
+          const total = Number(metaObj?.total ?? this.paymentEntries.length);
           this.totalItems = isNaN(total) ? this.paymentEntries.length : total;
 
-          const summary =
-            res?.data?.summary ??
-            res?.summary ??
-            res?.meta?.summary ??
-            null;
+          const summary = (
+            dataObj['summary'] ??
+            res['summary'] ??
+            metaObj?.summary ??
+            null
+          ) as Record<string, unknown> | null;
           this.summaryReceived =
-            summary?.total_received != null
-              ? Number(summary.total_received)
-              : summary?.received_total != null
-                ? Number(summary.received_total)
+            summary?.['total_received'] != null
+              ? Number(summary['total_received'])
+              : summary?.['received_total'] != null
+                ? Number(summary['received_total'])
                 : null;
           this.summaryPayment =
-            summary?.total_payment != null
-              ? Number(summary.total_payment)
-              : summary?.total_paid != null
-                ? Number(summary.total_paid)
-                : summary?.payment_total != null
-                  ? Number(summary.payment_total)
+            summary?.['total_payment'] != null
+              ? Number(summary['total_payment'])
+              : summary?.['total_paid'] != null
+                ? Number(summary['total_paid'])
+                : summary?.['payment_total'] != null
+                  ? Number(summary['payment_total'])
                   : null;
 
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(err, 'Failed to load payment entries.'),
             'error',
@@ -442,8 +455,14 @@ export class PaymentsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const raw = res?.data?.payment_entry ?? res?.data ?? res;
+        next: (res: ApiEnvelope) => {
+          const resData = res?.data as { payment_entry?: PaymentEntryApiItem } | PaymentEntryApiItem | undefined;
+          const raw =
+            (resData && !Array.isArray(resData) && 'payment_entry' in resData
+              ? resData.payment_entry
+              : undefined) ??
+            (resData as PaymentEntryApiItem | undefined) ??
+            (res as unknown as PaymentEntryApiItem);
           const fetched =
             raw && typeof raw === 'object' && !Array.isArray(raw) && raw.id
               ? mapPaymentEntryApiToView(raw)
@@ -451,7 +470,7 @@ export class PaymentsComponent implements OnInit {
           this.applyEntryToForm(fetched);
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(
               err,
@@ -535,8 +554,8 @@ export class PaymentsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const rawList = this.extractArrayFromResponse(res, [
+        next: (res: ApiEnvelope) => {
+          const rawList = this.extractArrayFromResponse<PaymentVoucherOptionApiItem>(res, [
             'vouchers',
             'voucher_options',
             'options',
@@ -545,7 +564,7 @@ export class PaymentsComponent implements OnInit {
           ]);
 
           const mapped = rawList
-            .map((it: any) => mapPaymentVoucherOption(it))
+            .map((it) => mapPaymentVoucherOption(it))
             .filter(
               (opt: PaymentVoucherOption) =>
                 opt.journalEntryId > 0 || opt.voucherNo.length > 0,
@@ -587,7 +606,7 @@ export class PaymentsComponent implements OnInit {
           }
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(
               err,
@@ -714,7 +733,7 @@ export class PaymentsComponent implements OnInit {
           }),
         )
         .subscribe({
-          next: (res: any) => {
+          next: (res: ApiEnvelope) => {
             this.ngZone.run(() => {
               this.isSubmitting = false;
               this.closeCreateModal();
@@ -727,7 +746,7 @@ export class PaymentsComponent implements OnInit {
               this.loadPaymentEntries(this.page);
             });
           },
-          error: (err: any) => {
+          error: (err: unknown) => {
             this.ngZone.run(() => {
               this.isSubmitting = false;
               this.cdr.detectChanges();
@@ -765,7 +784,7 @@ export class PaymentsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.ngZone.run(() => {
             this.isSubmitting = false;
             this.resetEntryForm();
@@ -779,7 +798,7 @@ export class PaymentsComponent implements OnInit {
             this.loadPaymentEntries(1);
           });
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.ngZone.run(() => {
             this.isSubmitting = false;
             this.cdr.detectChanges();
@@ -821,7 +840,7 @@ export class PaymentsComponent implements OnInit {
     forkJoin({
       detail: this.paymentEntryService
         .getPaymentEntryById(entry.id)
-        .pipe(catchError((err) => of({ __error: err }))),
+        .pipe(catchError((err: unknown) => of({ __error: err } as { __error: unknown }))),
       revisions: this.paymentEntryService
         .getPaymentEntryRevisions(entry.id)
         .pipe(catchError(() => of(null))),
@@ -835,21 +854,23 @@ export class PaymentsComponent implements OnInit {
         }),
       )
       .subscribe(({ detail, revisions }) => {
-        if (detail && !(detail as any).__error) {
+        const detailErr = (detail as { __error?: unknown } | null)?.__error;
+        if (detail && !detailErr) {
+          const envelope = detail as ApiEnvelope<{ payment_entry?: PaymentEntryApiItem } & PaymentEntryApiItem>;
           const raw =
-            (detail as any)?.data?.payment_entry ??
-            (detail as any)?.data ??
-            detail;
+            (envelope?.data as { payment_entry?: PaymentEntryApiItem } | undefined)?.payment_entry ??
+            (envelope?.data as PaymentEntryApiItem | undefined) ??
+            (detail as unknown as PaymentEntryApiItem);
           if (raw && typeof raw === 'object' && !Array.isArray(raw) && raw.id) {
             this.selectedDetailEntry = mapPaymentEntryApiToView(raw);
             if (Array.isArray(raw.revisions) && !revisions) {
               this.detailRevisionsList = raw.revisions.map(
-                (r: any, idx: number) => this.mapRevisionEntry(r, idx),
+                (r: PaymentRawRevision, idx: number) => this.mapRevisionEntry(r, idx),
               );
             }
           }
         } else if (!this.selectedDetailEntry) {
-          const err = (detail as any)?.__error;
+          const err = detailErr;
           this.detailError = this.extractErrorMessage(
             err,
             'Failed to load payment entry details.',
@@ -857,15 +878,15 @@ export class PaymentsComponent implements OnInit {
         }
 
         if (revisions) {
+          const revData = revisions.data as { revisions?: PaymentRawRevision[]; items?: PaymentRawRevision[] } | PaymentRawRevision[] | undefined;
           const rawRevs =
-            revisions?.data?.revisions ??
-            revisions?.data?.items ??
-            revisions?.revisions ??
-            (Array.isArray(revisions?.data) ? revisions.data : []) ??
+            (!Array.isArray(revData) ? revData?.revisions ?? revData?.items : undefined) ??
+            (revisions['revisions'] as PaymentRawRevision[] | undefined) ??
+            (Array.isArray(revData) ? revData : []) ??
             [];
           this.detailRevisionsList = (
             Array.isArray(rawRevs) ? rawRevs : []
-          ).map((r: any, idx: number) => this.mapRevisionEntry(r, idx));
+          ).map((r: PaymentRawRevision, idx: number) => this.mapRevisionEntry(r, idx));
         }
 
         this.cdr.detectChanges();
@@ -885,31 +906,39 @@ export class PaymentsComponent implements OnInit {
     return isNaN(d.getTime()) ? String(value) : d.toLocaleString();
   }
 
-  private mapDiffChanges(rawChanges: any): PaymentRevisionDiff[] {
+  private mapDiffChanges(rawChanges: unknown): PaymentRevisionDiff[] {
     if (Array.isArray(rawChanges)) {
-      return rawChanges.map((c: any) => ({
-        field: String(c.field ?? c.key ?? c.attribute ?? '—'),
-        oldValue: c.old_value ?? c.oldValue ?? c.from ?? c.before ?? '—',
-        newValue: c.new_value ?? c.newValue ?? c.to ?? c.after ?? '—',
-      }));
+      return rawChanges.map((item) => {
+        const c = (item ?? {}) as Record<string, unknown>;
+        return {
+          field: String(c['field'] ?? c['key'] ?? c['attribute'] ?? '—'),
+          oldValue: c['old_value'] ?? c['oldValue'] ?? c['from'] ?? c['before'] ?? '—',
+          newValue: c['new_value'] ?? c['newValue'] ?? c['to'] ?? c['after'] ?? '—',
+        };
+      });
     }
     if (rawChanges && typeof rawChanges === 'object') {
-      return Object.entries(rawChanges).map(([field, val]: [string, any]) => ({
-        field,
-        oldValue:
-          val?.old_value ?? val?.oldValue ?? val?.old ?? val?.from ?? '—',
-        newValue:
-          val?.new_value ??
-          val?.newValue ??
-          val?.new ??
-          val?.to ??
-          String(val ?? '—'),
-      }));
+      return Object.entries(rawChanges as Record<string, unknown>).map(([field, rawVal]) => {
+        const val = (typeof rawVal === 'object' && rawVal !== null
+          ? rawVal
+          : null) as Record<string, unknown> | null;
+        return {
+          field,
+          oldValue:
+            val?.['old_value'] ?? val?.['oldValue'] ?? val?.['old'] ?? val?.['from'] ?? '—',
+          newValue:
+            val?.['new_value'] ??
+            val?.['newValue'] ??
+            val?.['new'] ??
+            val?.['to'] ??
+            String(rawVal ?? '—'),
+        };
+      });
     }
     return [];
   }
 
-  private mapRevisionEntry(r: any, idx: number): PaymentRevisionEntry {
+  private mapRevisionEntry(r: PaymentRawRevision, idx: number): PaymentRevisionEntry {
     const changedBy =
       typeof r?.changed_by === 'object' && r?.changed_by !== null
         ? r.changed_by.name
@@ -981,7 +1010,7 @@ export class PaymentsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.ngZone.run(() => {
             this.isDeleting = false;
             this.closeDeleteModal();
@@ -994,7 +1023,7 @@ export class PaymentsComponent implements OnInit {
             this.loadPaymentEntries(this.page);
           });
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.ngZone.run(() => {
             this.isDeleting = false;
             this.deleteError = this.extractErrorMessage(
@@ -1041,7 +1070,7 @@ export class PaymentsComponent implements OnInit {
     this.resetCsvImportState();
   }
 
-  onFileSelected(event: any): void {
+  onFileSelected(event: Event): void {
     const input = event?.target as HTMLInputElement | null;
     const file = input?.files?.[0];
     if (!file) return;
@@ -1104,7 +1133,7 @@ export class PaymentsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.ngZone.run(() => {
             this.isDryRunningCsv = false;
             try {
@@ -1134,7 +1163,7 @@ export class PaymentsComponent implements OnInit {
             }
           });
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.ngZone.run(() => {
             this.isDryRunningCsv = false;
             try {
@@ -1183,7 +1212,7 @@ export class PaymentsComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.ngZone.run(() => {
             this.isImportingCsv = false;
             try {
@@ -1222,7 +1251,7 @@ export class PaymentsComponent implements OnInit {
             this.loadPaymentEntries(1);
           });
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.ngZone.run(() => {
             this.isImportingCsv = false;
             try {
@@ -1369,7 +1398,7 @@ export class PaymentsComponent implements OnInit {
         if (typeof item === 'string') {
           out.push({ row: '—', field: '—', message: item });
         } else if (item && typeof item === 'object') {
-          const obj = item as Record<string, any>;
+          const obj = item as Record<string, unknown>;
           const rowVal =
             obj['row'] ?? obj['row_number'] ?? obj['line'] ?? obj['index'];
           const fieldVal =
@@ -1408,65 +1437,72 @@ export class PaymentsComponent implements OnInit {
     return out;
   }
 
-  private applyCsvImportResponse(res: any, isDryRun: boolean): void {
-    const payload = res?.data && typeof res.data === 'object' ? res.data : res;
-    const summary =
-      payload?.summary && typeof payload.summary === 'object'
-        ? payload.summary
-        : payload;
+  private applyCsvImportResponse(res: ApiEnvelope, isDryRun: boolean): void {
+    const payload = (
+      res?.data && typeof res.data === 'object' ? res.data : res
+    ) as Record<string, unknown>;
+    const summary = (
+      payload?.['summary'] && typeof payload['summary'] === 'object'
+        ? payload['summary']
+        : payload
+    ) as Record<string, unknown>;
 
     this.csvDryRunValidated = isDryRun ? true : this.csvDryRunValidated;
-    this.csvDryRunMessage = String(res?.message ?? payload?.message ?? '').trim();
+    this.csvDryRunMessage = String(res?.message ?? payload?.['message'] ?? '').trim();
     this.csvDryRunTotalRows = this.toOptionalCount(
-      summary?.total_rows ?? summary?.total ?? payload?.total_rows,
+      summary?.['total_rows'] ?? summary?.['total'] ?? payload?.['total_rows'],
     );
     this.csvDryRunValidRows = this.toOptionalCount(
-      summary?.valid_rows ??
-        summary?.valid_count ??
-        summary?.imported_rows ??
-        summary?.imported_count ??
-        summary?.created_count ??
-        payload?.valid_rows,
+      summary?.['valid_rows'] ??
+        summary?.['valid_count'] ??
+        summary?.['imported_rows'] ??
+        summary?.['imported_count'] ??
+        summary?.['created_count'] ??
+        payload?.['valid_rows'],
     );
     this.csvDryRunErrorRows = this.toOptionalCount(
-      summary?.error_rows ??
-        summary?.invalid_rows ??
-        summary?.error_count ??
-        summary?.failed_count ??
-        payload?.error_rows ??
-        payload?.invalid_rows,
+      summary?.['error_rows'] ??
+        summary?.['invalid_rows'] ??
+        summary?.['error_count'] ??
+        summary?.['failed_count'] ??
+        payload?.['error_rows'] ??
+        payload?.['invalid_rows'],
     );
 
     const rawErrors =
-      payload?.errors ??
-      payload?.row_errors ??
-      payload?.validation_errors ??
-      payload?.failed_rows ??
-      res?.errors;
+      payload?.['errors'] ??
+      payload?.['row_errors'] ??
+      payload?.['validation_errors'] ??
+      payload?.['failed_rows'] ??
+      res?.['errors'];
     this.csvValidationErrors = this.normalizeCsvErrors(rawErrors);
 
     const rawPreview =
-      payload?.rows ??
-      payload?.preview ??
-      payload?.valid_entries ??
-      payload?.items ??
+      payload?.['rows'] ??
+      payload?.['preview'] ??
+      payload?.['valid_entries'] ??
+      payload?.['items'] ??
       [];
     this.csvPreviewRows = Array.isArray(rawPreview)
-      ? rawPreview.map((r: any) => ({
-          date: String(r?.entry_date ?? r?.date ?? '').slice(0, 10) || '—',
-          voucherDetails: String(
-            r?.voucher_details ?? r?.voucher_no ?? '—',
-          ).trim(),
-          received: Number(r?.received_amount ?? r?.received ?? 0) || 0,
-          payment: Number(r?.payment_amount ?? r?.payment ?? 0) || 0,
-          partyName: String(
-            r?.party?.name ?? r?.party_name ?? r?.account_name ?? '—',
-          ).trim(),
-          narration: String(r?.narration ?? '').trim(),
-        }))
+      ? rawPreview.map((item) => {
+          const r = (item ?? {}) as Record<string, unknown>;
+          const party = r['party'] as { name?: string } | undefined;
+          return {
+            date: String(r['entry_date'] ?? r['date'] ?? '').slice(0, 10) || '—',
+            voucherDetails: String(
+              r['voucher_details'] ?? r['voucher_no'] ?? '—',
+            ).trim(),
+            received: Number(r['received_amount'] ?? r['received'] ?? 0) || 0,
+            payment: Number(r['payment_amount'] ?? r['payment'] ?? 0) || 0,
+            partyName: String(
+              party?.name ?? r['party_name'] ?? r['account_name'] ?? '—',
+            ).trim(),
+            narration: String(r['narration'] ?? '').trim(),
+          };
+        })
       : [];
 
-    const explicitCanImport = payload?.can_import ?? payload?.valid;
+    const explicitCanImport = payload?.['can_import'] ?? payload?.['valid'];
     const hasErrors =
       this.csvValidationErrors.length > 0 ||
       (this.csvDryRunErrorRows !== null && this.csvDryRunErrorRows > 0);
@@ -1480,10 +1516,12 @@ export class PaymentsComponent implements OnInit {
       (typeof explicitCanImport === 'boolean' ? explicitCanImport : true);
   }
 
-  private applyCsvImportError(err: any): void {
-    const errBody = err?.error && typeof err.error === 'object' ? err.error : {};
-    const payload =
-      errBody?.data && typeof errBody.data === 'object' ? errBody.data : errBody;
+  private applyCsvImportError(err: unknown): void {
+    const httpErr = err as { error?: Record<string, unknown> } | undefined;
+    const errBody = (httpErr?.error && typeof httpErr.error === 'object' ? httpErr.error : {}) as Record<string, unknown>;
+    const payload = (
+      errBody?.['data'] && typeof errBody['data'] === 'object' ? errBody['data'] : errBody
+    ) as Record<string, unknown>;
 
     this.csvDryRunValidated = true;
     this.csvDryRunCanImport = false;
@@ -1492,30 +1530,32 @@ export class PaymentsComponent implements OnInit {
       'CSV validation failed.',
     );
 
-    const summary =
-      payload?.summary && typeof payload.summary === 'object'
-        ? payload.summary
-        : payload;
+    const summary = (
+      payload?.['summary'] && typeof payload['summary'] === 'object'
+        ? payload['summary']
+        : payload
+    ) as Record<string, unknown>;
     this.csvDryRunTotalRows = this.toOptionalCount(
-      summary?.total_rows ?? summary?.total ?? payload?.total_rows,
+      summary?.['total_rows'] ?? summary?.['total'] ?? payload?.['total_rows'],
     );
     this.csvDryRunValidRows = this.toOptionalCount(
-      summary?.valid_rows ?? summary?.valid_count ?? payload?.valid_rows,
+      summary?.['valid_rows'] ?? summary?.['valid_count'] ?? payload?.['valid_rows'],
     );
     this.csvDryRunErrorRows = this.toOptionalCount(
-      summary?.error_rows ??
-        summary?.invalid_rows ??
-        summary?.error_count ??
-        payload?.error_rows,
+      summary?.['error_rows'] ??
+        summary?.['invalid_rows'] ??
+        summary?.['error_count'] ??
+        payload?.['error_rows'],
     );
 
+    const validationErrors = (err as { validationErrors?: unknown } | undefined)?.validationErrors;
     this.csvValidationErrors = this.normalizeCsvErrors(
-      payload?.errors ??
-        payload?.row_errors ??
-        payload?.validation_errors ??
-        payload?.failed_rows ??
-        errBody?.errors ??
-        err?.validationErrors,
+      payload?.['errors'] ??
+        payload?.['row_errors'] ??
+        payload?.['validation_errors'] ??
+        payload?.['failed_rows'] ??
+        errBody?.['errors'] ??
+        validationErrors,
     );
   }
 }

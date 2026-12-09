@@ -14,9 +14,9 @@ export class InternetInterceptor implements HttpInterceptor {
   constructor() {}
 
   intercept(
-    request: HttpRequest<any>,
+    request: HttpRequest<unknown>,
     next: HttpHandler
-  ): Observable<HttpEvent<any>> {
+  ): Observable<HttpEvent<unknown>> {
     // check to see if there's internet
     if (!window.navigator.onLine) {
         window.alert("Internet is required.");

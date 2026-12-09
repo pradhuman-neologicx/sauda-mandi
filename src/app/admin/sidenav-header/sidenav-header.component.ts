@@ -81,7 +81,7 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
   searchQuery: string = '';
 
   notifications: Notification[] = [];
-  private pollInterval: any;
+  private pollInterval: ReturnType<typeof setInterval> | undefined;
 
   fetchNotifications() {
     // this.apiService.get('admin/notifications').subscribe({
@@ -204,7 +204,7 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
       this.closeMenu();
     }
   }
-  userId: any;
+  userId: number = 0;
   adminName: string = '';
   isLoggedIn: boolean = false;
 
@@ -296,7 +296,7 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200) {
             this.closeChangePasswordModal();
             this.jwtService.clearStorage();
@@ -313,7 +313,7 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
               res?.message || 'Failed to change password';
           }
         },
-        error: (err: any) => {
+        error: (err: { error?: { message?: string }; message?: string }) => {
           this.changePasswordError =
             err?.error?.message || err?.message || 'Failed to change password';
         },
@@ -330,15 +330,15 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
   //   this.jwtService.clearStorage();
   //   this.router.navigate(["/sign_in"]);
   // }
-  errorMessage: any;
+  errorMessage: string = '';
   showErrorMessage: boolean = false;
   submitted!: boolean;
   openSecondsuccess: boolean = false;
-  successName: any = '';
+  successName: string = '';
 
   logout() {
     this.loginService.Adminlogout().subscribe({
-      next: (response: any) => {
+      next: (response) => {
         if (response?.status === 200 || response?.status === 204) {
           this.jwtService.clearStorage();
           this.isLoggedIn = false;
@@ -352,12 +352,12 @@ export class SidenavHeaderComponent implements OnInit, OnDestroy {
           this.errorMessage = response?.message || 'Logout failed';
         }
       },
-      error: (err: any) => {
+      error: (err: { message?: string }) => {
         // Even on error, it's safer to clear storage and logout
         this.jwtService.clearStorage();
         this.isLoggedIn = false;
         this.router.navigate(['/sign_in'], { replaceUrl: true });
-        this.notificationService.show(err.message, 'error', 2000);
+        this.notificationService.show(err?.message || 'Logout failed', 'error', 2000);
       },
     });
   }

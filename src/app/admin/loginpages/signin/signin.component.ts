@@ -5,12 +5,12 @@ import {
   transition,
   animate,
 } from '@angular/animations';
-import { Component, OnInit, OnDestroy, ChangeDetectionStrategy, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef, inject } from '@angular/core';
 import { finalize } from 'rxjs/operators';
 import { FormBuilder, FormGroup, Validators, FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { Router, ActivatedRoute, RouterLink } from '@angular/router';
 import { JwtService } from 'src/app/core/services/jwt.service';
-import { LoginService } from 'src/app/core/services/login.service';
+import { LoginApiResponse, LoginService } from 'src/app/core/services/login.service';
 import { ApiService } from 'src/app/core/services/api.service';
 import { DataService } from 'src/app/core/services/data.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
@@ -53,7 +53,7 @@ import { NgClass } from '@angular/common';
     changeDetection: ChangeDetectionStrategy.Eager,
     imports: [FormsModule, ReactiveFormsModule, NgClass, RouterLink]
 })
-export class SigninComponent implements OnInit, OnDestroy {
+export class SigninComponent implements OnInit {
   private formBuilder = inject(FormBuilder);
   private router = inject(Router);
   private route = inject(ActivatedRoute);
@@ -71,8 +71,8 @@ export class SigninComponent implements OnInit, OnDestroy {
 
   // ── UI state ──
   openSecondsuccess: boolean = false;
-  successName: any = '';
-  errorMessage: any = '';
+  successName: string = '';
+  errorMessage: string = '';
   showErrorMessage: boolean = false;
   submitted!: boolean;
   isLoading: boolean = false;
@@ -103,7 +103,7 @@ export class SigninComponent implements OnInit, OnDestroy {
           }),
         )
         .subscribe({
-          next: (res: any) => {
+          next: (res: LoginApiResponse) => {
             this.isLoading = false;
             if (res.status === 200) {
               this.handleLoginSuccess(res);
@@ -116,7 +116,7 @@ export class SigninComponent implements OnInit, OnDestroy {
             }
             this.cdr.detectChanges();
           },
-          error: (err: any) => {
+          error: (err: { message?: string }) => {
             this.isLoading = false;
             this.errorMessage = err?.message || 'Server error occurred';
             this.cdr.detectChanges();
@@ -129,11 +129,13 @@ export class SigninComponent implements OnInit, OnDestroy {
     }
   }
 
-  handleLoginSuccess(response: any) {
+  handleLoginSuccess(response: LoginApiResponse) {
     this.submitted = true;
     this.successName = 'Login';
     const loginData = response.data;
-    this.jwtService.saveLoginSession(loginData);
+    if (loginData) {
+      this.jwtService.saveLoginSession(loginData);
+    }
 
     if (loginData?.must_change_password === true) {
       this.notificationService.show(
@@ -167,7 +169,7 @@ export class SigninComponent implements OnInit, OnDestroy {
     }
   }
 
-  findInvalidControls(formName: any) {
+  findInvalidControls(formName: FormGroup) {
     const invalid = [];
     const controls = formName.controls;
     for (const name in controls) {
@@ -176,9 +178,5 @@ export class SigninComponent implements OnInit, OnDestroy {
       }
     }
     return invalid;
-  }
-
-  ngOnDestroy() {
-    // No intervals to clear anymore
   }
 }

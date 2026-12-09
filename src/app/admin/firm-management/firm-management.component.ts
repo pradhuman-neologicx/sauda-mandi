@@ -122,7 +122,7 @@ export class FirmManagementComponent implements OnInit {
       })
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const items: FirmApiItem[] = res.data.items || [];
             this.filteredFirms = items.map((item) => this.mapFirm(item));
@@ -206,7 +206,7 @@ export class FirmManagementComponent implements OnInit {
       .getFirmById(firm.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const latest = this.mapFirm(res.data);
             this.selectedFirm = latest;
@@ -228,7 +228,7 @@ export class FirmManagementComponent implements OnInit {
       .getFirmById(firm.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             this.viewingFirm = this.mapFirm(res.data);
           }
@@ -286,7 +286,7 @@ export class FirmManagementComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isSubmitting = false;
           if (res?.status === 200 || res?.status === 201) {
             this.notificationService.show(
@@ -305,7 +305,7 @@ export class FirmManagementComponent implements OnInit {
             this.cdr.detectChanges();
           }
         },
-        error: (err: any) => {
+        error: (err: { message?: string }) => {
           this.isSubmitting = false;
           this.formError = err?.message || 'Failed to save firm';
           this.cdr.detectChanges();
@@ -319,7 +319,7 @@ export class FirmManagementComponent implements OnInit {
       .updateFirmStatus(firm.id, nextStatus)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200) {
             this.notificationService.show(
               res.message || 'Firm status updated',

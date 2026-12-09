@@ -1,7 +1,7 @@
 import { HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiService } from './api.service';
+import { ApiEnvelope, ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 
 export type TruckEntryType =
@@ -184,7 +184,7 @@ export class TruckService {
     });
   }
 
-  getEligibleSaudas(params: EligibleSaudaParams): Observable<any> {
+  getEligibleSaudas(params: EligibleSaudaParams): Observable<ApiEnvelope> {
     let httpParams = new HttpParams().set('entry_type', params.entry_type);
     if (
       params.firm_id !== undefined &&
@@ -227,7 +227,7 @@ export class TruckService {
     });
   }
 
-  getTrucks(params?: TruckListParams): Observable<any> {
+  getTrucks(params?: TruckListParams): Observable<ApiEnvelope> {
     let httpParams = new HttpParams();
     if (params) {
       if (params.search && params.search.trim()) {
@@ -294,19 +294,19 @@ export class TruckService {
     });
   }
 
-  getTruckById(id: number | string): Observable<any> {
+  getTruckById(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`trucks/${id}`, {
       headers: this.authHeaders(),
     });
   }
 
-  createTruck(body: TruckCreatePayload): Observable<any> {
+  createTruck(body: TruckCreatePayload): Observable<ApiEnvelope> {
     return this.apiservice.post('trucks', body, {
       headers: this.authHeaders(),
     });
   }
 
-  updateTruck(id: number | string, body: TruckUpdatePayload): Observable<any> {
+  updateTruck(id: number | string, body: TruckUpdatePayload): Observable<ApiEnvelope> {
     return this.apiservice.put(`trucks/${id}`, body, {
       headers: this.authHeaders(),
     });
@@ -315,7 +315,7 @@ export class TruckService {
   changeTruckStatus(
     id: number | string,
     status: TruckStatus | string,
-  ): Observable<any> {
+  ): Observable<ApiEnvelope> {
     return this.apiservice.post(
       `trucks/${id}/status`,
       { status },
@@ -323,7 +323,7 @@ export class TruckService {
     );
   }
 
-  removeTruck(id: number | string, reason: string): Observable<any> {
+  removeTruck(id: number | string, reason: string): Observable<ApiEnvelope> {
     return this.apiservice.post(
       `trucks/${id}/remove`,
       { reason },
@@ -331,7 +331,7 @@ export class TruckService {
     );
   }
 
-  getTruckRevisions(id: number | string): Observable<any> {
+  getTruckRevisions(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`trucks/${id}/revisions`, {
       headers: this.authHeaders(),
     });

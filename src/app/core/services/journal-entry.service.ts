@@ -1,7 +1,7 @@
 import { HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiService } from './api.service';
+import { ApiEnvelope, ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 
 interface JournalEntryListParams {
@@ -134,15 +134,38 @@ export interface JournalEntryApiItem {
   updated_by_name?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
-  revisions?: any[];
+  revisions?: JournalRawRevision[];
+}
+
+export interface JournalRawRevision {
+  version?: number;
+  revision_no?: number;
+  action?: string;
+  event?: string;
+  changed_by?: { id?: number; name: string } | string | null;
+  changed_by_name?: string | null;
+  created_by?: { id?: number; name: string } | string | null;
+  user?: { id?: number; name: string } | null;
+  changed_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  reason?: string | null;
+  revision_reason?: string | null;
+  changes?: unknown;
+  diff?: unknown;
+  changed_fields?: unknown;
+  payload?: unknown;
 }
 
 export interface JournalInvoiceOptionApiItem {
   id?: number | string;
   invoice_id?: number | string;
   invoice_no?: string;
+  invoiceNo?: string;
+  label?: string;
   sauda_id?: number | string | null;
   sauda_no?: string | null;
+  sauda?: { sauda_no?: string | null } | null;
   truck_id?: number | string | null;
   entry_no?: string | null;
   qty_qtl?: number | string | null;
@@ -163,8 +186,8 @@ export interface JournalInvoiceOptionApiItem {
 
 export interface JournalRevisionDiff {
   field: string;
-  oldValue: any;
-  newValue: any;
+  oldValue: unknown;
+  newValue: unknown;
 }
 
 export interface JournalRevisionEntry {
@@ -435,7 +458,7 @@ export class JournalEntryService {
     return httpParams;
   }
 
-  getJournalEntries(params?: JournalEntryListParams): Observable<any> {
+  getJournalEntries(params?: JournalEntryListParams): Observable<ApiEnvelope> {
     return this.apiservice.get('journal-entries', {
       headers: this.authHeaders(),
       params: this.buildListParams(params),
@@ -445,7 +468,7 @@ export class JournalEntryService {
   getInvoiceOptions(
     partyId: number | string,
     search?: string,
-  ): Observable<any> {
+  ): Observable<ApiEnvelope> {
     let httpParams = new HttpParams().set('party_id', String(partyId));
     if (search && search.trim()) {
       httpParams = httpParams.set('search', search.trim());
@@ -456,19 +479,19 @@ export class JournalEntryService {
     });
   }
 
-  createJournalEntry(body: JournalEntryCreatePayload): Observable<any> {
+  createJournalEntry(body: JournalEntryCreatePayload): Observable<ApiEnvelope> {
     return this.apiservice.post('journal-entries', body, {
       headers: this.authHeaders(),
     });
   }
 
-  getJournalEntryById(id: number | string): Observable<any> {
+  getJournalEntryById(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`journal-entries/${id}`, {
       headers: this.authHeaders(),
     });
   }
 
-  getJournalEntryRevisions(id: number | string): Observable<any> {
+  getJournalEntryRevisions(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`journal-entries/${id}/revisions`, {
       headers: this.authHeaders(),
     });
@@ -477,7 +500,7 @@ export class JournalEntryService {
   updateJournalEntry(
     id: number | string,
     body: JournalEntryUpdatePayload,
-  ): Observable<any> {
+  ): Observable<ApiEnvelope> {
     return this.apiservice.put(`journal-entries/${id}`, body, {
       headers: this.authHeaders(),
     });
@@ -486,7 +509,7 @@ export class JournalEntryService {
   deleteJournalEntry(
     id: number | string,
     reason: string,
-  ): Observable<any> {
+  ): Observable<ApiEnvelope> {
     return this.apiservice.delete(`journal-entries/${id}`, {
       headers: this.authHeaders(),
       body: { reason },

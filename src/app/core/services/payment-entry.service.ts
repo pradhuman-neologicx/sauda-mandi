@@ -2,7 +2,7 @@ import { HttpClient, HttpHeaders, HttpParams, HttpResponse } from '@angular/comm
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from 'src/environments/environment';
-import { ApiService } from './api.service';
+import { ApiEnvelope, ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 
 interface PaymentEntryListParams {
@@ -45,7 +45,7 @@ interface PaymentVoucherAutofillApi {
   narration?: string | null;
 }
 
-interface PaymentVoucherOptionApiItem {
+export interface PaymentVoucherOptionApiItem {
   id?: number | string;
   journal_entry_id?: number | string;
   voucher_no?: string;
@@ -104,7 +104,27 @@ export interface PaymentVoucherOption {
   isSettled: boolean;
 }
 
-interface PaymentEntryApiItem {
+export interface PaymentRawRevision {
+  version?: number;
+  revision_no?: number;
+  action?: string;
+  event?: string;
+  changed_by?: { id?: number; name: string } | string | null;
+  changed_by_name?: string | null;
+  created_by?: { id?: number; name: string } | string | null;
+  user?: { id?: number; name: string } | null;
+  changed_at?: string | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  reason?: string | null;
+  revision_reason?: string | null;
+  changes?: unknown;
+  diff?: unknown;
+  changed_fields?: unknown;
+  payload?: unknown;
+}
+
+export interface PaymentEntryApiItem {
   id: number | string;
   entry_date?: string;
   party_id?: number | null;
@@ -135,7 +155,7 @@ interface PaymentEntryApiItem {
   updated_by_name?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
-  revisions?: any[];
+  revisions?: PaymentRawRevision[];
 }
 
 export interface PaymentEntryViewRecord {
@@ -161,8 +181,8 @@ export interface PaymentEntryViewRecord {
 
 export interface PaymentRevisionDiff {
   field: string;
-  oldValue: any;
-  newValue: any;
+  oldValue: unknown;
+  newValue: unknown;
 }
 
 export interface PaymentRevisionEntry {
@@ -404,14 +424,14 @@ export class PaymentEntryService {
     return httpParams;
   }
 
-  getPaymentEntries(params?: PaymentEntryListParams): Observable<any> {
+  getPaymentEntries(params?: PaymentEntryListParams): Observable<ApiEnvelope> {
     return this.apiservice.get('payment-entries', {
       headers: this.authHeaders(),
       params: this.buildListParams(params),
     });
   }
 
-  getVoucherOptions(partyId: number | string): Observable<any> {
+  getVoucherOptions(partyId: number | string): Observable<ApiEnvelope> {
     const httpParams = new HttpParams().set('party_id', String(partyId));
     return this.apiservice.get('payment-entries/voucher-options', {
       headers: this.authHeaders(),
@@ -419,19 +439,19 @@ export class PaymentEntryService {
     });
   }
 
-  createPaymentEntry(body: PaymentEntryCreatePayload): Observable<any> {
+  createPaymentEntry(body: PaymentEntryCreatePayload): Observable<ApiEnvelope> {
     return this.apiservice.post('payment-entries', body, {
       headers: this.authHeaders(),
     });
   }
 
-  getPaymentEntryById(id: number | string): Observable<any> {
+  getPaymentEntryById(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`payment-entries/${id}`, {
       headers: this.authHeaders(),
     });
   }
 
-  getPaymentEntryRevisions(id: number | string): Observable<any> {
+  getPaymentEntryRevisions(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.get(`payment-entries/${id}/revisions`, {
       headers: this.authHeaders(),
     });
@@ -440,7 +460,7 @@ export class PaymentEntryService {
   updatePaymentEntry(
     id: number | string,
     body: PaymentEntryUpdatePayload,
-  ): Observable<any> {
+  ): Observable<ApiEnvelope> {
     return this.apiservice.put(`payment-entries/${id}`, body, {
       headers: this.authHeaders(),
     });
@@ -449,7 +469,7 @@ export class PaymentEntryService {
   deletePaymentEntry(
     id: number | string,
     reason: string,
-  ): Observable<any> {
+  ): Observable<ApiEnvelope> {
     return this.apiservice.delete(`payment-entries/${id}`, {
       headers: this.authHeaders(),
       body: { reason },
@@ -464,12 +484,12 @@ export class PaymentEntryService {
     });
   }
 
-  importPaymentEntriesCsv(file: File, dryRun: boolean): Observable<any> {
+  importPaymentEntriesCsv(file: File, dryRun: boolean): Observable<ApiEnvelope> {
     const formData = new FormData();
     formData.append('file', file, file.name);
     formData.append('dry_run', dryRun ? '1' : '0');
 
-    return this.http.post(`${environment.api_url}payment-entries/import`, formData, {
+    return this.http.post<ApiEnvelope>(`${environment.api_url}payment-entries/import`, formData, {
       headers: this.multipartAuthHeaders(),
     });
   }

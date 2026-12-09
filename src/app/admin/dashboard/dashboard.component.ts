@@ -342,14 +342,14 @@ export class DashboardComponent implements OnInit {
       .getLookups(['firms'])
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           const rawFirms = Array.isArray(res?.data?.firms)
             ? res.data.firms
             : Array.isArray(res?.firms)
               ? res.firms
               : [];
           const names = rawFirms
-            .map((f: any) => String(f?.name || '').trim())
+            .map((f) => String(f?.name || '').trim())
             .filter((name: string) => name.length > 0);
           this.firmsList = ['All Firms', ...names];
         },

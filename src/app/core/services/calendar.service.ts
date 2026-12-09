@@ -1,4 +1,4 @@
-import { HttpClient } from "@angular/common/http";
+import { HttpClient, HttpHeaders } from "@angular/common/http";
 import { Injectable } from "@angular/core";
 import { ApiService } from "./api.service";
 import { JwtService } from "./jwt.service";
@@ -16,58 +16,58 @@ export class CalendarService {
     private jwtService: JwtService
   ) {}
 
-  GetCalendarDates(body: any) {
+  GetCalendarDates(body: unknown) {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.apiservice.post('calendar/get-dates', body, headers);
+    return this.apiservice.post('calendar/get-dates', body, { headers });
   }
 
-  GetCalendarGenrate(body: any) {
+  GetCalendarGenrate(body: unknown) {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.apiservice.post('calendar/generate-calendar', body, headers);
+    return this.apiservice.post('calendar/generate-calendar', body, { headers });
   }
 
-  MarkSundayAsHoliday(body: any) {
+  MarkSundayAsHoliday(body: unknown) {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
     return this.apiservice.post(
       'calendar/mark-sundays-as-holidays',
       body,
-      headers
+      { headers }
     );
   }
 
-  UpdatHoliday(body: any) {
+  UpdatHoliday(body: unknown) {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.apiservice.post('calendar/update-holiday', body, headers);
+    return this.apiservice.post('calendar/update-holiday', body, { headers });
   }
 
-  CreateHoliday(body: any) {
+  CreateHoliday(body: unknown) {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
     return this.apiservice.post(
       'calendar/mark-single-date-as-holiday',
       body,
-      headers
+      { headers }
     );
   }
 
-  RemoveHoliday(body: any) {
+  RemoveHoliday(body: unknown) {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
-    return this.apiservice.post('calendar/remove-holiday', body, headers);
+    return this.apiservice.post('calendar/remove-holiday', body, { headers });
   }
 
-  GetStudentCalendarDates(body: any) {
+  GetStudentCalendarDates(body: unknown) {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
     return this.apiservice.post(
       'student-attendance/get-students-attendance',
       body,
-      headers
+      { headers }
     );
   }
-  GetStaffCalendarDates(body: any) {
+  GetStaffCalendarDates(body: unknown) {
     const headers = new HttpHeaders().set('Content-Type', 'application/json');
     return this.apiservice.post(
       'student-attendance/get-employee-attendance',
       body,
-      headers
+      { headers }
     );
   }
 }

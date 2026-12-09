@@ -37,8 +37,8 @@ export class AdminComponent implements OnInit {
   private router = inject(Router);
   private destroyRef = inject(DestroyRef);
 
-  ChangeLang(lang: any) {
-    const selectedLanguage = lang.target.value;
+  ChangeLang(lang: Event) {
+    const selectedLanguage = (lang.target as HTMLSelectElement).value;
     localStorage.setItem('lang', selectedLanguage);
   }
 

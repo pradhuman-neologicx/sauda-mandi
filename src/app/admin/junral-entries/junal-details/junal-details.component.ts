@@ -15,10 +15,12 @@ import {
   JournalEntryApiItem,
   JournalEntryService,
   JournalEntryViewRecord,
+  JournalRawRevision,
   JournalRevisionDiff,
   JournalRevisionEntry,
   mapJournalEntryApiToView,
 } from 'src/app/core/services/journal-entry.service';
+import { ApiEnvelope } from 'src/app/core/services/api.service';
 import { JwtService } from 'src/app/core/services/jwt.service';
 import { NgxPrintModule, NgxPrintService, PrintOptions } from 'ngx-print';
 
@@ -80,29 +82,37 @@ export class JunalDetailsComponent implements OnInit {
     return isNaN(d.getTime()) ? String(value) : d.toLocaleString();
   }
 
-  private mapDiffChanges(rawChanges: any): JournalRevisionDiff[] {
+  private mapDiffChanges(rawChanges: unknown): JournalRevisionDiff[] {
     if (Array.isArray(rawChanges)) {
-      return rawChanges.map((c: any) => ({
-        field: String(c.field ?? c.key ?? c.attribute ?? '—'),
-        oldValue:
-          c.old_value ?? c.oldValue ?? c.from ?? c.before ?? '—',
-        newValue:
-          c.new_value ?? c.newValue ?? c.to ?? c.after ?? '—',
-      }));
+      return rawChanges.map((item) => {
+        const c = (item ?? {}) as Record<string, unknown>;
+        return {
+          field: String(c['field'] ?? c['key'] ?? c['attribute'] ?? '—'),
+          oldValue:
+            c['old_value'] ?? c['oldValue'] ?? c['from'] ?? c['before'] ?? '—',
+          newValue:
+            c['new_value'] ?? c['newValue'] ?? c['to'] ?? c['after'] ?? '—',
+        };
+      });
     }
     if (rawChanges && typeof rawChanges === 'object') {
-      return Object.entries(rawChanges).map(([field, val]: [string, any]) => ({
-        field,
-        oldValue:
-          val?.old_value ?? val?.oldValue ?? val?.old ?? val?.from ?? '—',
-        newValue:
-          val?.new_value ?? val?.newValue ?? val?.new ?? val?.to ?? String(val ?? '—'),
-      }));
+      return Object.entries(rawChanges as Record<string, unknown>).map(([field, rawVal]) => {
+        const val = (typeof rawVal === 'object' && rawVal !== null
+          ? rawVal
+          : null) as Record<string, unknown> | null;
+        return {
+          field,
+          oldValue:
+            val?.['old_value'] ?? val?.['oldValue'] ?? val?.['old'] ?? val?.['from'] ?? '—',
+          newValue:
+            val?.['new_value'] ?? val?.['newValue'] ?? val?.['new'] ?? val?.['to'] ?? String(rawVal ?? '—'),
+        };
+      });
     }
     return [];
   }
 
-  private mapRevisionEntry(r: any, idx: number): JournalRevisionEntry {
+  private mapRevisionEntry(r: JournalRawRevision, idx: number): JournalRevisionEntry {
     const changedBy =
       typeof r?.changed_by === 'object' && r?.changed_by !== null
         ? r.changed_by.name
@@ -156,7 +166,7 @@ export class JunalDetailsComponent implements OnInit {
     forkJoin({
       detail: this.journalEntryService
         .getJournalEntryById(id)
-        .pipe(catchError((err) => of({ __error: err }))),
+        .pipe(catchError((err: unknown) => of({ __error: err } as { __error: unknown }))),
       revisions: this.journalEntryService
         .getJournalEntryRevisions(id)
         .pipe(catchError(() => of(null))),
@@ -170,15 +180,17 @@ export class JunalDetailsComponent implements OnInit {
         }),
       )
       .subscribe(({ detail, revisions }) => {
-        if (detail && !(detail as any).__error) {
+        const detailErr = (detail as { __error?: unknown } | null)?.__error;
+        if (detail && !detailErr) {
+          const envelope = detail as ApiEnvelope<{ journal_entry?: JournalEntryApiItem } & JournalEntryApiItem>;
           const raw =
-            (detail as any)?.data?.journal_entry ??
-            (detail as any)?.data ??
-            detail;
+            (envelope?.data as { journal_entry?: JournalEntryApiItem } | undefined)?.journal_entry ??
+            (envelope?.data as JournalEntryApiItem | undefined) ??
+            (detail as unknown as JournalEntryApiItem);
           if (raw && typeof raw === 'object' && !Array.isArray(raw) && raw.id) {
             this.selectedEntry = this.mapJournalEntry(raw);
             if (Array.isArray(raw.revisions) && !revisions) {
-              this.revisionsList = raw.revisions.map((r: any, idx: number) =>
+              this.revisionsList = raw.revisions.map((r: JournalRawRevision, idx: number) =>
                 this.mapRevisionEntry(r, idx),
               );
             }
@@ -187,7 +199,7 @@ export class JunalDetailsComponent implements OnInit {
             this.loadError = `Junral Voucher "${id}" not found.`;
           }
         } else if (!this.selectedEntry) {
-          const err = (detail as any)?.__error;
+          const err = detailErr as { error?: { message?: string }; message?: string } | undefined;
           this.loadError =
             err?.error?.message ||
             err?.message ||
@@ -195,14 +207,14 @@ export class JunalDetailsComponent implements OnInit {
         }
 
         if (revisions) {
+          const revData = revisions.data as { revisions?: JournalRawRevision[]; items?: JournalRawRevision[] } | JournalRawRevision[] | undefined;
           const rawRevs =
-            revisions?.data?.revisions ??
-            revisions?.data?.items ??
-            revisions?.revisions ??
-            (Array.isArray(revisions?.data) ? revisions.data : []) ??
+            (!Array.isArray(revData) ? revData?.revisions ?? revData?.items : undefined) ??
+            (revisions['revisions'] as JournalRawRevision[] | undefined) ??
+            (Array.isArray(revData) ? revData : []) ??
             [];
           this.revisionsList = (Array.isArray(rawRevs) ? rawRevs : []).map(
-            (r: any, idx: number) => this.mapRevisionEntry(r, idx),
+            (r: JournalRawRevision, idx: number) => this.mapRevisionEntry(r, idx),
           );
         }
 

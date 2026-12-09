@@ -14,10 +14,11 @@ interface SaudaUser {
   updated_at?: string;
 }
 
-interface SaudaLoginData {
+export interface SaudaLoginData {
   token: string;
   token_type?: string;
   expires_at?: string;
+  must_change_password?: boolean;
   user: SaudaUser;
 }
 
@@ -211,23 +212,26 @@ export class JwtService {
     return window.localStorage.getItem(SAUDA_KEYS.userRole) || '';
   }
 
-  saveRoles(roles: any): void {
+  saveRoles(roles: string[]): void {
     window.localStorage.setItem(SAUDA_KEYS.roles, JSON.stringify(roles));
   }
 
-  getRoles(): any {
+  getRoles(): string[] {
     try {
-      return JSON.parse(
+      const parsed: unknown = JSON.parse(
         window.localStorage.getItem(SAUDA_KEYS.roles) || '[]',
       );
+      return Array.isArray(parsed) ? (parsed as string[]) : [];
     } catch {
       return [];
     }
   }
 
-  getLoginAs(): number {
+  getLoginAs(): number | undefined {
     const raw = window.localStorage.getItem(SAUDA_KEYS.loginAs);
-    return raw as any;
+    if (raw === null || raw === '') return undefined;
+    const parsed = Number(raw);
+    return Number.isNaN(parsed) ? undefined : parsed;
   }
 
   saveLoginAs(loginAs: number): void {

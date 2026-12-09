@@ -143,7 +143,7 @@ export class ProductMasterComponent implements OnInit {
       .getLookups(['categories', 'sub_categories', 'uoms'])
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             this.categories = res.data.categories || [];
             this.subCategories = res.data.sub_categories || [];
@@ -176,7 +176,7 @@ export class ProductMasterComponent implements OnInit {
       })
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const items: ProductApiItem[] = res.data.items || [];
             this.filteredProducts = items.map((p) => this.mapProduct(p));
@@ -332,7 +332,7 @@ export class ProductMasterComponent implements OnInit {
       .getProductById(prod.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             const latest = this.mapProduct(res.data);
             this.selectedProduct = latest;
@@ -355,7 +355,7 @@ export class ProductMasterComponent implements OnInit {
       .getProductById(prod.id)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200 && res?.data) {
             this.selectedProduct = this.mapProduct(res.data);
           }
@@ -379,7 +379,7 @@ export class ProductMasterComponent implements OnInit {
 
     const v = this.productForm.value;
     const uomIds: number[] = Array.isArray(v.uomIds)
-      ? v.uomIds.map((id: any) => Number(id)).filter((id: number) => id > 0)
+      ? v.uomIds.map((id: unknown) => Number(id)).filter((id: number) => id > 0)
       : [];
 
     if (uomIds.length === 0) {
@@ -408,7 +408,7 @@ export class ProductMasterComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           this.isSubmitting = false;
           if (res?.status === 200 || res?.status === 201) {
             this.notificationService.show(
@@ -427,7 +427,7 @@ export class ProductMasterComponent implements OnInit {
             this.cdr.detectChanges();
           }
         },
-        error: (err: any) => {
+        error: (err: { message?: string }) => {
           this.isSubmitting = false;
           this.formError = err?.message || 'Failed to save product';
           this.cdr.detectChanges();
@@ -441,7 +441,7 @@ export class ProductMasterComponent implements OnInit {
       .updateProductStatus(prod.id, nextStatus)
       .pipe(finalize(() => this.cdr.detectChanges()))
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           if (res?.status === 200) {
             this.notificationService.show(
               res.message || 'Product status updated',

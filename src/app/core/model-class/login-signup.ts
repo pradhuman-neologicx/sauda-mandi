@@ -1,9 +1,8 @@
 export class ChangePassword {
-  password: any;
-  password_confirmation: any;
-  user_id: any;
-  type: any;
-
+  password: string = '';
+  password_confirmation: string = '';
+  user_id: string | number = '';
+  type: string = '';
 }
 
 export class ChangePasswordresponse {

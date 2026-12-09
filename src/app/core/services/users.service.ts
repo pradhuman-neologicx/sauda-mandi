@@ -1,7 +1,7 @@
 import { HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
-import { ApiService } from './api.service';
+import { ApiEnvelope, ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 
 export interface UserApiItem {
@@ -37,6 +37,30 @@ interface UserListParams {
   per_page?: number;
 }
 
+interface UsersListResponse {
+  status?: number;
+  message?: string;
+  data?: {
+    items?: UserApiItem[];
+    pagination?: {
+      current_page?: number;
+      per_page?: number;
+      total?: number;
+    };
+    counters?: {
+      admins?: number;
+      ops_executives?: number;
+      pending_setup?: number;
+    };
+  };
+}
+
+interface UserItemResponse {
+  status?: number;
+  message?: string;
+  data?: UserApiItem;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -53,7 +77,7 @@ export class UsersService {
   }
 
   // ==================== USERS API ====================
-  getUsers(params?: UserListParams): Observable<any> {
+  getUsers(params?: UserListParams): Observable<UsersListResponse> {
     let httpParams = new HttpParams();
     if (params?.search && params.search.trim()) {
       httpParams = httpParams.set('search', params.search.trim());
@@ -74,28 +98,28 @@ export class UsersService {
       httpParams = httpParams.set('per_page', String(params.per_page));
     }
 
-    return this.apiservice.get('users', {
+    return this.apiservice.get<UsersListResponse>('users', {
       headers: this.authHeaders(),
       params: httpParams,
     });
   }
 
-  getUserById(id: number | string): Observable<any> {
-    return this.apiservice.get(`users/${id}`, { headers: this.authHeaders() });
+  getUserById(id: number | string): Observable<UserItemResponse> {
+    return this.apiservice.get<UserItemResponse>(`users/${id}`, { headers: this.authHeaders() });
   }
 
-  createUser(body: UserPayload): Observable<any> {
-    return this.apiservice.post('users', body, { headers: this.authHeaders() });
+  createUser(body: UserPayload): Observable<UserItemResponse> {
+    return this.apiservice.post<UserItemResponse>('users', body, { headers: this.authHeaders() });
   }
 
-  updateUser(id: number | string, body: UserPayload): Observable<any> {
-    return this.apiservice.put(`users/${id}`, body, { headers: this.authHeaders() });
+  updateUser(id: number | string, body: UserPayload): Observable<UserItemResponse> {
+    return this.apiservice.put<UserItemResponse>(`users/${id}`, body, { headers: this.authHeaders() });
   }
 
   updateUserStatus(
     id: number | string,
     status: 'Active' | 'Inactive',
-  ): Observable<any> {
+  ): Observable<ApiEnvelope> {
     return this.apiservice.patch(
       `users/${id}/status`,
       { status },
@@ -103,7 +127,7 @@ export class UsersService {
     );
   }
 
-  resendInvite(id: number | string): Observable<any> {
+  resendInvite(id: number | string): Observable<ApiEnvelope> {
     return this.apiservice.post(
       `users/${id}/resend-invite`,
       {},

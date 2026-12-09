@@ -14,6 +14,7 @@ import { finalize } from 'rxjs/operators';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
 import {
+  JournalEntryApiItem,
   JournalEntryCreatePayload,
   JournalEntryService,
   JournalEntryUpdatePayload,
@@ -21,6 +22,7 @@ import {
   JournalInvoiceOptionApiItem,
   mapJournalEntryApiToView,
 } from '../../core/services/journal-entry.service';
+import { ApiEnvelope } from '../../core/services/api.service';
 import { MastersService } from '../../core/services/masters.service';
 import { JwtService } from '../../core/services/jwt.service';
 import { NotificationService } from '../../core/services/notificationnew.service';
@@ -227,20 +229,26 @@ export class JunralEntriesComponent implements OnInit {
       });
   }
 
-  private extractArrayFromResponse(res: any, keys: string[] = []): any[] {
-    if (Array.isArray(res)) return res;
-    if (Array.isArray(res?.data)) return res.data;
+  private extractArrayFromResponse<T = Record<string, unknown>>(res: unknown, keys: string[] = []): T[] {
+    if (Array.isArray(res)) return res as T[];
+    const obj = (res ?? {}) as Record<string, unknown>;
+    if (Array.isArray(obj['data'])) return obj['data'] as T[];
+    const dataObj =
+      typeof obj['data'] === 'object' && obj['data'] !== null
+        ? (obj['data'] as Record<string, unknown>)
+        : null;
     for (const k of keys) {
-      if (Array.isArray(res?.[k])) return res[k];
-      if (Array.isArray(res?.data?.[k])) return res.data[k];
+      if (Array.isArray(obj[k])) return obj[k] as T[];
+      if (dataObj && Array.isArray(dataObj[k])) return dataObj[k] as T[];
     }
-    if (Array.isArray(res?.data?.items)) return res.data.items;
-    if (Array.isArray(res?.items)) return res.items;
+    if (dataObj && Array.isArray(dataObj['items'])) return dataObj['items'] as T[];
+    if (Array.isArray(obj['items'])) return obj['items'] as T[];
     return [];
   }
 
-  private extractErrorMessage(err: any, fallback: string): string {
-    const validationErrors = err?.error?.errors;
+  private extractErrorMessage(err: unknown, fallback: string): string {
+    const httpErr = err as { error?: { errors?: Record<string, string[] | string>; message?: string }; message?: string } | undefined;
+    const validationErrors = httpErr?.error?.errors;
     if (validationErrors && typeof validationErrors === 'object') {
       const firstKey = Object.keys(validationErrors)[0];
       const firstVal = validationErrors[firstKey];
@@ -248,8 +256,8 @@ export class JunralEntriesComponent implements OnInit {
       if (typeof firstVal === 'string' && firstVal) return firstVal;
     }
     return (
-      err?.error?.message ||
-      err?.message ||
+      httpErr?.error?.message ||
+      httpErr?.message ||
       fallback
     );
   }
@@ -266,13 +274,13 @@ export class JunralEntriesComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res) => {
           const data = res?.data ?? res ?? {};
           const rawParties = Array.isArray(data.parties)
             ? data.parties
-            : this.extractArrayFromResponse(res, ['parties']);
+            : this.extractArrayFromResponse<{ id: number | string; name?: string }>(res, ['parties']);
           this.partiesList = rawParties
-            .map((p: any) => ({
+            .map((p) => ({
               id: Number(p.id),
               name: String(p.name || '').trim(),
             }))
@@ -282,7 +290,7 @@ export class JunralEntriesComponent implements OnInit {
             );
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(err, 'Failed to load parties from lookup.'),
             'error',
@@ -340,10 +348,10 @@ export class JunralEntriesComponent implements OnInit {
     }
 
     const invoiceNo = String(
-      raw.invoice_no ?? (raw as any).invoiceNo ?? (raw as any).label ?? '',
+      raw.invoice_no ?? raw.invoiceNo ?? raw.label ?? '',
     ).trim();
     const saudaNo = String(
-      raw.sauda_no ?? (raw as any).sauda?.sauda_no ?? '',
+      raw.sauda_no ?? raw.sauda?.sauda_no ?? '',
     ).trim();
     const loadedMt =
       raw.loaded_qty_mt != null ? Number(raw.loaded_qty_mt) * 10 : 0;
@@ -404,15 +412,15 @@ export class JunralEntriesComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const rawList = this.extractArrayFromResponse(res, [
+        next: (res: ApiEnvelope) => {
+          const rawList = this.extractArrayFromResponse<JournalInvoiceOptionApiItem | string>(res, [
             'invoices',
             'options',
             'invoice_options',
             'items',
           ]);
           const mapped = rawList
-            .map((it: any) => this.mapInvoiceOption(it))
+            .map((it) => this.mapInvoiceOption(it))
             .filter((opt: JournalInvoiceOption) => opt.invoiceNo.length > 0);
 
           const preserveNo = options?.preserveExistingInvoice?.trim();
@@ -449,7 +457,7 @@ export class JunralEntriesComponent implements OnInit {
           }
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(
               err,
@@ -576,27 +584,29 @@ export class JunralEntriesComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const rawItems = this.extractArrayFromResponse(res, [
+        next: (res: ApiEnvelope) => {
+          const rawItems = this.extractArrayFromResponse<JournalEntryApiItem>(res, [
             'journal_entries',
             'entries',
             'items',
           ]);
-          this.journalEntries = rawItems.map((it: any) =>
+          this.journalEntries = rawItems.map((it) =>
             mapJournalEntryApiToView(it),
           );
-          const meta =
-            res?.data?.meta ??
-            res?.meta ??
-            res?.data?.pagination ??
-            res?.pagination ??
+          const resData = (res?.data ?? {}) as Record<string, unknown>;
+          const meta = (
+            resData['meta'] ??
+            res['meta'] ??
+            resData['pagination'] ??
+            res['pagination'] ??
             res?.data ??
-            res;
+            res
+          ) as { total?: number | string } | undefined;
           const total = Number(meta?.total ?? this.journalEntries.length);
           this.totalItems = isNaN(total) ? this.journalEntries.length : total;
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(err, 'Failed to load journal entries.'),
             'error',
@@ -667,8 +677,14 @@ export class JunralEntriesComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
-          const raw = res?.data?.journal_entry ?? res?.data ?? res;
+        next: (res: ApiEnvelope) => {
+          const resData = res?.data as { journal_entry?: JournalEntryApiItem } | JournalEntryApiItem | undefined;
+          const raw =
+            (resData && !Array.isArray(resData) && 'journal_entry' in resData
+              ? resData.journal_entry
+              : undefined) ??
+            (resData as JournalEntryApiItem | undefined) ??
+            (res as unknown as JournalEntryApiItem);
           if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
             this.notificationService.show(
               'Journal entry details could not be loaded for editing.',
@@ -682,7 +698,7 @@ export class JunralEntriesComponent implements OnInit {
           this.applyEntryToForm(entry);
           this.cdr.detectChanges();
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.notificationService.show(
             this.extractErrorMessage(
               err,
@@ -829,7 +845,7 @@ export class JunralEntriesComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.ngZone.run(() => {
             const wasEditMode = this.isEditMode;
             const msg =
@@ -850,7 +866,7 @@ export class JunralEntriesComponent implements OnInit {
             this.loadJournalEntries(wasEditMode ? this.page : 1);
           });
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.ngZone.run(() => {
             this.isSubmitting = false;
             this.cdr.detectChanges();
@@ -957,7 +973,7 @@ export class JunralEntriesComponent implements OnInit {
         }),
       )
       .subscribe({
-        next: (res: any) => {
+        next: (res: ApiEnvelope) => {
           this.ngZone.run(() => {
             this.isDeleting = false;
             this.closeDeleteModal();
@@ -970,7 +986,7 @@ export class JunralEntriesComponent implements OnInit {
             this.loadJournalEntries(this.page);
           });
         },
-        error: (err: any) => {
+        error: (err: unknown) => {
           this.ngZone.run(() => {
             this.isDeleting = false;
             this.deleteError = this.extractErrorMessage(
