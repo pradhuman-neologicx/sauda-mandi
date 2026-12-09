@@ -16,7 +16,7 @@ import {
 } from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export interface FirmViewRecord {
+interface FirmViewRecord {
   id: number;
   name: string;
   email: string;

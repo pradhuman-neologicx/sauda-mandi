@@ -25,14 +25,14 @@ import {
 } from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export type WarehouseSortField = 'name' | 'city' | 'status' | 'createdAt';
+type WarehouseSortField = 'name' | 'city' | 'status' | 'createdAt';
 
-export interface PartyLookupItem {
+interface PartyLookupItem {
   id: number;
   name: string;
 }
 
-export interface WarehouseViewModel {
+interface WarehouseViewModel {
   id: number;
   partyId: number;
   partyName: string;

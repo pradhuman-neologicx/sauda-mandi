@@ -28,7 +28,7 @@ export interface UserPayload {
   firm_ids: number[];
 }
 
-export interface UserListParams {
+interface UserListParams {
   search?: string;
   role?: 'Admin' | 'Operations Executive' | '';
   status?: 'Active' | 'Inactive' | '';

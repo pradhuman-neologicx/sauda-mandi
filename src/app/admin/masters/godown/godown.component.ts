@@ -11,9 +11,9 @@ import {
 } from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export type GodownSortField = 'warehouse' | 'name' | 'chambers' | 'stacks' | 'status';
+type GodownSortField = 'warehouse' | 'name' | 'chambers' | 'stacks' | 'status';
 
-export interface WarehouseLookupOption {
+interface WarehouseLookupOption {
   id: number;
   name: string;
   city?: string | null;
@@ -23,14 +23,14 @@ export interface WarehouseLookupOption {
   is_active: boolean;
 }
 
-export interface GodownChamberView {
+interface GodownChamberView {
   id?: number;
   name: string;
   capacityQtl: number | null;
   stackNumbers: string[];
 }
 
-export interface GodownViewModel {
+interface GodownViewModel {
   id: number;
   warehouseId: number;
   warehouseName: string;

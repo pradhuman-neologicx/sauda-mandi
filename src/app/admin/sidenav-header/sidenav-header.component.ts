@@ -32,7 +32,7 @@ import {
   NgOptimizedImage,
 } from '@angular/common';
 
-export interface Notification {
+interface Notification {
   id: string;
   data: {
     booking_id: string;

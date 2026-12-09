@@ -21,7 +21,7 @@ import {
 } from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export interface UomViewRecord {
+interface UomViewRecord {
   id: number;
   name: string;
   isActive: boolean;

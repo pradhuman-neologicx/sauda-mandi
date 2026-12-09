@@ -113,7 +113,7 @@ export interface TruckEntryRecord {
   createdBy: string;
 }
 
-export interface TruckListParams {
+interface TruckListParams {
   search?: string;
   entry_type?: string;
   status?: string;
@@ -128,7 +128,7 @@ export interface TruckListParams {
   per_page?: number;
 }
 
-export interface EligibleSaudaParams {
+interface EligibleSaudaParams {
   entry_type: 'Purchase' | 'Sales';
   firm_id?: number | string;
   party_id?: number | string;

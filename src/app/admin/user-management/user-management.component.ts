@@ -25,12 +25,12 @@ import {
   UsersService,
 } from 'src/app/core/services/users.service';
 
-export interface LookupFirm {
+interface LookupFirm {
   id: number;
   name: string;
 }
 
-export interface UserViewRecord {
+interface UserViewRecord {
   id: number;
   name: string;
   email: string;

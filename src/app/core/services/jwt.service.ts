@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 
-export interface SaudaUser {
+interface SaudaUser {
   id: number;
   name: string;
   email: string;
@@ -14,7 +14,7 @@ export interface SaudaUser {
   updated_at?: string;
 }
 
-export interface SaudaLoginData {
+interface SaudaLoginData {
   token: string;
   token_type?: string;
   expires_at?: string;

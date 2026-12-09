@@ -11,7 +11,7 @@ import { register } from 'swiper/element/bundle';
 
 register();
 
-export interface Testimonial {
+interface Testimonial {
   badge?: string;
   text: string;
   stars: number;

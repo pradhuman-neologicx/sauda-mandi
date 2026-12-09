@@ -22,13 +22,13 @@ import {
 } from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export interface CategoryViewRecord {
+interface CategoryViewRecord {
   id: number;
   name: string;
   isActive: boolean;
 }
 
-export interface SubCategoryViewRecord {
+interface SubCategoryViewRecord {
   id: number;
   name: string;
   categoryId: number;

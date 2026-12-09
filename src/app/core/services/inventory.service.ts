@@ -142,7 +142,7 @@ export interface StockMovementRecord {
   stockBalanceWeightMtAfter: number;
 }
 
-export interface InventoryStockParams {
+interface InventoryStockParams {
   group_by?: 'lot' | 'commodity' | 'product' | string;
   warehouse_id?: number | string;
   product_id?: number | string;
@@ -155,7 +155,7 @@ export interface InventoryStockParams {
   per_page?: number;
 }
 
-export interface InventoryMovementParams {
+interface InventoryMovementParams {
   movement_type?: string;
   direction?: string;
   firm_id?: number | string;
@@ -169,7 +169,7 @@ export interface InventoryMovementParams {
   per_page?: number;
 }
 
-export interface StockAdjustmentListParams {
+interface StockAdjustmentListParams {
   status?: 'Pending Approval' | 'Approved' | 'Rejected' | string;
   adjustment_type?: 'Increase' | 'Decrease' | string;
   firm_id?: number | string;
@@ -184,7 +184,7 @@ export interface StockAdjustmentListParams {
   per_page?: number;
 }
 
-export interface CreateStockAdjustmentPayload {
+interface CreateStockAdjustmentPayload {
   firm_id?: number | null;
   party_id: number;
   warehouse_id: number;

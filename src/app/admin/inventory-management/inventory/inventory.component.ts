@@ -33,7 +33,7 @@ import {
 import { NotificationService } from '../../../core/services/notificationnew.service';
 import { JwtService } from '../../../core/services/jwt.service';
 
-export interface CommodityWarehouseLot {
+interface CommodityWarehouseLot {
   warehouseId: string;
   warehouseName: string;
   isActiveWarehouse: boolean;
@@ -47,7 +47,7 @@ export interface CommodityWarehouseLot {
   rawRecord: InventoryRecord;
 }
 
-export interface CommodityPartyShare {
+interface CommodityPartyShare {
   partyName: string;
   warehouses: string[];
   totalUnits: number;
@@ -55,18 +55,18 @@ export interface CommodityPartyShare {
   percentage: number;
 }
 
-export interface StackOption {
+interface StackOption {
   id: number | null;
   stackNo: string;
 }
 
-export interface StockAdjustmentViewRecord extends StockAdjustmentRecord {
+interface StockAdjustmentViewRecord extends StockAdjustmentRecord {
   makerId?: number | null;
   stockAdjustmentId?: number | string | null;
   isMovementLedger?: boolean;
 }
 
-export interface CommodityGroupedRecord {
+interface CommodityGroupedRecord {
   commodity: string;
   productIds: string[];
   productNames: string[];

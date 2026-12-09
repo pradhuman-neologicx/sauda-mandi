@@ -29,12 +29,12 @@ import { MastersService } from '../../core/services/masters.service';
 import { JwtService } from '../../core/services/jwt.service';
 import { NotificationService } from '../../core/services/notificationnew.service';
 
-export interface PaymentPartyOption {
+interface PaymentPartyOption {
   id: number;
   name: string;
 }
 
-export interface VoucherSelectItem {
+interface VoucherSelectItem {
   value: string;
   displayLabel: string;
   isManual?: boolean;

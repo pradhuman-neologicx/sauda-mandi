@@ -31,7 +31,7 @@ import {
 } from 'src/app/core/services/sauda.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export interface PartyDetailProfile {
+interface PartyDetailProfile {
   id: number;
   name: string;
   role: 'Seller' | 'Buyer';
@@ -43,7 +43,7 @@ export interface PartyDetailProfile {
   updatedAt?: string;
 }
 
-export interface PartySaudaRow {
+interface PartySaudaRow {
   id: string;
   saudaNo: string;
   saudaDate: string;
@@ -56,12 +56,12 @@ export interface PartySaudaRow {
   status: string;
 }
 
-export interface PartyDropdownOption {
+interface PartyDropdownOption {
   id: number;
   name: string;
 }
 
-export interface PartyVoucherSelectItem {
+interface PartyVoucherSelectItem {
   value: string;
   displayLabel: string;
   isManual?: boolean;

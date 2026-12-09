@@ -5,7 +5,7 @@ import { environment } from 'src/environments/environment';
 import { ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 
-export interface PaymentEntryListParams {
+interface PaymentEntryListParams {
   party_id?: number | string;
   type?: 'received' | 'payment' | string;
   source?: 'manual' | 'csv' | string;
@@ -38,14 +38,14 @@ export interface PaymentEntryUpdatePayload {
   version: number;
 }
 
-export interface PaymentVoucherAutofillApi {
+interface PaymentVoucherAutofillApi {
   voucher_details?: string | null;
   received_amount?: number | string | null;
   payment_amount?: number | string | null;
   narration?: string | null;
 }
 
-export interface PaymentVoucherOptionApiItem {
+interface PaymentVoucherOptionApiItem {
   id?: number | string;
   journal_entry_id?: number | string;
   voucher_no?: string;
@@ -104,7 +104,7 @@ export interface PaymentVoucherOption {
   isSettled: boolean;
 }
 
-export interface PaymentEntryApiItem {
+interface PaymentEntryApiItem {
   id: number | string;
   entry_date?: string;
   party_id?: number | null;

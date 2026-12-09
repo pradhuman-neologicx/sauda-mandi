@@ -23,23 +23,23 @@ import {
 } from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export interface LookupCategory {
+interface LookupCategory {
   id: number;
   name: string;
 }
 
-export interface LookupSubCategory {
+interface LookupSubCategory {
   id: number;
   name: string;
   category_id: number;
 }
 
-export interface LookupUom {
+interface LookupUom {
   id: number;
   name: string;
 }
 
-export interface ProductViewRecord {
+interface ProductViewRecord {
   id: number;
   name: string;
   categoryId: number;

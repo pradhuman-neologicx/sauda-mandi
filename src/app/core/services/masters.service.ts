@@ -4,13 +4,6 @@ import { Observable } from 'rxjs';
 import { ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 
-export interface PaginationMeta {
-  current_page: number;
-  per_page: number;
-  total: number;
-  last_page: number;
-}
-
 export interface FirmApiItem {
   id: number;
   name: string;
@@ -59,7 +52,7 @@ export interface CategoryApiItem {
   updated_at?: string;
 }
 
-export interface CategoryPayload {
+interface CategoryPayload {
   name: string;
 }
 
@@ -75,12 +68,12 @@ export interface SubCategoryApiItem {
   updated_at?: string;
 }
 
-export interface SubCategoryPayload {
+interface SubCategoryPayload {
   category_id: number;
   name: string;
 }
 
-export interface SubCategoryListParams extends MasterListParams {
+interface SubCategoryListParams extends MasterListParams {
   category_id?: number | string;
 }
 
@@ -96,7 +89,7 @@ export interface UomApiItem {
   updated_at?: string;
 }
 
-export interface UomPayload {
+interface UomPayload {
   name: string;
 }
 
@@ -126,7 +119,7 @@ export interface ProductPayload {
   min_stock_qtl?: number;
 }
 
-export interface ProductListParams extends MasterListParams {
+interface ProductListParams extends MasterListParams {
   category_id?: number | string;
   sub_category_id?: number | string;
 }
@@ -216,11 +209,11 @@ export interface GodownPayload {
   chambers?: GodownChamberPayload[];
 }
 
-export interface GodownListParams extends MasterListParams {
+interface GodownListParams extends MasterListParams {
   warehouse_id?: number | string;
 }
 
-export interface MasterListParams {
+interface MasterListParams {
   search?: string;
   status?: 'active' | 'inactive' | '';
   page?: number;

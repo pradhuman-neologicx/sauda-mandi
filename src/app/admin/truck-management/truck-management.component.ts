@@ -44,18 +44,18 @@ import { SaudaApiItem, SaudaService } from 'src/app/core/services/sauda.service'
 import { InventoryService } from 'src/app/core/services/inventory.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export interface TruckStackOption {
+interface TruckStackOption {
   id: number | null;
   stackNo: string;
 }
 
-export interface TruckChamberOption {
+interface TruckChamberOption {
   id: string;
   name: string;
   stackNumbers: string[];
 }
 
-export interface TruckGodownOption {
+interface TruckGodownOption {
   id: string;
   warehouseId: string;
   warehouseName: string;
@@ -63,7 +63,7 @@ export interface TruckGodownOption {
   chambers: TruckChamberOption[];
 }
 
-export interface TruckWarehouseOption {
+interface TruckWarehouseOption {
   id: string;
   name: string;
   city: string;
@@ -72,17 +72,17 @@ export interface TruckWarehouseOption {
   isActive: boolean;
 }
 
-export interface TruckFirmOption {
+interface TruckFirmOption {
   id: number;
   name: string;
 }
 
-export interface TruckPartyOption {
+interface TruckPartyOption {
   id: number;
   name: string;
 }
 
-export interface TruckProductOption {
+interface TruckProductOption {
   productId: number;
   value: number;
   name: string;
@@ -91,13 +91,13 @@ export interface TruckProductOption {
   uoms: Array<{ id: number; name: string }>;
 }
 
-export interface TruckUomOption {
+interface TruckUomOption {
   id: number;
   name: string;
   bagQuantity: number;
 }
 
-export interface TruckSaudaOption {
+interface TruckSaudaOption {
   id: string;
   saudaNo: string;
   saudaDate: string;

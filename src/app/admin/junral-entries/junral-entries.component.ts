@@ -25,14 +25,12 @@ import { MastersService } from '../../core/services/masters.service';
 import { JwtService } from '../../core/services/jwt.service';
 import { NotificationService } from '../../core/services/notificationnew.service';
 
-export type { JournalEntryViewRecord };
-
-export interface JournalPartyOption {
+interface JournalPartyOption {
   id: number;
   name: string;
 }
 
-export interface JournalInvoiceOption {
+interface JournalInvoiceOption {
   invoiceNo: string;
   displayLabel: string;
   invoiceId: number | null;

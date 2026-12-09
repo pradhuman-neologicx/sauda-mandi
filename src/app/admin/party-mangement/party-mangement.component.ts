@@ -25,7 +25,7 @@ import {
 } from 'src/app/core/services/masters.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export interface UnifiedParty {
+interface UnifiedParty {
   id: number;
   name: string;
   role: 'Seller' | 'Buyer';

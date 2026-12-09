@@ -4,7 +4,7 @@ import { Observable } from 'rxjs';
 import { ApiService } from './api.service';
 import { JwtService } from './jwt.service';
 
-export interface JournalEntryListParams {
+interface JournalEntryListParams {
   firm_id?: number | string;
   sauda_id?: number | string;
   truck_id?: number | string;

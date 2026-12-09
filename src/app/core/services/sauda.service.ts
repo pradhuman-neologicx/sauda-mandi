@@ -297,12 +297,12 @@ export interface SaudaUpdatePayload extends SaudaCreatePayload {
   reason: string;
 }
 
-export interface SaudaVoidPayload {
+interface SaudaVoidPayload {
   reason: string;
   confirm: boolean;
 }
 
-export interface SaudaListParams {
+interface SaudaListParams {
   search?: string;
   sauda_type?: string;
   status?: string;

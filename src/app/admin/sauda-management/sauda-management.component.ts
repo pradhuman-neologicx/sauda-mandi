@@ -70,18 +70,18 @@ export interface SaudaAmendmentHistoryItem {
   changes: RevisionDiff[];
 }
 
-export interface LookupFirmOption {
+interface LookupFirmOption {
   id: number;
   name: string;
 }
 
-export interface LookupPartyOption {
+interface LookupPartyOption {
   id: number;
   name: string;
   default_credit_days?: number | null;
 }
 
-export interface InventoryCommodityOption {
+interface InventoryCommodityOption {
   productId: number;
   value: number;
   name: string;
