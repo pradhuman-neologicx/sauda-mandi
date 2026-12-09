@@ -171,8 +171,8 @@ export class PaymentsComponent implements OnInit {
 
   typeFilterOptions = [
     { label: 'All Types', value: '' },
-    { label: 'Received', value: 'received' },
-    { label: 'Payment', value: 'payment' },
+    { label: 'Credit', value: 'received' },
+    { label: 'Debit', value: 'paid' },
   ];
 
   sourceFilterOptions = [

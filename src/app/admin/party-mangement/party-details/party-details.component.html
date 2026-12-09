@@ -317,8 +317,8 @@
               <tr>
                 <th style="width: 110px">Date</th>
                 <th>Voucher Details</th>
-                <th class="text-end text-success">Received (₹)</th>
-                <th class="text-end text-danger">Payment (₹)</th>
+                <th class="text-end text-success">Credit (₹)</th>
+                <th class="text-end text-danger">Debit (₹)</th>
                 <th>Narration</th>
               </tr>
             </thead>
@@ -471,7 +471,7 @@
           <!-- RECEIVED -->
           <div class="col-md-6">
             <label class="erp-field-label text-success">
-              <i class="fa-solid fa-circle-arrow-down me-1"></i> RECEIVED (₹)
+              <i class="fa-solid fa-circle-arrow-down me-1"></i> CREDIT (₹)
             </label>
             <input type="number" min="0" class="erp-input text-success fw-bold" [(ngModel)]="entryForm.received"
               placeholder="0.00" />
@@ -481,7 +481,7 @@
           <!-- PAYMENT -->
           <div class="col-md-6">
             <label class="erp-field-label text-danger">
-              <i class="fa-solid fa-circle-arrow-up me-1"></i> PAYMENT (₹)
+              <i class="fa-solid fa-circle-arrow-up me-1"></i> DEBIT (₹)
             </label>
             <input type="number" min="0" class="erp-input text-danger fw-bold" [(ngModel)]="entryForm.payment"
               placeholder="0.00" />

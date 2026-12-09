@@ -34,7 +34,7 @@
     <div class="sauda-kpi-card">
       <div class="sauda-kpi-label">
         <i class="fa-solid fa-circle-arrow-down text-success me-1"></i> Total
-        Received (Inflow)
+        Credit (Inflow)
       </div>
       <div class="sauda-kpi-val text-success">
         ₹{{ totalReceivedSum | number: "1.2-2" }}
@@ -45,7 +45,7 @@
     <div class="sauda-kpi-card">
       <div class="sauda-kpi-label">
         <i class="fa-solid fa-circle-arrow-up text-danger me-1"></i> Total
-        Payment (Outflow)
+        Debit (Outflow)
       </div>
       <div class="sauda-kpi-val text-danger">
         ₹{{ totalPaymentSum | number: "1.2-2" }}
@@ -127,10 +127,10 @@
             <th>VOUCHER DETAILS</th>
             <th>PARTY</th>
             <th class="text-end text-success" style="width: 130px">
-              RECEIVED (₹)
+              Credit(₹)
             </th>
             <th class="text-end text-danger" style="width: 130px">
-              PAYMENT (₹)
+              Debit(₹)
             </th>
             <th>NARRATION</th>
             <th class="text-center" style="width: 185px">ACTION</th>
@@ -364,8 +364,8 @@
                   <th>Date</th>
                   <th>Voucher Details</th>
                   <th>Party</th>
-                  <th class="text-end text-success">Received</th>
-                  <th class="text-end text-danger">Payment</th>
+                  <th class="text-end text-success">Credit</th>
+                  <th class="text-end text-danger">Debit</th>
                   <th>Narration</th>
                 </tr>
               </thead>
@@ -479,7 +479,7 @@
           <!-- RECEIVED -->
           <div class="col-md-6">
             <label class="erp-field-label text-success">
-              <i class="fa-solid fa-circle-arrow-down me-1"></i> RECEIVED (₹)
+              <i class="fa-solid fa-circle-arrow-down me-1"></i> CREDIT (₹)
             </label>
             <input type="number" min="0" class="erp-input text-success fw-bold" [(ngModel)]="entryForm.received"
               placeholder="0.00" />
@@ -489,7 +489,7 @@
           <!-- PAYMENT -->
           <div class="col-md-6">
             <label class="erp-field-label text-danger">
-              <i class="fa-solid fa-circle-arrow-up me-1"></i> PAYMENT (₹)
+              <i class="fa-solid fa-circle-arrow-up me-1"></i> DEBIT (₹)
             </label>
             <input type="number" min="0" class="erp-input text-danger fw-bold" [(ngModel)]="entryForm.payment"
               placeholder="0.00" />
@@ -607,13 +607,13 @@
             </div>
 
             <div class="view-item">
-              <span class="view-label">Received (₹)</span>
+              <span class="view-label">Credit (₹)</span>
               <span class="view-val fw-bold text-success">
                 ₹{{ selectedDetailEntry.receivedAmount | number: "1.2-2" }}
               </span>
             </div>
             <div class="view-item">
-              <span class="view-label">Payment (₹)</span>
+              <span class="view-label">Debit (₹)</span>
               <span class="view-val fw-bold text-danger">
                 ₹{{ selectedDetailEntry.paymentAmount | number: "1.2-2" }}
               </span>

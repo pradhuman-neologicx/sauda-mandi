@@ -164,6 +164,7 @@ export class TruckManagementComponent implements OnInit {
   isDetailsLoading = false;
   isRevisionsLoading = false;
   isEligibleSaudasLoading = false;
+  isBrokerageSaudasLoading = false;
   isSubmitting = false;
   isRemoving = false;
   isChangingStatus = false;
@@ -174,6 +175,7 @@ export class TruckManagementComponent implements OnInit {
 
   allSaudas: TruckSaudaOption[] = [];
   eligibleSaudasForForm: TruckSaudaOption[] = [];
+  brokerageSaudaOptions: TruckSaudaOption[] = [];
   saudaDropdownItems: TruckSaudaOption[] = [];
   allWarehouses: TruckWarehouseOption[] = [];
   partyWarehouses: TruckWarehouseOption[] = [];
@@ -417,6 +419,8 @@ export class TruckManagementComponent implements OnInit {
       item.saudaNo.toLowerCase().includes(q) ||
       item.commodity.toLowerCase().includes(q) ||
       item.partyName.toLowerCase().includes(q) ||
+      item.sellerName.toLowerCase().includes(q) ||
+      item.buyerName.toLowerCase().includes(q) ||
       item.clientFirm.toLowerCase().includes(q) ||
       (item.saudaDate || '').toLowerCase().includes(q)
     );
@@ -510,6 +514,17 @@ export class TruckManagementComponent implements OnInit {
         );
         if (fromLookup) {
           base.push(fromLookup);
+        } else {
+          const fromSauda = this.selectedSaudaCommodities.find(
+            (c) => Number(c.productId) === pidNum && c.commodity,
+          );
+          if (fromSauda) {
+            base.push({
+              value: pidNum,
+              name: fromSauda.commodity,
+              label: fromSauda.commodity,
+            });
+          }
         }
       }
     }
@@ -1554,6 +1569,8 @@ export class TruckManagementComponent implements OnInit {
       .subscribe((saudaId) => {
         if (this.isSaudaLinkedMode) {
           this.onLinkedSaudaChanged((saudaId as string | null) || '');
+        } else if (this.targetEntryType === 'Brokerage') {
+          this.onBrokerageSaudaChanged((saudaId as string | null) || '');
         }
       });
 
@@ -1696,23 +1713,244 @@ export class TruckManagementComponent implements OnInit {
     this.loadEligibleSaudasForForm();
   }
 
+  private isBrokerageSaudaType(saudaType?: string | null): boolean {
+    return saudaType === 'Brokerage' || saudaType === 'Direct Sale';
+  }
+
+  private loadBrokerageSaudas(includeSaudaId?: string): void {
+    const targetIncludeId = includeSaudaId ? String(includeSaudaId) : '';
+    const filterBrokerage = (list: TruckSaudaOption[]): TruckSaudaOption[] =>
+      list.filter(
+        (s) =>
+          this.isBrokerageSaudaType(s.saudaType) &&
+          (s.status !== 'Voided' || (targetIncludeId !== '' && s.id === targetIncludeId)),
+      );
+
+    this.brokerageSaudaOptions = filterBrokerage(this.allSaudas);
+    this.isBrokerageSaudasLoading = true;
+
+    this.saudaService
+      .getSaudas({ sauda_type: 'Brokerage', per_page: 200 })
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        finalize(() => {
+          this.isBrokerageSaudasLoading = false;
+          this.cdr.detectChanges();
+        }),
+      )
+      .subscribe({
+        next: (res: ApiEnvelope) => {
+          const rawItems = this.extractArrayFromResponse<Record<string, unknown>>(
+            res,
+            ['saudas'],
+          );
+          const mapped = rawItems.map((s) => this.mapSaudaOption(s));
+          this.brokerageSaudaOptions = filterBrokerage(mapped);
+
+          if (
+            targetIncludeId &&
+            !this.brokerageSaudaOptions.some((s) => s.id === targetIncludeId)
+          ) {
+            this.saudaService
+              .getSaudaById(targetIncludeId)
+              .pipe(
+                takeUntilDestroyed(this.destroyRef),
+                catchError(() => of(null)),
+              )
+              .subscribe((detailRes) => {
+                if (!detailRes) return;
+                const rawDetail = (detailRes?.data ?? detailRes) as
+                  | Record<string, unknown>
+                  | undefined;
+                if (rawDetail && rawDetail['id']) {
+                  const detailOpt = this.mapSaudaOption(rawDetail);
+                  if (
+                    this.isBrokerageSaudaType(detailOpt.saudaType) &&
+                    !this.brokerageSaudaOptions.some((s) => s.id === detailOpt.id)
+                  ) {
+                    this.brokerageSaudaOptions = [
+                      detailOpt,
+                      ...this.brokerageSaudaOptions,
+                    ];
+                    this.cdr.detectChanges();
+                  }
+                }
+              });
+          }
+
+          this.isBrokerageSaudasLoading = false;
+          this.cdr.detectChanges();
+        },
+        error: () => {
+          this.isBrokerageSaudasLoading = false;
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  private applyBrokerageSaudaPrefill(sauda: TruckSaudaOption): void {
+    const resolvedFirmId =
+      sauda.firmId ??
+      this.activeFirms.find(
+        (f) => f.name.toLowerCase() === (sauda.clientFirm || '').toLowerCase(),
+      )?.id ??
+      null;
+
+    if (
+      resolvedFirmId &&
+      sauda.clientFirm &&
+      !this.activeFirms.some((f) => f.id === resolvedFirmId)
+    ) {
+      this.activeFirms = [
+        ...this.activeFirms,
+        { id: resolvedFirmId, name: sauda.clientFirm },
+      ];
+    }
+
+    const resolvedSellerId =
+      sauda.sellerId ??
+      this.allSellerBuyerParties.find(
+        (p) => p.name.toLowerCase() === (sauda.sellerName || '').toLowerCase(),
+      )?.id ??
+      null;
+
+    if (
+      resolvedSellerId &&
+      sauda.sellerName &&
+      !this.allSellerBuyerParties.some((p) => p.id === resolvedSellerId)
+    ) {
+      this.allSellerBuyerParties = [
+        ...this.allSellerBuyerParties,
+        { id: resolvedSellerId, name: sauda.sellerName },
+      ];
+    }
+
+    const resolvedBuyerId =
+      sauda.buyerId ??
+      this.allSellerBuyerParties.find(
+        (p) => p.name.toLowerCase() === (sauda.buyerName || '').toLowerCase(),
+      )?.id ??
+      null;
+
+    if (
+      resolvedBuyerId &&
+      sauda.buyerName &&
+      !this.allSellerBuyerParties.some((p) => p.id === resolvedBuyerId)
+    ) {
+      this.allSellerBuyerParties = [
+        ...this.allSellerBuyerParties,
+        { id: resolvedBuyerId, name: sauda.buyerName },
+      ];
+    }
+
+    this.truckForm.patchValue(
+      {
+        firmId: resolvedFirmId,
+        sellerId: resolvedSellerId,
+        buyerId: resolvedBuyerId,
+      },
+      { emitEvent: false },
+    );
+
+    this.selectedLinkedSauda = sauda;
+    this.selectedSaudaCommodities = sauda.commodityItems || [];
+    this.selectedSaudaRemainingQtl = sauda.remainingQtyQtl;
+
+    this.populateRowsFromSauda(sauda);
+    this.updateFormCommodityOptions();
+    this.updateFormCalculations();
+    this.cdr.detectChanges();
+  }
+
+  private onBrokerageSaudaChanged(saudaId: string): void {
+    const cleanId = saudaId ? String(saudaId) : '';
+    if (!cleanId) {
+      this.selectedLinkedSauda = undefined;
+      this.selectedSaudaCommodities = [];
+      if (!this.isEditMode) {
+        this.truckForm.patchValue(
+          { firmId: null, sellerId: null, buyerId: null },
+          { emitEvent: false },
+        );
+        this.commodityRows.clear();
+        this.commodityRows.push(this.createCommodityRow());
+      }
+      this.updateFormCommodityOptions();
+      this.updateFormCalculations();
+      return;
+    }
+
+    const sauda = this.getSaudaById(cleanId);
+    if (sauda) {
+      this.applyBrokerageSaudaPrefill(sauda);
+    }
+
+    if (
+      !sauda ||
+      !sauda.commodityItems?.length ||
+      !sauda.firmId ||
+      !sauda.sellerId ||
+      !sauda.buyerId
+    ) {
+      this.saudaService
+        .getSaudaById(cleanId)
+        .pipe(
+          takeUntilDestroyed(this.destroyRef),
+          catchError(() => of(null)),
+        )
+        .subscribe((res) => {
+          if (!res) return;
+          const raw = (res?.data ?? res) as Record<string, unknown> | undefined;
+          if (!raw || !raw['id']) return;
+          const enriched = this.mapSaudaOption(raw);
+          const idx = this.brokerageSaudaOptions.findIndex(
+            (s) => s.id === enriched.id,
+          );
+          if (idx >= 0) {
+            this.brokerageSaudaOptions = this.brokerageSaudaOptions.map((s) =>
+              s.id === enriched.id ? enriched : s,
+            );
+          }
+          if (
+            this.targetEntryType === 'Brokerage' &&
+            String(this.truckForm.get('saudaId')?.value || '') === cleanId
+          ) {
+            this.applyBrokerageSaudaPrefill(enriched);
+          }
+        });
+    }
+  }
+
   private populateRowsFromSauda(sauda: TruckSaudaOption): void {
     this.commodityRows.clear();
     const defaultUomId = this.dynamicPackagingUoms[0]?.id ?? null;
     for (const ci of sauda.commodityItems) {
       const ciQtl = this.getItemQuantityQtl(ci);
+      const resolvedProductId =
+        ci.productId ??
+        this.allCommodityOptions.find(
+          (o) => o.name.toLowerCase() === (ci.commodity || '').toLowerCase(),
+        )?.value ??
+        null;
+      const fallbackOriginalQtl = Number(ci.originalWeightQtl ?? 0) || 0;
+      const weightForRow =
+        this.targetEntryType === 'Brokerage'
+          ? ciQtl > 0
+            ? ciQtl
+            : fallbackOriginalQtl
+          : sauda.remainingQtyQtl > 0 && sauda.commodityItems.length === 1
+            ? sauda.remainingQtyQtl
+            : ciQtl;
+
       this.commodityRows.push(
         this.createCommodityRow({
-          productId: ci.productId ?? null,
+          productId: resolvedProductId,
           uomId: ci.uomId ?? defaultUomId,
           commodity: ci.commodity,
           packagingUom: ci.packagingUom || 'Bag',
           packagingQty: ci.packagingQty || undefined,
           weightUom: 'Quintal',
-          actualWeight:
-            sauda.remainingQtyQtl > 0 && sauda.commodityItems.length === 1
-              ? sauda.remainingQtyQtl
-              : ciQtl,
+          actualWeight: weightForRow,
           rate: ci.rate ?? ci.ratePerKg,
         }),
       );
@@ -1931,9 +2169,10 @@ export class TruckManagementComponent implements OnInit {
 
   // ── Helpers for Form ──
   updateFormCalculations(): void {
-    const saudaId = this.isSaudaLinkedMode
-      ? this.truckForm?.get('saudaId')?.value
-      : '';
+    const saudaId =
+      this.isSaudaLinkedMode || this.targetEntryType === 'Brokerage'
+        ? this.truckForm?.get('saudaId')?.value
+        : '';
     this.selectedLinkedSauda = saudaId ? this.getSaudaById(saudaId) : undefined;
     const whId = String(this.truckForm?.get('warehouseId')?.value || '');
     const whObj = this.allWarehouses.find((w) => w.id === whId);
@@ -1980,6 +2219,9 @@ export class TruckManagementComponent implements OnInit {
 
     this.eligibleSaudasForForm = [];
     this.updateSaudaDropdownItems();
+    if (type === 'Brokerage') {
+      this.loadBrokerageSaudas();
+    }
     this.updatePartyWarehouses();
     this.updateFormCommodityOptions();
 
@@ -1989,9 +2231,11 @@ export class TruckManagementComponent implements OnInit {
   }
 
   getSaudaById(saudaId: string): TruckSaudaOption | undefined {
+    const idStr = String(saudaId);
     return (
-      this.eligibleSaudasForForm.find((s) => s.id === saudaId) ||
-      this.allSaudas.find((s) => s.id === saudaId)
+      this.eligibleSaudasForForm.find((s) => s.id === idStr) ||
+      this.brokerageSaudaOptions.find((s) => s.id === idStr) ||
+      this.allSaudas.find((s) => s.id === idStr)
     );
   }
 
@@ -2126,6 +2370,8 @@ export class TruckManagementComponent implements OnInit {
       ) {
         this.targetEntryType = matched.saudaType as TruckEntryType;
         this.selectedParty = matched.partyId;
+      } else if (matched && this.isBrokerageSaudaType(matched.saudaType)) {
+        this.targetEntryType = 'Brokerage';
       } else {
         this.targetEntryType = 'Purchase';
       }
@@ -2162,6 +2408,13 @@ export class TruckManagementComponent implements OnInit {
 
     if (this.isSaudaLinkedMode && (this.selectedParty || preselectedSaudaId)) {
       this.loadEligibleSaudasForForm(preselectedSaudaId);
+    } else if (this.targetEntryType === 'Brokerage') {
+      this.eligibleSaudasForForm = [];
+      this.updateSaudaDropdownItems();
+      this.loadBrokerageSaudas(preselectedSaudaId);
+      if (preselectedSaudaId) {
+        this.onBrokerageSaudaChanged(String(preselectedSaudaId));
+      }
     } else {
       this.eligibleSaudasForForm = [];
       this.updateSaudaDropdownItems();
@@ -2282,6 +2535,10 @@ export class TruckManagementComponent implements OnInit {
 
     if (this.isSaudaLinkedMode) {
       this.loadEligibleSaudasForForm(truck.saudaId);
+    } else if (this.targetEntryType === 'Brokerage') {
+      this.eligibleSaudasForForm = [];
+      this.updateSaudaDropdownItems();
+      this.loadBrokerageSaudas(truck.saudaId || undefined);
     } else {
       this.eligibleSaudasForForm = [];
       this.updateSaudaDropdownItems();
@@ -2416,6 +2673,7 @@ export class TruckManagementComponent implements OnInit {
         basePayload.is_final_submit = true;
       }
     } else if (this.targetEntryType === 'Brokerage') {
+      basePayload.sauda_id = v.saudaId ? Number(v.saudaId) : null;
       basePayload.firm_id = v.firmId ? Number(v.firmId) : null;
       basePayload.seller_id = v.sellerId ? Number(v.sellerId) : null;
       basePayload.buyer_id = v.buyerId ? Number(v.buyerId) : null;

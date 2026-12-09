@@ -427,13 +427,13 @@
           }
           @if (getEntryType(selectedTruck) === "Brokerage") {
           <tr>
-            <td>Seller Party</td>
+            <td>Party 1</td>
             <td class="fw-semibold text-dark">
               {{ selectedTruck.sellerName || "—" }}
             </td>
           </tr>
           <tr>
-            <td>Buyer Party</td>
+            <td>Party 2</td>
             <td class="fw-semibold text-dark">
               {{ selectedTruck.buyerName || "—" }}
             </td>
@@ -613,12 +613,12 @@
         targetEntryType === "Sales"
         ? "Record outward commodity dispatch from warehouse to buyer via transport vehicle"
         : targetEntryType === "Brokerage"
-        ? "Capture Seller Party, Buyer Party, and commodity details for a brokerage movement"
+        ? "Capture Party 1, Party 2, and commodity details for a brokerage movement"
         : targetEntryType === "Unsold Sauda"
         ? "Enter goods into warehouse inventory now; Sauda creation and linking can be done later"
         : targetEntryType === "Direct Entry"
         ? "Direct warehouse inward entry for commodities without a linked Sauda"
-        : "Record inward commodity receipt from seller into warehouse via transport vehicle"
+        : "Record inward commodity receipt from party into warehouse via transport vehicle"
         }}
       </p>
     </div>
@@ -794,7 +794,7 @@
       }
     </div>
     } @else if (targetEntryType === "Brokerage") {
-    <!-- Brokerage Entry: Seller Party & Buyer Party -->
+    <!-- Brokerage Entry: Sauda, Firm, Seller Party & Buyer Party -->
     <div class="erp-card section-card">
       <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
         <h2 class="section-card-title mb-0">
@@ -805,6 +805,49 @@
       </div>
 
       <div class="form-grid-2 mb-3">
+        <div class="field-group">
+          <label>Sauda</label>
+          <ng-select class="erp-ng-select-single" formControlName="saudaId" [items]="brokerageSaudaOptions"
+            bindLabel="saudaNo" bindValue="id" [searchFn]="searchSaudaOption" [multiple]="false" [searchable]="true"
+            [clearable]="true" [loading]="isBrokerageSaudasLoading"
+            [placeholder]="isBrokerageSaudasLoading ? 'Loading brokerage saudas...' : 'Search & select Brokerage Sauda...'"
+            notFoundText="No brokerage sauda found" appendTo="body">
+            <ng-template ng-label-tmp let-item="item">
+              <span class="sauda-selected-label">
+                <strong>{{ item.saudaNo }}</strong>
+                @if (item.partyName && item.partyName !== '—') {
+                &bull; {{ item.partyName }}
+                }
+                @if (item.commodity && item.commodity !== '—') {
+                &bull; {{ item.commodity }}
+                }
+              </span>
+            </ng-template>
+            <ng-template ng-option-tmp let-item="item">
+              <div class="sauda-option-row">
+                <div class="sauda-option-top">
+                  <strong>{{ item.saudaNo }}</strong>
+                  <span class="sauda-option-badge badge-brokerage">
+                    {{ item.saudaType }}
+                  </span>
+                  @if (item.saudaDate) {
+                  <span class="sauda-option-date">{{ item.saudaDate }}</span>
+                  }
+                </div>
+                <div class="sauda-option-sub">
+                  @if (item.clientFirm) {
+                  <span>{{ item.clientFirm }}</span> &bull;
+                  }
+                  @if (item.partyName && item.partyName !== '—') {
+                  <span>{{ item.partyName }}</span> &bull;
+                  }
+                  <span>{{ item.commodity }}</span>
+                </div>
+              </div>
+            </ng-template>
+          </ng-select>
+        </div>
+
         <div class="field-group">
           <label>Firm <span class="req">*</span></label>
           <ng-select class="erp-ng-select-single" formControlName="firmId" [items]="activeFirms" bindLabel="name"
@@ -822,37 +865,37 @@
 
       <div class="form-grid-2">
         <div class="field-group">
-          <label>Seller Party <span class="req">*</span></label>
+          <label>Party 1<span class="req">*</span></label>
           <ng-select class="erp-ng-select-single" formControlName="sellerId" [items]="allSellerBuyerParties"
             bindLabel="name" bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true"
-            placeholder="Select Seller Party" notFoundText="No party found" appendTo="body">
+            placeholder="Select Party 1" notFoundText="No party found" appendTo="body">
           </ng-select>
           @if (
           truckForm.get("sellerId")?.touched &&
           truckForm.get("sellerId")?.invalid
           ) {
-          <span class="field-err">Seller Party is required.</span>
+          <span class="field-err">Party 1 is required.</span>
           }
         </div>
 
         <div class="field-group">
-          <label>Buyer Party <span class="req">*</span></label>
+          <label>Party 2 <span class="req">*</span></label>
           <ng-select class="erp-ng-select-single" formControlName="buyerId" [items]="allSellerBuyerParties"
             bindLabel="name" bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true"
-            placeholder="Select Buyer Party" notFoundText="No party found" appendTo="body">
+            placeholder="Select Party 2" notFoundText="No party found" appendTo="body">
           </ng-select>
           @if (
           truckForm.get("buyerId")?.touched &&
           truckForm.get("buyerId")?.invalid
           ) {
-          <span class="field-err">Buyer Party is required.</span>
+          <span class="field-err">Party 2 is required.</span>
           }
           @if (
           truckForm.get("sellerId")?.value &&
           truckForm.get("buyerId")?.value &&
           truckForm.get("sellerId")?.value === truckForm.get("buyerId")?.value
           ) {
-          <span class="field-err">Seller Party and Buyer Party cannot be the same.</span>
+          <span class="field-err">Party 1 and Party 2 cannot be the same.</span>
           }
         </div>
       </div>
@@ -901,7 +944,7 @@
         }
 
         <div class="field-group">
-          <label>Party / Supplier <span class="req">*</span></label>
+          <label>Party <span class="req">*</span></label>
           <ng-select class="erp-ng-select-single" formControlName="partyId" [items]="allSellerBuyerParties"
             bindLabel="name" bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true"
             placeholder="Select Party" notFoundText="No party found" appendTo="body">
