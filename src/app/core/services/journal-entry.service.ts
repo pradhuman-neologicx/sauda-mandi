@@ -16,6 +16,30 @@ interface JournalEntryListParams {
   per_page?: number;
 }
 
+export interface JournalBrokeragePartyValuePayload {
+  party_id: number;
+  brokerage_qty_qtl: number;
+  brokerage_rate: number;
+  interest: number;
+  tds: number;
+  other: number;
+}
+
+export interface JournalBrokerageCreatePayload {
+  entry_date: string;
+  invoice_no: string;
+  party_values: {
+    seller?: JournalBrokeragePartyValuePayload;
+    buyer?: JournalBrokeragePartyValuePayload;
+  };
+  narration?: string | null;
+}
+
+export interface JournalBrokerageUpdatePayload extends JournalBrokerageCreatePayload {
+  reason: string;
+  version: number;
+}
+
 export interface JournalEntryCreatePayload {
   entry_date: string;
   buyer_id: number;
@@ -53,10 +77,18 @@ export interface JournalEntryApiItem {
   party?: { id: number; name: string } | null;
   party_name?: string | null;
   sauda_id?: number | null;
-  sauda?: { id: number; sauda_no?: string } | null;
+  sauda?: { id: number; sauda_no?: string; sauda_type?: string | null } | null;
   sauda_no?: string | null;
+  sauda_type?: string | null;
+  is_brokerage?: boolean | number | null;
+  party_scope?: string | null;
   truck_id?: number | null;
-  truck?: { id: number; entry_no?: string; invoice_no?: string } | null;
+  truck?: {
+    id: number;
+    entry_no?: string;
+    entry_type?: string | null;
+    invoice_no?: string;
+  } | null;
   firm_id?: number | null;
   firm?: { id: number; name: string } | null;
   invoice_id?: number | null;
@@ -127,6 +159,10 @@ export interface JournalEntryApiItem {
   net_pending_amount_after?: number | string | null;
   net_balance?: number | string | null;
   narration?: string | null;
+  party_values?: {
+    seller?: Partial<JournalBrokeragePartyValuePayload> | null;
+    buyer?: Partial<JournalBrokeragePartyValuePayload> | null;
+  } | null;
   version?: number | null;
   created_by?: { id?: number; name: string } | string | null;
   created_by_name?: string | null;
@@ -157,6 +193,13 @@ export interface JournalRawRevision {
   payload?: unknown;
 }
 
+export interface JournalInvoiceRolePartyApiItem {
+  role?: string | null;
+  party?: { id?: number | string | null; name?: string | null } | null;
+  id?: number | string | null;
+  name?: string | null;
+}
+
 export interface JournalInvoiceOptionApiItem {
   id?: number | string;
   invoice_id?: number | string;
@@ -165,9 +208,31 @@ export interface JournalInvoiceOptionApiItem {
   label?: string;
   sauda_id?: number | string | null;
   sauda_no?: string | null;
-  sauda?: { sauda_no?: string | null } | null;
+  sauda_type?: string | null;
+  sauda?: {
+    id?: number | string | null;
+    sauda_no?: string | null;
+    sauda_type?: string | null;
+  } | null;
   truck_id?: number | string | null;
   entry_no?: string | null;
+  truck?: {
+    id?: number | string | null;
+    entry_no?: string | null;
+    entry_type?: string | null;
+    vehicle_no?: string | null;
+    dispatch_date?: string | null;
+    status?: string | null;
+  } | null;
+  firm?: { id?: number | string | null; name?: string | null } | null;
+  buyer?: { id?: number | string | null; name?: string | null } | null;
+  seller?: { id?: number | string | null; name?: string | null } | null;
+  party?: { id?: number | string | null; name?: string | null } | null;
+  is_brokerage?: boolean | number | null;
+  parties?: JournalInvoiceRolePartyApiItem[] | null;
+  allowed_heads?: string[] | null;
+  party_scopes?: string[] | null;
+  commodities?: string | null;
   qty_qtl?: number | string | null;
   weight_qtl?: number | string | null;
   quantity_qtl?: number | string | null;
@@ -205,6 +270,9 @@ export interface JournalEntryViewRecord {
   entryDate: string;
   saudaId?: number | null;
   saudaNo?: string;
+  saudaType?: string;
+  isBrokerage?: boolean;
+  partyScope?: string;
   truckId?: number | null;
   truckEntryNo?: string;
   firmId?: number | null;
@@ -242,6 +310,10 @@ export interface JournalEntryViewRecord {
   otherDetails?: string;
   totalAdjustments: number;
   narration: string;
+  brokeragePartyValues?: {
+    seller?: Partial<JournalBrokeragePartyValuePayload> | null;
+    buyer?: Partial<JournalBrokeragePartyValuePayload> | null;
+  };
   version: number;
   recordedBy: string;
   createdAt: string;
@@ -260,12 +332,16 @@ export function mapJournalEntryApiToView(
         ? Number(raw.buyer.id)
         : raw.party?.id != null
           ? Number(raw.party.id)
-          : null;
+          : raw.seller?.id != null
+            ? Number(raw.seller.id)
+            : null;
   const buyerName = String(
     raw.buyer?.name ??
       raw.buyer_name ??
       raw.party?.name ??
       raw.party_name ??
+      raw.seller?.name ??
+      raw.seller_name ??
       '—',
   ).trim();
   const sellerName = String(
@@ -355,6 +431,13 @@ export function mapJournalEntryApiToView(
       : raw.updated_by_name ??
         (raw.updated_by ? String(raw.updated_by) : undefined);
 
+  const saudaType = String(
+    raw.sauda?.sauda_type ?? raw.sauda_type ?? raw.truck?.entry_type ?? '',
+  ).trim();
+  const isBrokerage =
+    Boolean(raw.is_brokerage) || saudaType.toLowerCase() === 'brokerage';
+  const partyScope = raw.party_scope ? String(raw.party_scope).trim() : undefined;
+
   return {
     id,
     voucherNo: String(
@@ -364,6 +447,9 @@ export function mapJournalEntryApiToView(
     saudaId: raw.sauda_id ?? raw.sauda?.id ?? null,
     saudaNo:
       String(raw.sauda?.sauda_no ?? raw.sauda_no ?? '').trim() || undefined,
+    saudaType: saudaType || (isBrokerage ? 'Brokerage' : undefined),
+    isBrokerage,
+    partyScope,
     truckId: raw.truck_id ?? raw.truck?.id ?? null,
     truckEntryNo: String(raw.truck?.entry_no ?? '').trim() || undefined,
     firmId: raw.firm_id ?? raw.firm?.id ?? null,
@@ -401,6 +487,7 @@ export function mapJournalEntryApiToView(
     otherDetails: rem.other_details ?? raw.other_details ?? undefined,
     totalAdjustments,
     narration: String(raw.narration ?? ''),
+    brokeragePartyValues: raw.party_values ?? undefined,
     version: Number(raw.version ?? 1) || 1,
     recordedBy: createdBy,
     createdAt: String(raw.created_at ?? ''),
@@ -466,10 +553,13 @@ export class JournalEntryService {
   }
 
   getInvoiceOptions(
-    partyId: number | string,
+    partyId?: number | string | null,
     search?: string,
   ): Observable<ApiEnvelope> {
-    let httpParams = new HttpParams().set('party_id', String(partyId));
+    let httpParams = new HttpParams();
+    if (partyId !== undefined && partyId !== null && partyId !== '') {
+      httpParams = httpParams.set('party_id', String(partyId));
+    }
     if (search && search.trim()) {
       httpParams = httpParams.set('search', search.trim());
     }
@@ -479,7 +569,9 @@ export class JournalEntryService {
     });
   }
 
-  createJournalEntry(body: JournalEntryCreatePayload): Observable<ApiEnvelope> {
+  createJournalEntry(
+    body: JournalEntryCreatePayload | JournalBrokerageCreatePayload,
+  ): Observable<ApiEnvelope> {
     return this.apiservice.post('journal-entries', body, {
       headers: this.authHeaders(),
     });
@@ -499,7 +591,7 @@ export class JournalEntryService {
 
   updateJournalEntry(
     id: number | string,
-    body: JournalEntryUpdatePayload,
+    body: JournalEntryUpdatePayload | JournalBrokerageUpdatePayload,
   ): Observable<ApiEnvelope> {
     return this.apiservice.put(`journal-entries/${id}`, body, {
       headers: this.authHeaders(),

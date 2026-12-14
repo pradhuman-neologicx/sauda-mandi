@@ -1,4 +1,5 @@
 import {
+  ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   DestroyRef,
@@ -14,6 +15,9 @@ import { finalize } from 'rxjs/operators';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
 import {
+  JournalBrokerageCreatePayload,
+  JournalBrokeragePartyValuePayload,
+  JournalBrokerageUpdatePayload,
   JournalEntryApiItem,
   JournalEntryCreatePayload,
   JournalEntryService,
@@ -30,18 +34,48 @@ import { NotificationService } from '../../core/services/notificationnew.service
 interface JournalPartyOption {
   id: number;
   name: string;
+  role?: string;
+  roleLabel?: string;
 }
 
 interface JournalInvoiceOption {
   invoiceNo: string;
   displayLabel: string;
+  label: string;
   invoiceId: number | null;
   saudaId: number | null;
   saudaNo: string;
+  saudaType: string;
   truckId: number | null;
+  truckEntryNo: string;
+  firmName: string;
+  commodities: string;
+  isBrokerage: boolean;
+  party: JournalPartyOption | null;
+  seller: JournalPartyOption | null;
+  buyer: JournalPartyOption | null;
+  parties: JournalPartyOption[];
   qtyQtl: number;
   ratePerKg: number;
   pendingAmount: number;
+}
+
+interface BrokeragePartyDeductionForm {
+  checked: boolean;
+  expanded: boolean;
+  qtyQtl: number;
+  brokerageRate: number;
+  brokerage: number;
+  interest: number;
+  tds: number;
+  other: number;
+}
+
+interface BrokerageAccordionItem {
+  key: 'party1' | 'party2';
+  title: string;
+  party: JournalPartyOption;
+  form: BrokeragePartyDeductionForm;
 }
 
 @Component({
@@ -50,6 +84,7 @@ interface JournalInvoiceOption {
   imports: [CommonModule, FormsModule, NgxPaginationModule, NgSelectModule],
   templateUrl: './junral-entries.component.html',
   styleUrl: './junral-entries.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
 })
 export class JunralEntriesComponent implements OnInit {
   private journalEntryService = inject(JournalEntryService);
@@ -82,6 +117,7 @@ export class JunralEntriesComponent implements OnInit {
 
   // Lookup & API Data
   partiesList: JournalPartyOption[] = [];
+  filteredPartiesList: JournalPartyOption[] = [];
   invoiceOptions: JournalInvoiceOption[] = [];
   selectedInvoiceOption: JournalInvoiceOption | null = null;
   journalEntries: JournalEntryViewRecord[] = [];
@@ -94,6 +130,26 @@ export class JunralEntriesComponent implements OnInit {
 
   // Selected Sauda & Invoice metadata
   selectedSaudaNo = '';
+  selectedSaudaType = '';
+  isBrokerageInvoice = false;
+  brokerageParty1: JournalPartyOption | null = null;
+  brokerageParty2: JournalPartyOption | null = null;
+  brokeragePartyForms: {
+    party1: BrokeragePartyDeductionForm;
+    party2: BrokeragePartyDeductionForm;
+  } = {
+    party1: this.createDefaultBrokeragePartyForm(),
+    party2: this.createDefaultBrokeragePartyForm(),
+  };
+
+  private pendingEditInvoiceSync: {
+    invoiceNo: string | null;
+    partyId: number | null;
+    partyName: string;
+    saudaNo?: string;
+    saudaType?: string;
+    brokeragePartyValues?: JournalEntryViewRecord['brokeragePartyValues'];
+  } | null = null;
 
   // Form Model matching backend API payload
   form = {
@@ -166,7 +222,39 @@ export class JunralEntriesComponent implements OnInit {
   deleteReason = '';
   deleteError = '';
 
+  brokerageAccordions: BrokerageAccordionItem[] = [];
+
+  private rebuildBrokerageAccordions(): void {
+    const items: BrokerageAccordionItem[] = [];
+    if (this.brokerageParty1) {
+      items.push({
+        key: 'party1',
+        title: 'Party 1',
+        party: this.brokerageParty1,
+        form: this.brokeragePartyForms.party1,
+      });
+    }
+    if (this.brokerageParty2) {
+      items.push({
+        key: 'party2',
+        title: 'Party 2',
+        party: this.brokerageParty2,
+        form: this.brokeragePartyForms.party2,
+      });
+    }
+    this.brokerageAccordions = items;
+  }
+
   get totalAdjustments(): number {
+    if (this.isBrokerageInvoice) {
+      return Number(
+        (
+          this.getBrokeragePartyTotal('party1') +
+          this.getBrokeragePartyTotal('party2')
+        ).toFixed(2),
+      );
+    }
+
     return Number(
       (
         Number(this.form.dharamKanta || 0) +
@@ -200,6 +288,7 @@ export class JunralEntriesComponent implements OnInit {
     this.isAdmin = role !== 'operations executive';
 
     this.loadPartiesFromLookup();
+    this.loadInvoiceOptions();
 
     this.route.queryParamMap
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -305,6 +394,9 @@ export class JunralEntriesComponent implements OnInit {
       this.resetForm();
     }
     this.viewMode = 'create';
+    if (this.invoiceOptions.length === 0 && !this.isInvoicesLoading) {
+      this.loadInvoiceOptions();
+    }
   }
 
   switchToList(): void {
@@ -314,21 +406,37 @@ export class JunralEntriesComponent implements OnInit {
 
   onPartySelect(buyerId: number | null | undefined): void {
     this.form.buyerId = buyerId ? Number(buyerId) : null;
-    const matchedParty = this.partiesList.find((p) => p.id === this.form.buyerId);
+    const matchedParty =
+      this.filteredPartiesList.find((p) => p.id === this.form.buyerId) ??
+      this.partiesList.find((p) => p.id === this.form.buyerId);
     this.form.buyerName = matchedParty ? matchedParty.name : '';
+  }
 
-    this.form.invoiceNo = null;
-    this.selectedInvoiceOption = null;
-    this.selectedSaudaNo = '';
-    this.form.saudaNo = '';
-    this.invoiceOptions = [];
-    this.applyQtyAndRate(0, 0);
+  private normalizeSaudaType(rawType: string | null | undefined): string {
+    const clean = String(rawType ?? '').trim();
+    if (!clean) return '';
+    const lower = clean.toLowerCase();
+    if (lower === 'purchase') return 'Purchase';
+    if (lower === 'sales') return 'Sales';
+    if (lower === 'brokerage' || lower === 'brokage') return 'Brokerage';
+    return clean;
+  }
 
-    if (!this.form.buyerId) {
-      return;
-    }
-
-    this.fetchInvoiceOptionsForParty(this.form.buyerId);
+  private toInvoicePartyOption(
+    rawParty: { id?: number | string | null; name?: string | null } | null | undefined,
+    role?: string | null,
+  ): JournalPartyOption | null {
+    const id = rawParty?.id != null ? Number(rawParty.id) : 0;
+    const name = String(rawParty?.name ?? '').trim();
+    if (id <= 0 || !name) return null;
+    const normRole = role ? String(role).trim().toLowerCase() : undefined;
+    const roleLabel =
+      normRole === 'seller'
+        ? 'Party 1'
+        : normRole === 'buyer'
+          ? 'Party 2'
+          : undefined;
+    return { id, name, role: normRole, roleLabel };
   }
 
   private mapInvoiceOption(raw: JournalInvoiceOptionApiItem | string): JournalInvoiceOption {
@@ -337,10 +445,20 @@ export class JunralEntriesComponent implements OnInit {
       return {
         invoiceNo: no,
         displayLabel: no,
+        label: no,
         invoiceId: null,
         saudaId: null,
         saudaNo: '',
+        saudaType: '',
         truckId: null,
+        truckEntryNo: '',
+        firmName: '',
+        commodities: '',
+        isBrokerage: false,
+        party: null,
+        seller: null,
+        buyer: null,
+        parties: [],
         qtyQtl: 0,
         ratePerKg: 0,
         pendingAmount: 0,
@@ -353,6 +471,36 @@ export class JunralEntriesComponent implements OnInit {
     const saudaNo = String(
       raw.sauda_no ?? raw.sauda?.sauda_no ?? '',
     ).trim();
+    const saudaType = this.normalizeSaudaType(
+      raw.sauda?.sauda_type ?? raw.sauda_type ?? raw.truck?.entry_type ?? '',
+    );
+    const truckEntryNo = String(
+      raw.truck?.entry_no ?? raw.entry_no ?? '',
+    ).trim();
+    const firmName = String(raw.firm?.name ?? '').trim();
+    const commodities = String(raw.commodities ?? '').trim();
+    const isBrokerage =
+      Boolean(raw.is_brokerage) || saudaType.toLowerCase() === 'brokerage';
+
+    const seller = this.toInvoicePartyOption(raw.seller, 'seller');
+    const buyer = this.toInvoicePartyOption(raw.buyer, 'buyer');
+    const party = this.toInvoicePartyOption(raw.party);
+
+    const mappedParties: JournalPartyOption[] = Array.isArray(raw.parties)
+      ? raw.parties
+          .map((item) => {
+            const role = item.role ? String(item.role).trim().toLowerCase() : undefined;
+            const partyObj = item.party ?? { id: item.id, name: item.name };
+            return this.toInvoicePartyOption(partyObj, role);
+          })
+          .filter((p): p is JournalPartyOption => p !== null)
+      : [];
+
+    if (isBrokerage && mappedParties.length === 0) {
+      if (seller) mappedParties.push(seller);
+      if (buyer) mappedParties.push(buyer);
+    }
+
     const loadedMt =
       raw.loaded_qty_mt != null ? Number(raw.loaded_qty_mt) * 10 : 0;
     const qtyQtl = Number(
@@ -376,34 +524,168 @@ export class JunralEntriesComponent implements OnInit {
     ) || 0;
 
     const parts = [invoiceNo];
+    if (saudaType) parts.push(`[${saudaType}]`);
     if (saudaNo) parts.push(`(${saudaNo})`);
     if (qtyQtl > 0) parts.push(`${qtyQtl} QTL`);
 
     return {
       invoiceNo,
       displayLabel: parts.join(' - '),
+      label: String(raw.label ?? '').trim() || parts.join(' - '),
       invoiceId:
         raw.invoice_id != null
           ? Number(raw.invoice_id)
           : raw.id != null
             ? Number(raw.id)
             : null,
-      saudaId: raw.sauda_id != null ? Number(raw.sauda_id) : null,
+      saudaId:
+        raw.sauda_id != null
+          ? Number(raw.sauda_id)
+          : raw.sauda?.id != null
+            ? Number(raw.sauda.id)
+            : null,
       saudaNo,
-      truckId: raw.truck_id != null ? Number(raw.truck_id) : null,
+      saudaType,
+      truckId:
+        raw.truck_id != null
+          ? Number(raw.truck_id)
+          : raw.truck?.id != null
+            ? Number(raw.truck.id)
+            : null,
+      truckEntryNo,
+      firmName,
+      commodities,
+      isBrokerage,
+      party,
+      seller,
+      buyer,
+      parties: mappedParties,
       qtyQtl: Number(qtyQtl.toFixed(3)),
       ratePerKg,
       pendingAmount,
     };
   }
 
-  private fetchInvoiceOptionsForParty(
-    partyId: number,
-    options?: { preserveExistingInvoice?: string | null; applyMissingQtyRateOnly?: boolean },
-  ): void {
+  searchInvoiceOption = (term: string, item: JournalInvoiceOption): boolean => {
+    const q = term.trim().toLowerCase();
+    if (!q) return true;
+    const haystack = [
+      item.invoiceNo,
+      item.label,
+      item.saudaNo,
+      item.saudaType,
+      item.truckEntryNo,
+      item.firmName,
+      item.commodities,
+      item.party?.name,
+      item.seller?.name,
+      item.buyer?.name,
+      ...item.parties.map((p) => p.name),
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return haystack.includes(q);
+  };
+
+  private buildPartiesForInvoice(
+    matched: JournalInvoiceOption | null,
+    preservePartyId?: number | null,
+    preservePartyName?: string,
+  ): {
+    partyOptions: JournalPartyOption[];
+    party1: JournalPartyOption | null;
+    party2: JournalPartyOption | null;
+    defaultParty: JournalPartyOption | null;
+  } {
+    if (!matched) {
+      const preserved =
+        preservePartyId && preservePartyId > 0
+          ? [{ id: preservePartyId, name: preservePartyName || `Party #${preservePartyId}` }]
+          : [];
+      return {
+        partyOptions: preserved,
+        party1: null,
+        party2: null,
+        defaultParty: preserved[0] ?? null,
+      };
+    }
+
+    if (matched.isBrokerage) {
+      const party1 =
+        matched.parties.find((p) => p.role === 'seller') ??
+        matched.seller ??
+        matched.parties[0] ??
+        null;
+      const party2 =
+        matched.parties.find((p) => p.role === 'buyer') ??
+        matched.buyer ??
+        matched.parties[1] ??
+        null;
+
+      const rawCombined =
+        matched.parties.length > 0
+          ? matched.parties
+          : [party1, party2].filter((p): p is JournalPartyOption => p !== null);
+
+      const deduped: JournalPartyOption[] = [];
+      for (const p of rawCombined) {
+        if (!deduped.some((existing) => existing.id === p.id)) {
+          deduped.push(p);
+        }
+      }
+
+      if (
+        preservePartyId &&
+        preservePartyId > 0 &&
+        !deduped.some((p) => p.id === preservePartyId)
+      ) {
+        deduped.push({
+          id: preservePartyId,
+          name: preservePartyName || `Party #${preservePartyId}`,
+        });
+      }
+
+      return {
+        partyOptions: deduped,
+        party1,
+        party2,
+        defaultParty: party2 ?? party1 ?? deduped[0] ?? null,
+      };
+    }
+
+    const singleParty =
+      matched.party ??
+      (matched.saudaType === 'Sales' ? matched.buyer : matched.seller) ??
+      matched.buyer ??
+      matched.seller ??
+      matched.parties[0] ??
+      null;
+
+    const partyOptions: JournalPartyOption[] = singleParty ? [singleParty] : [];
+    if (
+      preservePartyId &&
+      preservePartyId > 0 &&
+      !partyOptions.some((p) => p.id === preservePartyId)
+    ) {
+      partyOptions.push({
+        id: preservePartyId,
+        name: preservePartyName || `Party #${preservePartyId}`,
+      });
+    }
+
+    return {
+      partyOptions,
+      party1: null,
+      party2: null,
+      defaultParty: singleParty ?? partyOptions[0] ?? null,
+    };
+  }
+
+  private loadInvoiceOptions(): void {
     this.isInvoicesLoading = true;
     this.journalEntryService
-      .getInvoiceOptions(partyId)
+      .getInvoiceOptions()
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
@@ -423,37 +705,19 @@ export class JunralEntriesComponent implements OnInit {
             .map((it) => this.mapInvoiceOption(it))
             .filter((opt: JournalInvoiceOption) => opt.invoiceNo.length > 0);
 
-          const preserveNo = options?.preserveExistingInvoice?.trim();
-          if (
-            preserveNo &&
-            !mapped.some(
-              (m) => m.invoiceNo.toLowerCase() === preserveNo.toLowerCase(),
-            )
-          ) {
-            mapped.unshift(this.mapInvoiceOption(preserveNo));
-          }
-
           this.invoiceOptions = mapped;
 
-          if (preserveNo) {
-            const found =
-              this.invoiceOptions.find(
-                (o) => o.invoiceNo.toLowerCase() === preserveNo.toLowerCase(),
-              ) || null;
-            this.selectedInvoiceOption = found;
-            if (found && options?.applyMissingQtyRateOnly) {
-              if (this.dkQtyQtl <= 0 && found.qtyQtl > 0) {
-                const qty = found.qtyQtl;
-                this.dkQtyQtl = qty;
-                this.mudatQtyQtl = qty;
-                this.labourQtyQtl = qty;
-                this.brokerageQtyQtl = qty;
-              }
-              if (this.dkRate <= 0 && found.ratePerKg > 0) {
-                this.dkRate = found.ratePerKg;
-                this.mudatRate = found.ratePerKg;
-              }
-            }
+          if (this.pendingEditInvoiceSync) {
+            const sync = this.pendingEditInvoiceSync;
+            this.pendingEditInvoiceSync = null;
+            this.syncInvoiceStateForEdit(
+              sync.invoiceNo,
+              sync.partyId,
+              sync.partyName,
+              sync.saudaNo,
+              sync.saudaType,
+              sync.brokeragePartyValues,
+            );
           }
           this.cdr.detectChanges();
         },
@@ -461,7 +725,7 @@ export class JunralEntriesComponent implements OnInit {
           this.notificationService.show(
             this.extractErrorMessage(
               err,
-              'Failed to load invoices for selected party.',
+              'Failed to load invoice options.',
             ),
             'error',
             3500,
@@ -470,12 +734,157 @@ export class JunralEntriesComponent implements OnInit {
       });
   }
 
+  private syncInvoiceStateForEdit(
+    invoiceNo: string | null,
+    partyId: number | null,
+    partyName: string,
+    saudaNo?: string,
+    saudaType?: string,
+    brokeragePartyValues?: JournalEntryViewRecord['brokeragePartyValues'],
+  ): void {
+    const cleanInvoiceNo = invoiceNo ? invoiceNo.trim() : '';
+    if (!cleanInvoiceNo) {
+      this.filteredPartiesList =
+        partyId && partyId > 0
+          ? [{ id: partyId, name: partyName || `Party #${partyId}` }]
+          : [];
+      return;
+    }
+
+    if (
+      !this.invoiceOptions.some(
+        (m) => m.invoiceNo.toLowerCase() === cleanInvoiceNo.toLowerCase(),
+      )
+    ) {
+      this.invoiceOptions = [this.mapInvoiceOption(cleanInvoiceNo), ...this.invoiceOptions];
+    }
+
+    const found =
+      this.invoiceOptions.find(
+        (o) => o.invoiceNo.toLowerCase() === cleanInvoiceNo.toLowerCase(),
+      ) || null;
+    this.selectedInvoiceOption = found;
+    this.selectedSaudaNo = found?.saudaNo || saudaNo || '';
+    this.selectedSaudaType = found?.saudaType || this.normalizeSaudaType(saudaType) || '';
+    this.isBrokerageInvoice =
+      Boolean(found?.isBrokerage) ||
+      this.selectedSaudaType.toLowerCase() === 'brokerage';
+
+    const resolved = this.buildPartiesForInvoice(found, partyId, partyName);
+    this.filteredPartiesList = resolved.partyOptions;
+    this.brokerageParty1 = resolved.party1;
+    this.brokerageParty2 = resolved.party2;
+
+    if (!this.form.buyerId && resolved.defaultParty) {
+      this.form.buyerId = resolved.defaultParty.id;
+      this.form.buyerName = resolved.defaultParty.name;
+    }
+
+    if (this.isBrokerageInvoice) {
+      const qtyQtl = found?.qtyQtl || this.brokerageQtyQtl || 0;
+      const mapSavedPartyForm = (
+        saved: Partial<JournalBrokeragePartyValuePayload> | null | undefined,
+      ): BrokeragePartyDeductionForm => {
+        const savedQty = Number(saved?.brokerage_qty_qtl ?? 0) || 0;
+        const savedRate = Number(saved?.brokerage_rate ?? 0) || 0;
+        const savedInterest = Number(saved?.interest ?? 0) || 0;
+        const savedTds = Number(saved?.tds ?? 0) || 0;
+        const savedOther = Number(saved?.other ?? 0) || 0;
+        const hasValues =
+          savedQty > 0 ||
+          savedRate > 0 ||
+          savedInterest > 0 ||
+          savedTds > 0 ||
+          savedOther > 0;
+        const effectiveQty = savedQty > 0 ? savedQty : qtyQtl;
+        return {
+          checked: hasValues,
+          expanded: hasValues,
+          qtyQtl: effectiveQty,
+          brokerageRate: savedRate,
+          brokerage: Number((this.qtlToKg(effectiveQty) * savedRate).toFixed(2)),
+          interest: savedInterest,
+          tds: savedTds,
+          other: savedOther,
+        };
+      };
+
+      if (brokeragePartyValues?.seller || brokeragePartyValues?.buyer) {
+        this.brokeragePartyForms = {
+          party1: mapSavedPartyForm(brokeragePartyValues.seller),
+          party2: mapSavedPartyForm(brokeragePartyValues.buyer),
+        };
+      } else {
+        const party1Matches =
+          this.brokerageParty1 && this.form.buyerId === this.brokerageParty1.id;
+        const party2Matches =
+          this.brokerageParty2 && this.form.buyerId === this.brokerageParty2.id;
+
+        this.brokeragePartyForms = {
+          party1: {
+            ...this.createDefaultBrokeragePartyForm(qtyQtl),
+            checked: Boolean(party1Matches),
+            expanded: Boolean(party1Matches),
+            ...(party1Matches
+              ? {
+                  brokerageRate: this.brokerageRate,
+                  brokerage: this.form.brokerage,
+                  interest: this.form.interest,
+                  tds: this.form.tds,
+                  other: this.form.other,
+                }
+              : {}),
+          },
+          party2: {
+            ...this.createDefaultBrokeragePartyForm(qtyQtl),
+            checked: Boolean(party2Matches || (!party1Matches && this.brokerageParty2)),
+            expanded: Boolean(party2Matches || (!party1Matches && this.brokerageParty2)),
+            ...(party2Matches || !party1Matches
+              ? {
+                  brokerageRate: this.brokerageRate,
+                  brokerage: this.form.brokerage,
+                  interest: this.form.interest,
+                  tds: this.form.tds,
+                  other: this.form.other,
+                }
+              : {}),
+          },
+        };
+      }
+    } else {
+      this.resetBrokeragePartyForms(0);
+    }
+    this.rebuildBrokerageAccordions();
+
+    if (found) {
+      if (this.dkQtyQtl <= 0 && found.qtyQtl > 0) {
+        const qty = found.qtyQtl;
+        this.dkQtyQtl = qty;
+        this.mudatQtyQtl = qty;
+        this.labourQtyQtl = qty;
+        this.brokerageQtyQtl = qty;
+      }
+      if (this.dkRate <= 0 && found.ratePerKg > 0) {
+        this.dkRate = found.ratePerKg;
+        this.mudatRate = found.ratePerKg;
+      }
+    }
+  }
+
   onInvoiceSelect(invoiceNo: string | null | undefined): void {
     this.form.invoiceNo = invoiceNo ? String(invoiceNo).trim() : null;
     if (!this.form.invoiceNo) {
       this.selectedInvoiceOption = null;
       this.selectedSaudaNo = '';
+      this.selectedSaudaType = '';
+      this.isBrokerageInvoice = false;
+      this.brokerageParty1 = null;
+      this.brokerageParty2 = null;
       this.form.saudaNo = '';
+      this.filteredPartiesList = [];
+      this.form.buyerId = null;
+      this.form.buyerName = '';
+      this.resetBrokeragePartyForms(0);
       this.applyQtyAndRate(0, 0);
       return;
     }
@@ -489,11 +898,38 @@ export class JunralEntriesComponent implements OnInit {
 
     if (matched) {
       this.selectedSaudaNo = matched.saudaNo || '';
+      this.selectedSaudaType = matched.saudaType || '';
+      this.isBrokerageInvoice = matched.isBrokerage;
       this.form.saudaNo = matched.saudaNo || '';
+
+      const resolved = this.buildPartiesForInvoice(matched);
+      this.filteredPartiesList = resolved.partyOptions;
+      this.brokerageParty1 = resolved.party1;
+      this.brokerageParty2 = resolved.party2;
+
+      if (resolved.defaultParty) {
+        this.form.buyerId = resolved.defaultParty.id;
+        this.form.buyerName = resolved.defaultParty.name;
+      } else {
+        this.form.buyerId = null;
+        this.form.buyerName = '';
+      }
+
       if (matched.qtyQtl > 0 || matched.ratePerKg > 0) {
         this.applyQtyAndRate(matched.qtyQtl, matched.ratePerKg);
+      } else {
+        this.applyQtyAndRate(0, 0);
       }
-      if (!this.form.narration) {
+
+      if (matched.isBrokerage) {
+        this.resetBrokeragePartyForms(matched.qtyQtl);
+      } else {
+        this.resetBrokeragePartyForms(0);
+      }
+      if (
+        !this.form.narration ||
+        this.form.narration.startsWith('Journal adjustment against Invoice #')
+      ) {
         this.form.narration = `Journal adjustment against Invoice #${matched.invoiceNo}`;
       }
     }
@@ -557,6 +993,71 @@ export class JunralEntriesComponent implements OnInit {
   setBrokerageRate(rate: number): void {
     this.brokerageRate = rate;
     this.calcBrokerage();
+  }
+
+  private createDefaultBrokeragePartyForm(
+    qtyQtl = 0,
+  ): BrokeragePartyDeductionForm {
+    const cleanQty = Number((qtyQtl || 0).toFixed(3));
+    const brokerageRate = 7;
+    return {
+      checked: true,
+      expanded: true,
+      qtyQtl: cleanQty,
+      brokerageRate,
+      brokerage: Number((this.qtlToKg(cleanQty) * brokerageRate).toFixed(2)),
+      interest: 0,
+      tds: 0,
+      other: 0,
+    };
+  }
+
+  private resetBrokeragePartyForms(qtyQtl = 0): void {
+    this.brokeragePartyForms = {
+      party1: this.createDefaultBrokeragePartyForm(qtyQtl),
+      party2: this.createDefaultBrokeragePartyForm(qtyQtl),
+    };
+    this.rebuildBrokerageAccordions();
+  }
+
+  toggleBrokerageAccordion(key: 'party1' | 'party2'): void {
+    this.brokeragePartyForms[key].expanded =
+      !this.brokeragePartyForms[key].expanded;
+  }
+
+  onBrokeragePartyCheckChange(
+    key: 'party1' | 'party2',
+    checked: boolean,
+  ): void {
+    this.brokeragePartyForms[key].checked = checked;
+    if (checked) {
+      this.brokeragePartyForms[key].expanded = true;
+    }
+  }
+
+  calcPartyBrokerage(key: 'party1' | 'party2'): void {
+    const item = this.brokeragePartyForms[key];
+    const qtyKg = this.qtlToKg(item.qtyQtl);
+    const rate = Number(item.brokerageRate || 0);
+    item.brokerage = Number((qtyKg * rate).toFixed(2));
+  }
+
+  setPartyBrokerageRate(key: 'party1' | 'party2', rate: number): void {
+    this.brokeragePartyForms[key].brokerageRate = rate;
+    this.calcPartyBrokerage(key);
+  }
+
+  getBrokeragePartyTotal(key: 'party1' | 'party2'): number {
+    const item = this.brokeragePartyForms[key];
+    if (!item.checked) return 0;
+    return Number(
+      (
+        Number(item.brokerage || 0) +
+        Number(item.interest || 0) +
+        Number(item.tds || 0) +
+        Number(item.other || 0)
+      ).toFixed(2),
+    );
   }
 
   // ── Listing API ─────────────────────────────────────────────────────────
@@ -756,14 +1257,28 @@ export class JunralEntriesComponent implements OnInit {
 
     this.otherDetails = entry.otherDetails || '';
 
-    if (entry.buyerId) {
-      this.fetchInvoiceOptionsForParty(entry.buyerId, {
-        preserveExistingInvoice: this.form.invoiceNo,
-        applyMissingQtyRateOnly: true,
-      });
-    } else if (this.form.invoiceNo) {
-      this.invoiceOptions = [this.mapInvoiceOption(this.form.invoiceNo)];
-      this.selectedInvoiceOption = this.invoiceOptions[0];
+    if (this.isInvoicesLoading) {
+      this.pendingEditInvoiceSync = {
+        invoiceNo: this.form.invoiceNo,
+        partyId: entry.buyerId,
+        partyName: entry.buyerName,
+        saudaNo: entry.saudaNo,
+        saudaType: entry.saudaType,
+        brokeragePartyValues: entry.brokeragePartyValues,
+      };
+      this.filteredPartiesList =
+        entry.buyerId && entry.buyerId > 0
+          ? [{ id: entry.buyerId, name: entry.buyerName || `Party #${entry.buyerId}` }]
+          : [];
+    } else {
+      this.syncInvoiceStateForEdit(
+        this.form.invoiceNo,
+        entry.buyerId,
+        entry.buyerName,
+        entry.saudaNo,
+        entry.saudaType,
+        entry.brokeragePartyValues,
+      );
     }
   }
 
@@ -779,18 +1294,25 @@ export class JunralEntriesComponent implements OnInit {
       return;
     }
 
-    if (!this.form.buyerId) {
+    if (!this.form.invoiceNo) {
       this.notificationService.show(
-        'Please select Buyer Party.',
+        'Please select Invoice Number.',
         'error',
         3500,
       );
       return;
     }
 
-    if (!this.form.invoiceNo) {
+    const effectiveBuyerId = Number(
+      this.form.buyerId ||
+        this.brokerageParty2?.id ||
+        this.brokerageParty1?.id ||
+        0,
+    );
+
+    if (!this.isBrokerageInvoice && !effectiveBuyerId) {
       this.notificationService.show(
-        'Please select Invoice Number.',
+        'Please select Party Name.',
         'error',
         3500,
       );
@@ -806,33 +1328,94 @@ export class JunralEntriesComponent implements OnInit {
       return;
     }
 
-    const basePayload: JournalEntryCreatePayload = {
-      entry_date: this.form.entryDate,
-      buyer_id: Number(this.form.buyerId),
-      invoice_no: String(this.form.invoiceNo).trim(),
-      dk_gm: Number(this.dkGm || 0),
-      mudat_percent: Number(this.mudatPercent || 0),
-      labour_rate: Number(this.labourRate || 0),
-      brokerage_rate: Number(this.brokerageRate || 0),
-      claim: Number(this.form.claim || 0),
-      claim_remarks: this.claimRemarks.trim() || null,
-      interest: Number(this.form.interest || 0),
-      warehouse_rent: Number(this.form.warehouseRent || 0),
-      tds: Number(this.form.tds || 0),
-      other: Number(this.form.other || 0),
-      other_details: this.otherDetails.trim() || null,
-      narration: this.form.narration.trim() || null,
-    };
+    let createPayload: JournalEntryCreatePayload | JournalBrokerageCreatePayload;
+
+    if (this.isBrokerageInvoice) {
+      const checkedAccordions = this.brokerageAccordions.filter(
+        (acc) => acc.form.checked,
+      );
+      if (checkedAccordions.length === 0) {
+        this.notificationService.show(
+          'Please select at least one party (Party 1 or Party 2).',
+          'error',
+          3500,
+        );
+        return;
+      }
+
+      const buildPartyValue = (
+        party: JournalPartyOption,
+        partyForm: BrokeragePartyDeductionForm,
+      ): JournalBrokeragePartyValuePayload =>
+        partyForm.checked
+          ? {
+              party_id: Number(party.id),
+              brokerage_qty_qtl: Number(partyForm.qtyQtl || 0),
+              brokerage_rate: Number(partyForm.brokerageRate || 0),
+              interest: Number(partyForm.interest || 0),
+              tds: Number(partyForm.tds || 0),
+              other: Number(partyForm.other || 0),
+            }
+          : {
+              party_id: Number(party.id),
+              brokerage_qty_qtl: 0,
+              brokerage_rate: 0,
+              interest: 0,
+              tds: 0,
+              other: 0,
+            };
+
+      const partyValues: JournalBrokerageCreatePayload['party_values'] = {};
+      if (this.brokerageParty1) {
+        partyValues.seller = buildPartyValue(
+          this.brokerageParty1,
+          this.brokeragePartyForms.party1,
+        );
+      }
+      if (this.brokerageParty2) {
+        partyValues.buyer = buildPartyValue(
+          this.brokerageParty2,
+          this.brokeragePartyForms.party2,
+        );
+      }
+
+      createPayload = {
+        entry_date: this.form.entryDate,
+        invoice_no: String(this.form.invoiceNo).trim(),
+        party_values: partyValues,
+        ...(this.form.narration.trim()
+          ? { narration: this.form.narration.trim() }
+          : {}),
+      };
+    } else {
+      createPayload = {
+        entry_date: this.form.entryDate,
+        buyer_id: effectiveBuyerId,
+        invoice_no: String(this.form.invoiceNo).trim(),
+        dk_gm: Number(this.dkGm || 0),
+        mudat_percent: Number(this.mudatPercent || 0),
+        labour_rate: Number(this.labourRate || 0),
+        brokerage_rate: Number(this.brokerageRate || 0),
+        claim: Number(this.form.claim || 0),
+        claim_remarks: this.claimRemarks.trim() || null,
+        interest: Number(this.form.interest || 0),
+        warehouse_rent: Number(this.form.warehouseRent || 0),
+        tds: Number(this.form.tds || 0),
+        other: Number(this.form.other || 0),
+        other_details: this.otherDetails.trim() || null,
+        narration: this.form.narration.trim() || null,
+      };
+    }
 
     this.isSubmitting = true;
     const request$ =
       this.isEditMode && this.editingEntryId
         ? this.journalEntryService.updateJournalEntry(this.editingEntryId, {
-            ...basePayload,
+            ...createPayload,
             reason: this.editReason.trim(),
             version: this.editingVersion,
-          } as JournalEntryUpdatePayload)
-        : this.journalEntryService.createJournalEntry(basePayload);
+          } as JournalEntryUpdatePayload | JournalBrokerageUpdatePayload)
+        : this.journalEntryService.createJournalEntry(createPayload);
 
     request$
       .pipe(
@@ -840,6 +1423,7 @@ export class JunralEntriesComponent implements OnInit {
         finalize(() => {
           this.ngZone.run(() => {
             this.isSubmitting = false;
+            this.cdr.markForCheck();
             this.cdr.detectChanges();
           });
         }),
@@ -856,19 +1440,22 @@ export class JunralEntriesComponent implements OnInit {
             this.isSubmitting = false;
             this.resetForm();
             this.viewMode = 'list';
-            this.cdr.detectChanges();
             this.notificationService.show(msg, 'success', 4000);
+            this.cdr.markForCheck();
+            this.cdr.detectChanges();
             this.router.navigate([], {
               relativeTo: this.route,
               queryParams: { view: 'list' },
               replaceUrl: true,
             });
             this.loadJournalEntries(wasEditMode ? this.page : 1);
+            this.loadInvoiceOptions();
           });
         },
         error: (err: unknown) => {
           this.ngZone.run(() => {
             this.isSubmitting = false;
+            this.cdr.markForCheck();
             this.cdr.detectChanges();
             this.notificationService.show(
               this.extractErrorMessage(
@@ -886,13 +1473,20 @@ export class JunralEntriesComponent implements OnInit {
   }
 
   resetForm(): void {
+    this.isSubmitting = false;
     this.isEditMode = false;
     this.editingEntryId = null;
     this.editingVersion = 1;
     this.editReason = '';
     this.selectedSaudaNo = '';
+    this.selectedSaudaType = '';
+    this.isBrokerageInvoice = false;
+    this.brokerageParty1 = null;
+    this.brokerageParty2 = null;
     this.selectedInvoiceOption = null;
-    this.invoiceOptions = [];
+    this.filteredPartiesList = [];
+    this.pendingEditInvoiceSync = null;
+    this.resetBrokeragePartyForms(0);
 
     this.form = {
       entryDate: this.getLocalTodayDate(),

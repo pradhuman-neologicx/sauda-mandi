@@ -155,8 +155,9 @@
               </tr>
             </thead>
             <tbody>
+              @if (!selectedEntry.isBrokerage) {
               <tr>
-                <td class="fw-semibold">1. DHARAM KANTA</td>
+                <td class="fw-semibold">DHARAM KANTA</td>
                 <td class="text-muted small">
                   Qty: {{ selectedEntry.dkQtyQtl | number: "1.0-3" }} &bull;
                   Gm: {{ selectedEntry.dkGm }} &bull;
@@ -167,7 +168,7 @@
                 </td>
               </tr>
               <tr>
-                <td class="fw-semibold">2. MUDAT</td>
+                <td class="fw-semibold">MUDAT</td>
                 <td class="text-muted small">
                   Qty: {{ selectedEntry.mudatQtyQtl | number: "1.0-3" }} &bull;
                   {{ selectedEntry.mudatPercent }}% &bull;
@@ -178,7 +179,7 @@
                 </td>
               </tr>
               <tr>
-                <td class="fw-semibold">3. LABOUR (Hamali)</td>
+                <td class="fw-semibold">LABOUR (Hamali)</td>
                 <td class="text-muted small">
                   Qty: {{ selectedEntry.labourQtyQtl | number: "1.0-3" }} &bull;
                   Rate: ₹{{ selectedEntry.labourRate }}
@@ -188,16 +189,17 @@
                 </td>
               </tr>
               <tr>
-                <td class="fw-semibold">4. CLAIM</td>
+                <td class="fw-semibold">CLAIM</td>
                 <td class="text-muted small">
-                  {{ selectedEntry.claimRemarks || "Quality / moisture deduction" }}
+                  {{ selectedEntry.claimRemarks || "—" }}
                 </td>
                 <td class="text-end fw-semibold">
                   ₹{{ selectedEntry.claim | number: "1.2-2" }}
                 </td>
               </tr>
+              }
               <tr>
-                <td class="fw-semibold">5. BROKRAGE</td>
+                <td class="fw-semibold">BROKRAGE</td>
                 <td class="text-muted small">
                   Qty: {{ selectedEntry.brokerageQtyQtl | number: "1.0-3" }} &bull;
                   Rate: ₹{{ selectedEntry.brokerageRate }}
@@ -207,36 +209,38 @@
                 </td>
               </tr>
               <tr>
-                <td class="fw-semibold">6. INTEREST</td>
+                <td class="fw-semibold">INTEREST</td>
                 <td class="text-muted small">
-                  {{ selectedEntry.interestRemarks || "Late interest charges" }}
+                  {{ selectedEntry.interestRemarks || "—" }}
                 </td>
                 <td class="text-end fw-semibold">
                   ₹{{ selectedEntry.interest | number: "1.2-2" }}
                 </td>
               </tr>
+              @if (!selectedEntry.isBrokerage) {
               <tr>
-                <td class="fw-semibold">7. WAREHOUSE RENT</td>
+                <td class="fw-semibold">WAREHOUSE RENT</td>
                 <td class="text-muted small">
-                  {{ selectedEntry.warehouseRentRemarks || "Storage / Godown hire charges" }}
+                  {{ selectedEntry.warehouseRentRemarks || "—" }}
                 </td>
                 <td class="text-end fw-semibold">
                   ₹{{ selectedEntry.warehouseRent | number: "1.2-2" }}
                 </td>
               </tr>
+              }
               <tr>
-                <td class="fw-semibold">8. TDS</td>
+                <td class="fw-semibold">TDS</td>
                 <td class="text-muted small">
-                  {{ selectedEntry.tdsRemarks || "Income tax TDS (194Q / 206C)" }}
+                  {{ selectedEntry.tdsRemarks || "—" }}
                 </td>
                 <td class="text-end fw-semibold">
                   ₹{{ selectedEntry.tds | number: "1.2-2" }}
                 </td>
               </tr>
               <tr>
-                <td class="fw-semibold">9. OTHER</td>
+                <td class="fw-semibold">OTHER</td>
                 <td class="text-muted small">
-                  {{ selectedEntry.otherDetails || "Miscellaneous adjustments" }}
+                  {{ selectedEntry.otherDetails || "—" }}
                 </td>
                 <td class="text-end fw-semibold">
                   ₹{{ selectedEntry.other | number: "1.2-2" }}

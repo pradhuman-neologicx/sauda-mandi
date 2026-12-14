@@ -54,7 +54,7 @@
     </div>
 
     <div class="card-body-erp p-4">
-      <!-- Section 1: Voucher Details (Date, Party Name, Truck Invoice Number) -->
+      <!-- Section 1: Voucher Details (Date, Invoice Number, Party Name) -->
       <div class="header-linking-box mb-4 p-3 rounded">
         <div class="row g-3">
           <!-- Voucher Date -->
@@ -63,28 +63,104 @@
             <input type="date" class="erp-input" [(ngModel)]="form.entryDate" />
           </div>
 
-          <!-- Party Name (from Lookup API) -->
-          <div class="col-md-4">
-            <label class="erp-field-label">Party Name <span class="text-danger">*</span></label>
-            <ng-select class="erp-ng-select-single" [(ngModel)]="form.buyerId" (ngModelChange)="onPartySelect($event)"
-              [items]="partiesList" bindLabel="name" bindValue="id" [loading]="isPartiesLoading" [multiple]="false"
-              [searchable]="true" [clearable]="true" placeholder="Select  Party..." notFoundText="No Party found"
-              appendTo="body">
+          <!-- Invoice Number (Loads all invoices; selecting filters Party & shows Sauda Type) -->
+          <div [class.col-md-9]="isBrokerageInvoice" [class.col-md-5]="!isBrokerageInvoice">
+            <div class="d-flex align-items-center justify-content-between gap-2"
+              style="min-height: 18px; margin-bottom: 6px;">
+              <label class="erp-field-label mb-0">Invoice Number <span class="text-danger">*</span></label>
+              @if (selectedSaudaType) {
+              <span class="status-badge py-0 px-2" [class.badge-blue]="selectedSaudaType === 'Purchase'"
+                [class.badge-green]="selectedSaudaType === 'Sales'"
+                [class.badge-amber]="selectedSaudaType === 'Brokerage'">
+                {{ selectedSaudaType }} Sauda
+              </span>
+              }
+            </div>
+            <ng-select class="erp-ng-select-single" [(ngModel)]="form.invoiceNo"
+              (ngModelChange)="onInvoiceSelect($event)" [items]="invoiceOptions" bindLabel="displayLabel"
+              bindValue="invoiceNo" [searchFn]="searchInvoiceOption" [loading]="isInvoicesLoading" [multiple]="false"
+              [searchable]="true" [clearable]="true"
+              [placeholder]="isInvoicesLoading ? 'Loading invoices...' : 'Select Truck Invoice No...'"
+              notFoundText="No invoice found" appendTo="body">
+              <ng-template ng-label-tmp let-item="item">
+                <div class="d-inline-flex align-items-center gap-2 text-truncate">
+                  <span class="fw-bold">{{ item.invoiceNo }}</span>
+                  @if (item.saudaType) {
+                  <span class="badge" [ngClass]="{
+                      'bg-primary-subtle text-primary': item.saudaType === 'Purchase',
+                      'bg-success-subtle text-success': item.saudaType === 'Sales',
+                      'bg-warning-subtle text-warning-emphasis': item.saudaType === 'Brokerage'
+                    }">
+                    {{ item.saudaType }}
+                  </span>
+                  }
+                  @if (item.saudaNo) {
+                  <span class="text-muted small">({{ item.saudaNo }})</span>
+                  }
+                </div>
+              </ng-template>
+              <ng-template ng-option-tmp let-item="item">
+                <div class="d-flex align-items-center justify-content-between gap-2 w-100">
+                  <div class="text-truncate">
+                    <span class="fw-bold text-dark">{{ item.invoiceNo }}</span>
+                    @if (item.saudaNo || item.truckEntryNo || item.qtyQtl > 0) {
+                    <span class="text-muted ms-1 small">
+                      &bull; {{ item.saudaNo || item.truckEntryNo }}
+                      @if (item.qtyQtl > 0) { ({{ item.qtyQtl }} QTL) }
+                    </span>
+                    }
+                  </div>
+                  @if (item.saudaType) {
+                  <span class="badge flex-shrink-0" [ngClass]="{
+                      'bg-primary-subtle text-primary': item.saudaType === 'Purchase',
+                      'bg-success-subtle text-success': item.saudaType === 'Sales',
+                      'bg-warning-subtle text-warning-emphasis': item.saudaType === 'Brokerage'
+                    }">
+                    {{ item.saudaType }}
+                  </span>
+                  }
+                </div>
+              </ng-template>
             </ng-select>
           </div>
 
-          <!-- Invoice Number (by selected Party API) -->
-          <div class="col-md-5">
-            <label class="erp-field-label">Invoice Number <span class="text-danger">*</span></label>
-            <ng-select class="erp-ng-select-single" [(ngModel)]="form.invoiceNo"
-              (ngModelChange)="onInvoiceSelect($event)" [items]="invoiceOptions" bindLabel="displayLabel"
-              bindValue="invoiceNo" [loading]="isInvoicesLoading" [disabled]="!form.buyerId" [multiple]="false"
-              [searchable]="true" [clearable]="true"
-              [placeholder]="form.buyerId ? 'Select Truck Invoice No...' : 'Select  Party first...'"
-              notFoundText="No invoice found for this party" appendTo="body">
+          <!-- Party Name (Hidden for Brokerage since Party 1 & Party 2 are shown below) -->
+          @if (!isBrokerageInvoice) {
+          <div class="col-md-4">
+            <label class="erp-field-label">Party Name <span class="text-danger">*</span></label>
+            <ng-select class="erp-ng-select-single" [(ngModel)]="form.buyerId" (ngModelChange)="onPartySelect($event)"
+              [items]="filteredPartiesList" bindLabel="name" bindValue="id" [loading]="isInvoicesLoading"
+              [disabled]="!form.invoiceNo" [multiple]="false" [searchable]="true" [clearable]="true"
+              [placeholder]="form.invoiceNo ? 'Select Party...' : 'Select Invoice first...'"
+              notFoundText="No Party found for this invoice" appendTo="body">
+              <ng-template ng-option-tmp let-item="item">
+                <div class="d-flex align-items-center justify-content-between gap-2 w-100">
+                  <span class="text-truncate">{{ item.name }}</span>
+                  @if (item.roleLabel) {
+                  <span class="badge bg-light text-secondary border flex-shrink-0">{{ item.roleLabel }}</span>
+                  }
+                </div>
+              </ng-template>
             </ng-select>
           </div>
+          }
         </div>
+
+        <!-- Brokerage Invoice Parties (Shown at bottom when is_brokerage is true) -->
+        @if (isBrokerageInvoice && (brokerageParty1 || brokerageParty2)) {
+        <div class="row g-3 mt-2 pt-3 border-top">
+          <div class="col-md-6">
+            <label class="erp-field-label">Party 1</label>
+            <input type="text" class="erp-input bg-light fw-semibold" [value]="brokerageParty1?.name || '—'"
+              [readonly]="true" />
+          </div>
+          <div class="col-md-6">
+            <label class="erp-field-label">Party 2</label>
+            <input type="text" class="erp-input bg-light fw-semibold" [value]="brokerageParty2?.name || '—'"
+              [readonly]="true" />
+          </div>
+        </div>
+        }
       </div>
 
       <!-- ==================================================================== -->
@@ -100,6 +176,7 @@
 
         </div>
 
+        @if (!isBrokerageInvoice) {
         <div class="deductions-row-table">
           <!-- Table Header -->
           <div class="deduction-table-header">
@@ -375,6 +452,146 @@
             </div>
           </div>
         </div>
+        } @else {
+        <!-- Brokerage Accordion View: Party 1 & Party 2 with 4 fields each -->
+        <div class="brokerage-accordions-list">
+          @for (acc of brokerageAccordions; track acc.key) {
+          <div class="brokerage-accordion-card" [class.is-unchecked]="!acc.form.checked">
+            <div class="brokerage-accordion-header" (click)="toggleBrokerageAccordion(acc.key)">
+              <div class="d-flex align-items-center gap-2 flex-wrap">
+                <i class="fa-solid text-muted"
+                  [ngClass]="acc.form.expanded ? 'fa-chevron-down' : 'fa-chevron-right'"></i>
+                <span class="status-badge badge-amber">{{ acc.title }}</span>
+                <span class="fw-bold text-dark">{{ acc.party.name }}</span>
+                <label class="brokerage-party-check ms-2" (click)="$event.stopPropagation()">
+                  <input type="checkbox" class="form-check-input cursor-pointer boder border-blue-600"
+                    [ngModel]="acc.form.checked" (ngModelChange)="onBrokeragePartyCheckChange(acc.key, $event)" />
+                </label>
+              </div>
+              <div class="d-flex align-items-center gap-3">
+                <span class="small fw-bold" [class.text-primary]="acc.form.checked"
+                  [class.text-muted]="!acc.form.checked">
+                  ₹{{ getBrokeragePartyTotal(acc.key) | number: "1.2-2" }}
+                </span>
+              </div>
+            </div>
+
+            @if (acc.form.expanded) {
+            <div class="brokerage-accordion-body" [class.brokerage-body-disabled]="!acc.form.checked">
+              <div class="deductions-row-table border-0 rounded-0 shadow-none">
+                <div class="deduction-table-header">
+                  <div>Expense / Deduction Head</div>
+                  <div>Formula &amp; Calculation Parameters</div>
+                  <div class="text-end">Amount (₹)</div>
+                </div>
+
+                <!-- 1. BROKRAGE -->
+                <div class="deduction-row-item">
+                  <div class="deduction-head">
+                    <span class="head-title">
+                      <i class="fa-solid fa-hand-holding-dollar text-primary"></i>
+                      1. BROKRAGE
+                    </span>
+                    <span class="head-sub">Dallali / Broker commission</span>
+                  </div>
+
+                  <div class="deduction-controls">
+                    <div class="ctrl-group">
+                      <span class="ctrl-label">Qty (QTL):</span>
+                      <input type="number" class="ctrl-input-sm text-end bg-light fw-bold" [value]="acc.form.qtyQtl"
+                        [readonly]="true" title="Prefilled from Sauda / Truck Entry (Read-only)" />
+                    </div>
+
+                    <span class="ctrl-op">&times;</span>
+
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                      <button type="button" class="quick-chip" [class.active-chip]="acc.form.brokerageRate === 7"
+                        [disabled]="!acc.form.checked" (click)="setPartyBrokerageRate(acc.key, 7)">
+                        ₹7
+                      </button>
+                      <button type="button" class="quick-chip" [class.active-chip]="acc.form.brokerageRate === 10"
+                        [disabled]="!acc.form.checked" (click)="setPartyBrokerageRate(acc.key, 10)">
+                        ₹10
+                      </button>
+                      <div class="ctrl-group ms-1">
+                        <span class="ctrl-label">Custom (₹):</span>
+                        <input type="number" min="0" step="0.5" class="ctrl-input-sm text-end"
+                          [(ngModel)]="acc.form.brokerageRate" [disabled]="!acc.form.checked"
+                          (input)="calcPartyBrokerage(acc.key)" placeholder="Rate" />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="deduction-amount-col">
+                    <div class="amount-input-box">
+                      <span class="currency-symbol">₹</span>
+                      <input type="number" class="amount-input bg-light" [value]="acc.form.brokerage" [readonly]="true"
+                        [class.highlight-val]="acc.form.brokerage > 0" placeholder="0" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 2. INTEREST -->
+                <div class="deduction-row-item">
+                  <div class="deduction-head">
+                    <span class="head-title">
+                      <i class="fa-solid fa-percent text-primary"></i> 2. INTEREST
+                    </span>
+                    <span class="head-sub">Late interest / overdue days charges</span>
+                  </div>
+
+                  <div class="deduction-amount-col">
+                    <div class="amount-input-box">
+                      <span class="currency-symbol">₹</span>
+                      <input type="number" min="0" class="amount-input" [(ngModel)]="acc.form.interest"
+                        [disabled]="!acc.form.checked" [class.highlight-val]="acc.form.interest > 0"
+                        placeholder="0.00" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 3. TDS -->
+                <div class="deduction-row-item">
+                  <div class="deduction-head">
+                    <span class="head-title">
+                      <i class="fa-solid fa-receipt text-primary"></i> 3. TDS
+                    </span>
+                    <span class="head-sub">Income tax withholding (194Q / 206C)</span>
+                  </div>
+
+                  <div class="deduction-amount-col">
+                    <div class="amount-input-box">
+                      <span class="currency-symbol">₹</span>
+                      <input type="number" min="0" class="amount-input" [(ngModel)]="acc.form.tds"
+                        [disabled]="!acc.form.checked" [class.highlight-val]="acc.form.tds > 0" placeholder="0.00" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 4. OTHER -->
+                <div class="deduction-row-item">
+                  <div class="deduction-head">
+                    <span class="head-title">
+                      <i class="fa-solid fa-ellipsis text-primary"></i> 4. OTHER
+                    </span>
+                    <span class="head-sub">Miscellaneous मंडी charges &amp; adjustments</span>
+                  </div>
+
+                  <div class="deduction-amount-col">
+                    <div class="amount-input-box">
+                      <span class="currency-symbol">₹</span>
+                      <input type="number" min="0" class="amount-input" [(ngModel)]="acc.form.other"
+                        [disabled]="!acc.form.checked" [class.highlight-val]="acc.form.other > 0" placeholder="0.00" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            }
+          </div>
+          }
+        </div>
+        }
       </div>
 
       <!-- Section 3: Narration (Client Image: NARRATION at the bottom) -->
@@ -503,7 +720,15 @@
             </td>
             <td class="text-muted small">{{ e.entryDate }}</td>
             <td>
-              <span class="invoice-tag">{{ e.invoiceNo }}</span>
+              <div class="d-flex align-items-center gap-1 flex-wrap">
+                <span class="invoice-tag">{{ e.invoiceNo }}</span>
+                @if (e.saudaType) {
+                <span class="status-badge" [class.badge-blue]="e.saudaType === 'Purchase'"
+                  [class.badge-green]="e.saudaType === 'Sales'" [class.badge-amber]="e.saudaType === 'Brokerage'">
+                  {{ e.saudaType }}
+                </span>
+                }
+              </div>
             </td>
             <td>{{ e.buyerName }}</td>
             <td class="text-end fw-bold text-danger">
