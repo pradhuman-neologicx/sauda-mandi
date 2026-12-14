@@ -360,7 +360,7 @@
 
       <!-- Party Selection Grid -->
       <div class="form-grid-2 mt-3">
-        <!-- Seller Field: shown for Brokerage, Purchase, and Forward -->
+        <!-- Party / Party 1 Field: shown for Brokerage, Purchase, and Forward -->
         @if (
         saudaForm.get("saudaType")?.value === "Brokerage" ||
         saudaForm.get("saudaType")?.value === "Purchase" ||
@@ -369,26 +369,35 @@
         <div class="field-group">
           <label>
             {{
-            saudaForm.get("saudaType")?.value === "Purchase"
-            ? "Seller"
-            : "Seller Party"
+            saudaForm.get("saudaType")?.value === "Brokerage" ||
+            saudaForm.get("saudaType")?.value === "Forward"
+            ? "Party 1"
+            : "Party"
             }}
             <span class="req">*</span>
           </label>
           <ng-select class="erp-ng-select-single" formControlName="sellerId" [items]="lookupParties" bindLabel="name"
-            bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true" placeholder="Select Seller Party"
+            bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true"
+            [placeholder]="saudaForm.get('saudaType')?.value === 'Brokerage' || saudaForm.get('saudaType')?.value === 'Forward' ? 'Select Party 1' : 'Select Party'"
             notFoundText="No party found" appendTo="body" (change)="onSellerSelected()">
           </ng-select>
           @if (
           saudaForm.get("sellerId")?.touched &&
           saudaForm.get("sellerId")?.invalid
           ) {
-          <span class="field-err">Seller party is required.</span>
+          <span class="field-err">
+            {{
+            saudaForm.get("saudaType")?.value === "Brokerage" ||
+            saudaForm.get("saudaType")?.value === "Forward"
+            ? "Party 1 is required."
+            : "Party is required."
+            }}
+          </span>
           }
         </div>
         }
 
-        <!-- Buyer Field: shown for Brokerage, Sales, and Forward -->
+        <!-- Party / Party 2 Field: shown for Brokerage, Sales, and Forward -->
         @if (
         saudaForm.get("saudaType")?.value === "Brokerage" ||
         saudaForm.get("saudaType")?.value === "Sales" ||
@@ -397,25 +406,32 @@
         <div class="field-group">
           <label>
             {{
-            saudaForm.get("saudaType")?.value === "Sales"
-            ? "Buyer Party"
-            : saudaForm.get("saudaType")?.value === "Brokerage"
-            ? "Buyer Party"
-            : "Buyer Party"
+            saudaForm.get("saudaType")?.value === "Brokerage" ||
+            saudaForm.get("saudaType")?.value === "Forward"
+            ? "Party 2"
+            : "Party"
             }}
             @if (saudaForm.get("saudaType")?.value !== "Forward") {
             <span class="req">*</span>
             }
           </label>
           <ng-select class="erp-ng-select-single" formControlName="buyerId" [items]="lookupParties" bindLabel="name"
-            bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true" placeholder="Select Buyer Party"
+            bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true"
+            [placeholder]="saudaForm.get('saudaType')?.value === 'Brokerage' || saudaForm.get('saudaType')?.value === 'Forward' ? 'Select Party 2' : 'Select Party'"
             notFoundText="No party found" appendTo="body" (change)="onBuyerSelected()">
           </ng-select>
           @if (
           saudaForm.get("buyerId")?.touched &&
           saudaForm.get("buyerId")?.invalid
           ) {
-          <span class="field-err">Buyer party is required.</span>
+          <span class="field-err">
+            {{
+            saudaForm.get("saudaType")?.value === "Brokerage" ||
+            saudaForm.get("saudaType")?.value === "Forward"
+            ? "Party 2 is required."
+            : "Party is required."
+            }}
+          </span>
           }
           @if (
           saudaForm.get("sellerId")?.value &&
@@ -423,7 +439,7 @@
           saudaForm.get("sellerId")?.value ===
           saudaForm.get("buyerId")?.value
           ) {
-          <span class="field-err text-danger">The same party cannot be both Seller and Buyer in one deal
+          <span class="field-err text-danger">The same party cannot be both Party 1 and Party 2 in one deal
             (BR-SA-10, EX-02).</span>
           }
         </div>

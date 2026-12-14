@@ -178,7 +178,7 @@
         <!-- Purchase Sauda Details -->
         @if (selectedSauda.saudaType === "Purchase") {
         <div class="detail-item">
-          <span class="detail-label">Seller (Goods Owner)</span>
+          <span class="detail-label">Party</span>
           <span class="detail-value">{{
             selectedSauda.sellerName || "—"
             }}</span>
@@ -212,7 +212,7 @@
         <!-- Sales Sauda Details -->
         @if (selectedSauda.saudaType === "Sales") {
         <div class="detail-item">
-          <span class="detail-label">Buyer</span>
+          <span class="detail-label">Party</span>
           <span class="detail-value">{{
             selectedSauda.buyerName || "—"
             }}</span>
@@ -232,7 +232,7 @@
               }}
             </span>
             @if (selectedSauda.sellerName) {
-            <span class="text-muted">(Seller: {{ selectedSauda.sellerName }})</span>
+            <span class="text-muted">(Party: {{ selectedSauda.sellerName }})</span>
             }
           </span>
         </div>
@@ -255,13 +255,13 @@
         selectedSauda.saudaType === "Direct Sale"
         ) {
         <div class="detail-item">
-          <span class="detail-label">Seller</span>
+          <span class="detail-label">Party 1</span>
           <span class="detail-value">{{
             selectedSauda.sellerName || "—"
             }}</span>
         </div>
         <div class="detail-item">
-          <span class="detail-label">Buyer</span>
+          <span class="detail-label">Party 2</span>
           <span class="detail-value">{{
             selectedSauda.buyerName || "—"
             }}</span>
@@ -282,9 +282,9 @@
         <div class="detail-item">
           <span class="detail-label">Party Details</span>
           <span class="detail-value">
-            Seller: {{ selectedSauda.sellerName || "—" }}
+            Party 1: {{ selectedSauda.sellerName || "—" }}
             @if (selectedSauda.buyerName) {
-            &bull; Buyer: {{ selectedSauda.buyerName }}
+            &bull; Party 2: {{ selectedSauda.buyerName }}
             }
           </span>
         </div>

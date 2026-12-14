@@ -65,10 +65,10 @@
 
           <!-- Party Name (from Lookup API) -->
           <div class="col-md-4">
-            <label class="erp-field-label">Party Name (Buyer Party) <span class="text-danger">*</span></label>
+            <label class="erp-field-label">Party Name <span class="text-danger">*</span></label>
             <ng-select class="erp-ng-select-single" [(ngModel)]="form.buyerId" (ngModelChange)="onPartySelect($event)"
               [items]="partiesList" bindLabel="name" bindValue="id" [loading]="isPartiesLoading" [multiple]="false"
-              [searchable]="true" [clearable]="true" placeholder="Select Buyer Party..." notFoundText="No buyer found"
+              [searchable]="true" [clearable]="true" placeholder="Select  Party..." notFoundText="No Party found"
               appendTo="body">
             </ng-select>
           </div>
@@ -80,7 +80,7 @@
               (ngModelChange)="onInvoiceSelect($event)" [items]="invoiceOptions" bindLabel="displayLabel"
               bindValue="invoiceNo" [loading]="isInvoicesLoading" [disabled]="!form.buyerId" [multiple]="false"
               [searchable]="true" [clearable]="true"
-              [placeholder]="form.buyerId ? 'Select Truck Invoice No...' : 'Select Buyer Party first...'"
+              [placeholder]="form.buyerId ? 'Select Truck Invoice No...' : 'Select  Party first...'"
               notFoundText="No invoice found for this party" appendTo="body">
             </ng-select>
           </div>
