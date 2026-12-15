@@ -3,8 +3,7 @@
   <div class="erp-header-row mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
     <div>
       <h1 class="erp-title">
-        <i class="fa-solid fa-book-journal-whills text-primary me-2"></i>Junral
-        Entries
+        Junral Entries
       </h1>
       <p class="erp-subtitle text-muted">
         Mandi Trade Expense Deductions &amp; Junral Adjustment Vouchers
@@ -128,20 +127,8 @@
           @if (!isBrokerageInvoice) {
           <div class="col-md-4">
             <label class="erp-field-label">Party Name <span class="text-danger">*</span></label>
-            <ng-select class="erp-ng-select-single" [(ngModel)]="form.buyerId" (ngModelChange)="onPartySelect($event)"
-              [items]="filteredPartiesList" bindLabel="name" bindValue="id" [loading]="isInvoicesLoading"
-              [disabled]="!form.invoiceNo" [multiple]="false" [searchable]="true" [clearable]="true"
-              [placeholder]="form.invoiceNo ? 'Select Party...' : 'Select Invoice first...'"
-              notFoundText="No Party found for this invoice" appendTo="body">
-              <ng-template ng-option-tmp let-item="item">
-                <div class="d-flex align-items-center justify-content-between gap-2 w-100">
-                  <span class="text-truncate">{{ item.name }}</span>
-                  @if (item.roleLabel) {
-                  <span class="badge bg-light text-secondary border flex-shrink-0">{{ item.roleLabel }}</span>
-                  }
-                </div>
-              </ng-template>
-            </ng-select>
+            <input type="text" class="erp-input bg-light fw-semibold" [value]="form.buyerName || ''"
+              [placeholder]="form.invoiceNo ? '—' : 'Select Invoice first...'" [readonly]="true" tabindex="-1" />
           </div>
           }
         </div>
@@ -712,7 +699,7 @@
           @for (
           e of journalEntries
           | paginate: { itemsPerPage: pageSize, currentPage: page, totalItems: totalItems };
-          track e.id
+          track e.id || $index
           ) {
           <tr>
             <td class="fw-bold font-monospace text-primary">

@@ -182,7 +182,7 @@
                 <th>Firm</th>
                 <th>Commodities</th>
                 <th class="text-end">Quantity (QTL)</th>
-                <th class="text-end">Deal Value</th>
+                <!-- <th class="text-end">Deal Value</th> -->
                 <th>Due Date</th>
                 <th class="text-center">Status</th>
               </tr>
@@ -230,12 +230,12 @@
                 <td class="text-end fw-semibold text-dark">
                   {{ sauda.quantityQtl | number: "1.2-3" }} QTL
                 </td>
-                <td class="text-end fw-bold text-dark">
+                <!-- <td class="text-end fw-bold text-dark">
                   {{
                   sauda.totalAmountInr
                   | currency: "INR" : "symbol" : "1.0-0"
                   }}
-                </td>
+                </td> -->
                 <td>
                   @if (sauda.dueDate) {
                   <span class="small">{{ sauda.dueDate }}</span>

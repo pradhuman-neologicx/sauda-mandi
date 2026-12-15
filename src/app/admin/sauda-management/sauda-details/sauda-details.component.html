@@ -56,6 +56,11 @@
         <i class="fa-solid fa-lock"></i>
         <span>Amendment Pending</span>
       </button>
+      } @else if (selectedSauda.status === "Completed") {
+      <button type="button" class="btn-erp-outline" disabled title="Completed Sauda contracts cannot be edited.">
+        <i class="fa-solid fa-lock"></i>
+        <span>Edit Locked</span>
+      </button>
       } @else {
       <button type="button" class="btn-erp-primary" (click)="editSauda()">
         <i class="fa-solid fa-pen-to-square"></i>
@@ -207,6 +212,18 @@
             {{ selectedSauda.soldQuantityMt || 0 | number: "1.0-2" }} QTL)
           </span>
         </div>
+
+        <div class="detail-item">
+          <span class="detail-label">Dispatch &amp; Truck Summary</span>
+          <span class="detail-value">
+            Dispatched:
+            {{ selectedSauda.dispatchedQtyQtl ?? 0 | number: "1.0-2" }} QTL
+            &bull; Remaining:
+            {{ selectedSauda.remainingQtyQtl ?? 0 | number: "1.0-2" }} QTL
+            &bull; Active Trucks:
+            {{ selectedSauda.activeTruckCount ?? relatedTrucks.length }}
+          </span>
+        </div>
         }
 
         <!-- Sales Sauda Details -->
@@ -266,7 +283,7 @@
             selectedSauda.buyerName || "—"
             }}</span>
         </div>
-        <div class="detail-item">
+        <!-- <div class="detail-item">
           <span class="detail-label">Deal Value</span>
           <span class="detail-value text-primary fw-bold">
             {{
@@ -274,7 +291,7 @@
             | currency: "INR" : "symbol" : "1.0-0"
             }}
           </span>
-        </div>
+        </div> -->
         }
 
         <!-- Forward Sauda Details -->
@@ -288,7 +305,7 @@
             }
           </span>
         </div>
-        <div class="detail-item">
+        <!-- <div class="detail-item">
           <span class="detail-label">Estimated Deal Value</span>
           <span class="detail-value text-purple fw-bold">
             {{
@@ -296,7 +313,7 @@
             | currency: "INR" : "symbol" : "1.0-0"
             }}
           </span>
-        </div>
+        </div> -->
         }
 
         <!-- <div class="detail-item" style="grid-column: 1 / -1">
@@ -365,6 +382,314 @@
         </div>
         }
       </div>
+
+      <!-- Related Truck Entries -->
+      <div class="mt-4">
+        <div class="section-header-row">
+          <h4 class="sub-section-title mb-0">
+            <i class="fa-solid fa-truck text-primary me-1"></i>
+            Truck Entries ({{ relatedTrucks.length }})
+          </h4>
+          @if (relatedTrucks.length > 0) {
+          <div class="section-summary-pills">
+            <span class="summary-pill">
+              Dispatched: <strong>{{ relatedTruckTotalQtl | number: "1.2-3" }} QTL</strong>
+            </span>
+            <span class="summary-pill">
+              Total Amount: <strong>{{ relatedTruckTotalAmount | currency: "INR" : "symbol" : "1.0-2" }}</strong>
+            </span>
+          </div>
+          }
+        </div>
+        @if (relatedTrucks.length > 0) {
+        <div class="table-responsive border rounded-3">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>Entry No.</th>
+                <th>Date</th>
+                <th>Vehicle No.</th>
+                <th>Invoice No.</th>
+                <th>Warehouse &amp; Location</th>
+                <th>Commodity</th>
+                <th class="text-end">Loaded Qty</th>
+                <th class="text-center">Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (truck of relatedTrucks; track truck.id || $index) {
+              <tr>
+                <td>
+                  <div class="fw-bold font-monospace text-primary">{{ truck.entryNo }}</div>
+                  @if (truck.isFinalSubmit) {
+                  <span class="mini-tag mini-tag-blue">Final Submit</span>
+                  }
+                </td>
+                <td class="text-nowrap text-muted small">{{ truck.dispatchDate }}</td>
+                <td class="fw-semibold text-dark text-nowrap">{{ truck.vehicleNo }}</td>
+                <td class="text-nowrap">
+                  @if (truck.invoiceNo !== "—") {
+                  <span class="invoice-tag">{{ truck.invoiceNo }}</span>
+                  } @else {
+                  <span class="text-muted">—</span>
+                  }
+                </td>
+                <td class="small">{{ truck.locationLabel }}</td>
+                <td>
+                  <div class="fw-semibold text-dark">{{ truck.commodities }}</div>
+                  @if (truck.packagingSummary) {
+                  <div class="small text-muted">{{ truck.packagingSummary }}</div>
+                  }
+                </td>
+                <td class="text-end num fw-semibold text-dark text-nowrap">
+                  {{ truck.loadedQtyQtl | number: "1.2-3" }} QTL
+                </td>
+
+                <td class="text-center">
+                  <span class="status-badge" [ngClass]="getTruckBadgeClass(truck.status)">
+                    {{ truck.status }}
+                  </span>
+                </td>
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        } @else {
+        <div class="helper-note-box">
+          No truck entries recorded for this Sauda yet.
+        </div>
+        }
+      </div>
+
+      <!-- Related Journal Vouchers -->
+      <div class="mt-4">
+        <div class="section-header-row">
+          <h4 class="sub-section-title mb-0">
+            <i class="fa-solid fa-file-invoice-dollar text-primary me-1"></i>
+            Journal Vouchers ({{ relatedJournalVouchers.length }})
+          </h4>
+          @if (relatedJournalVouchers.length > 0) {
+          <div class="section-summary-pills">
+            <span class="summary-pill">
+              Total Adjustments: <strong>{{ relatedJournalTotalAdjustments | currency: "INR" : "symbol" : "1.0-2"
+                }}</strong>
+            </span>
+          </div>
+          }
+        </div>
+        @if (relatedJournalVouchers.length > 0) {
+        <div class="table-responsive border rounded-3">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>Voucher No.</th>
+                <th>Date</th>
+                <th>Truck / Invoice</th>
+                <th>Party</th>
+                <th>Expense Heads &amp; Narration</th>
+                <th class="text-end">Total Adjustments</th>
+                <th class="text-center">Settlement</th>
+                <th class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (jv of relatedJournalVouchers; track jv.id || $index) {
+              <tr>
+                <td>
+                  <a [routerLink]="['/admin/journal-entries', jv.id]" class="entry-link font-monospace fw-bold">
+                    {{ jv.voucherNo }}
+                  </a>
+                  @if (jv.isBrokerage) {
+                  <div><span class="mini-tag mini-tag-amber">Brokerage</span></div>
+                  }
+                </td>
+                <td class="text-nowrap text-muted small">{{ jv.entryDate }}</td>
+                <td class="small">
+                  <div class="fw-semibold text-dark">{{ jv.truckEntryNo }}</div>
+                  @if (jv.invoiceNo !== "—") {
+                  <div class="text-muted">Inv: {{ jv.invoiceNo }}</div>
+                  }
+                </td>
+                <td class="fw-semibold text-dark">{{ jv.partyName }}</td>
+                <td>
+                  @if (jv.headChips.length > 0) {
+                  <div class="head-chips-wrap">
+                    @for (chip of jv.headChips; track chip.label) {
+                    <span class="head-chip">
+                      {{ chip.label }}: <strong>{{ chip.amount | currency: "INR" : "symbol" : "1.0-2" }}</strong>
+                    </span>
+                    }
+                  </div>
+                  }
+                  @if (jv.narration) {
+                  <div class="small text-muted mt-1">{{ jv.narration }}</div>
+                  }
+                </td>
+                <td class="text-end num fw-bold text-dark text-nowrap">
+                  {{ jv.totalAdjustments | currency: "INR" : "symbol" : "1.0-2" }}
+                </td>
+                <td class="text-center">
+                  @if (jv.pendingAmount <= 0 && jv.settledAmount> 0) {
+                    <span class="status-badge badge-green">Settled</span>
+                    } @else if (jv.settledAmount > 0 && jv.pendingAmount > 0) {
+                    <span class="status-badge badge-amber">Partial</span>
+                    <div class="small text-muted mt-1">
+                      Pend: {{ jv.pendingAmount | currency: "INR" : "symbol" : "1.0-2" }}
+                    </div>
+                    } @else {
+                    <span class="status-badge badge-slate">Pending</span>
+                    }
+                </td>
+                <td class="text-center">
+                  <a target="_blank" [routerLink]="['/admin/journal-entries', jv.id]" class="btn-view-sm">
+                    <i class="fa-solid fa-eye me-1"></i>View
+                  </a>
+                </td>
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        } @else {
+        <div class="helper-note-box">
+          No journal vouchers recorded for this Sauda yet.
+        </div>
+        }
+      </div>
+
+      <!-- Related Payment Entries -->
+      <div class="mt-4">
+        <div class="section-header-row">
+          <h4 class="sub-section-title mb-0">
+            <i class="fa-solid fa-money-bill-transfer text-primary me-1"></i>
+            Payment Entries ({{ relatedPaymentEntries.length }})
+          </h4>
+          @if (relatedPaymentEntries.length > 0) {
+          <div class="section-summary-pills">
+            @if (relatedPaymentTotalReceived > 0) {
+            <span class="summary-pill text-success">
+              Credit: <strong>{{ relatedPaymentTotalReceived | currency: "INR" : "symbol" : "1.0-2" }}</strong>
+            </span>
+            }
+            @if (relatedPaymentTotalPaid > 0) {
+            <span class="summary-pill text-danger">
+              Debit: <strong>{{ relatedPaymentTotalPaid | currency: "INR" : "symbol" : "1.0-2" }}</strong>
+            </span>
+            }
+          </div>
+          }
+        </div>
+        @if (relatedPaymentEntries.length > 0) {
+        <div class="table-responsive border rounded-3">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>Entry No.</th>
+                <th>Date</th>
+                <th>Voucher Ref</th>
+                <th>Party</th>
+                <th class="text-end text-success">Credit (₹)</th>
+                <th class="text-end text-danger">Debit (₹)</th>
+                <th>Narration</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (pay of relatedPaymentEntries; track pay.id || $index) {
+              <tr>
+                <td class="fw-bold font-monospace text-dark text-nowrap">{{ pay.entryNo }}</td>
+                <td class="text-nowrap text-muted small">{{ pay.entryDate }}</td>
+                <td class="text-nowrap">
+                  @if (pay.journalId) {
+                  <a [routerLink]="['/admin/journal-entries', pay.journalId]"
+                    class="entry-link font-monospace fw-semibold">
+                    {{ pay.voucherRef }}
+                  </a>
+                  } @else {
+                  <span class="font-monospace">{{ pay.voucherRef }}</span>
+                  }
+                </td>
+                <td class="fw-semibold text-dark">{{ pay.partyName }}</td>
+                <td class="text-end num fw-bold text-success text-nowrap">
+                  {{ pay.receivedAmount > 0 ? (pay.receivedAmount | currency: "INR" : "symbol" : "1.0-2") : "—" }}
+                </td>
+                <td class="text-end num fw-bold text-danger text-nowrap">
+                  {{ pay.paymentAmount > 0 ? (pay.paymentAmount | currency: "INR" : "symbol" : "1.0-2") : "—" }}
+                </td>
+                <td class="small text-muted">{{ pay.narration }}</td>
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        } @else {
+        <div class="helper-note-box">
+          No payment entries recorded for this Sauda yet.
+        </div>
+        }
+      </div>
+
+      <!-- Related Linked Sales -->
+      <!-- <div class="mt-4">
+        <div class="section-header-row">
+          <h4 class="sub-section-title mb-0">
+            <i class="fa-solid fa-link text-primary me-1"></i>
+            Linked Sales ({{ relatedLinkedSales.length }})
+          </h4>
+        </div>
+        @if (relatedLinkedSales.length > 0) {
+        <div class="table-responsive border rounded-3">
+          <table class="erp-table">
+            <thead>
+              <tr>
+                <th>Sauda No.</th>
+                <th>Date</th>
+                <th>Buyer / Party</th>
+                <th>Commodities</th>
+                <th class="text-end">Quantity (QTL)</th>
+                <th class="text-end">Amount (₹)</th>
+                <th class="text-center">Status</th>
+                <th class="text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (sale of relatedLinkedSales; track sale.id || $index) {
+              <tr>
+                <td>
+                  <a [routerLink]="['/admin/sauda-management', sale.id]" class="entry-link font-monospace fw-bold">
+                    {{ sale.saudaNo }}
+                  </a>
+                </td>
+                <td class="text-nowrap text-muted small">{{ sale.saudaDate }}</td>
+                <td class="fw-semibold text-dark">{{ sale.partyName }}</td>
+                <td>{{ sale.commodities }}</td>
+                <td class="text-end num fw-semibold text-dark text-nowrap">
+                  {{ sale.quantityQtl | number: "1.2-3" }} QTL
+                </td>
+                <td class="text-end num fw-semibold text-dark text-nowrap">
+                  {{ sale.totalAmount | currency: "INR" : "symbol" : "1.0-2" }}
+                </td>
+                <td class="text-center">
+                  <span class="status-badge" [ngClass]="getRecordBadgeClass(sale.status)">
+                    {{ sale.status }}
+                  </span>
+                </td>
+                <td class="text-center">
+                  <a [routerLink]="['/admin/sauda-management', sale.id]" class="btn-view-sm">
+                    <i class="fa-solid fa-eye me-1"></i>View
+                  </a>
+                </td>
+              </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        } @else {
+        <div class="helper-note-box">
+          No linked sales saudas for this Sauda.
+        </div>
+        }
+      </div> -->
       } @else {
       <!-- Tab 2: Revision & Amendment History -->
       <div class="d-flex gap-2 mb-3">

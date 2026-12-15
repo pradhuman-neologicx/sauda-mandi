@@ -47,6 +47,7 @@ import { SaudaService } from 'src/app/core/services/sauda.service';
 interface TruckCommodityFormRow {
   productId?: number | string | null;
   uomId?: number | string | null;
+  packagingUom?: string | null;
   packagingQty?: number | string | null;
   actualWeight?: number | string | null;
   rate?: number | string | null;
@@ -858,6 +859,7 @@ export class TruckManagementComponent implements OnInit {
         commodity?: string | null;
         uom_id?: number | string | null;
         uom?: { id?: number | string; name?: string } | null;
+        uoms?: Array<{ id?: number | string; name?: string }> | null;
         uom_name?: string | null;
         packaging_qty?: number | string | null;
         weight_qtl?: number | string | null;
@@ -917,12 +919,26 @@ export class TruckManagementComponent implements OnInit {
           : it.product?.id != null
             ? Number(it.product.id)
             : null;
+      const itemUoms = Array.isArray(it.uoms)
+        ? it.uoms
+            .map((u) => ({
+              id: Number(u.id),
+              name: String(u.name || '').trim(),
+            }))
+            .filter((u) => u.id && u.name)
+        : [];
       const uomId =
         it.uom_id != null
           ? Number(it.uom_id)
           : it.uom?.id != null
             ? Number(it.uom.id)
-            : null;
+            : itemUoms[0]?.id ?? null;
+      const uomNames = itemUoms.map((u) => u.name).filter(Boolean);
+      const packagingUom = String(
+        it.uom?.name ??
+          it.uom_name ??
+          (uomNames.length > 0 ? uomNames.join(', ') : ''),
+      ).trim();
       const originalWeightQtl =
         Number(it.weight_qtl ?? it.qtl ?? it.quantity_qtl ?? 0) || 0;
       const dispatchedQtl =
@@ -937,10 +953,11 @@ export class TruckManagementComponent implements OnInit {
       return {
         productId,
         uomId,
+        uoms: itemUoms,
         commodity: String(
           it.product?.name ?? it.product_name ?? it.commodity ?? '',
         ).trim(),
-        packagingUom: (it.uom?.name ?? it.uom_name ?? 'Bag') as PackagingUom,
+        packagingUom: packagingUom as PackagingUom,
         packagingQty: Number(it.packaging_qty ?? 0) || undefined,
         weightUom: 'Quintal' as WeightUom,
         actualWeight: remainingQtl,
@@ -1099,6 +1116,7 @@ export class TruckManagementComponent implements OnInit {
         commodity?: string | null;
         uom_id?: number | string | null;
         uom?: { id?: number | string; name?: string } | null;
+        uoms?: Array<{ id?: number | string; name?: string }> | null;
         uom_name?: string | null;
         packaging_uom?: string | null;
         packaging_qty?: number | string | null;
@@ -1153,12 +1171,21 @@ export class TruckManagementComponent implements OnInit {
           : it.product?.id != null
             ? Number(it.product.id)
             : null;
+      const itemUoms = Array.isArray(it.uoms)
+        ? it.uoms
+            .map((u) => ({
+              id: Number(u.id),
+              name: String(u.name || '').trim(),
+            }))
+            .filter((u) => u.id && u.name)
+        : [];
       const uomId =
         it.uom_id != null
           ? Number(it.uom_id)
           : it.uom?.id != null
             ? Number(it.uom.id)
-            : null;
+            : itemUoms[0]?.id ?? null;
+      const uomNames = itemUoms.map((u) => u.name).filter(Boolean);
       const weightQtl =
         Number(it.weight_qtl ?? it.qtl ?? it.actual_weight ?? 0) || 0;
       const rate = Number(it.rate_per_kg ?? it.rate ?? 0) || 0;
@@ -1172,10 +1199,14 @@ export class TruckManagementComponent implements OnInit {
         id: it.id ? Number(it.id) : undefined,
         productId,
         uomId,
+        uoms: itemUoms,
         commodity: String(
           it.product?.name ?? it.product_name ?? it.commodity ?? '—',
         ).trim(),
-        packagingUom: (it.uom?.name ?? it.uom_name ?? it.packaging_uom ?? 'Bag') as PackagingUom,
+        packagingUom: (it.uom?.name ??
+          it.uom_name ??
+          it.packaging_uom ??
+          (uomNames.length > 0 ? uomNames.join(', ') : '')) as PackagingUom,
         packagingQty: Number(it.packaging_qty ?? it.units ?? 0) || 0,
         weightUom: 'Quintal' as WeightUom,
         actualWeight: weightQtl,
@@ -1554,7 +1585,7 @@ export class TruckManagementComponent implements OnInit {
           Validators.pattern(/^\s*[A-Za-z0-9][A-Za-z0-9\-\s]{2,19}\s*$/),
         ],
       ],
-      invoiceNo: [''],
+      invoiceNo: ['', [Validators.required, Validators.pattern(/.*\S.*/)]],
       dueDate: [''],
       commodityItems: this.fb.array([this.createCommodityRow()]),
       remarks: [''],
@@ -1614,6 +1645,7 @@ export class TruckManagementComponent implements OnInit {
       saudaCtrl?.setValidators([Validators.required]);
       whCtrl?.setValidators([Validators.required]);
     } else if (this.targetEntryType === 'Brokerage') {
+      saudaCtrl?.setValidators([Validators.required]);
       firmCtrl?.setValidators([Validators.required]);
       sellerCtrl?.setValidators([Validators.required]);
       buyerCtrl?.setValidators([Validators.required]);
@@ -1646,15 +1678,62 @@ export class TruckManagementComponent implements OnInit {
         ? Number((initialQtl * 100 * Number(initialRate)).toFixed(2))
         : 0;
 
+    const initialUoms =
+      item?.uoms && item.uoms.length > 0
+        ? item.uoms
+        : item?.productId != null
+          ? this.lookupProducts.find((p) => p.productId === Number(item.productId))
+              ?.uoms || []
+          : [];
+    const initialUomId = item?.uomId ?? initialUoms[0]?.id ?? null;
+    const initialPackagingUom =
+      item?.packagingUom ||
+      initialUoms
+        .map((u) => u.name)
+        .filter(Boolean)
+        .join(', ') ||
+      '';
+
     const row = this.fb.group({
       productId: [item?.productId ?? null, Validators.required],
-      uomId: [item?.uomId ?? null],
+      uomId: [initialUomId],
+      packagingUom: [initialPackagingUom],
       packagingQty: [item?.packagingQty ?? null, [Validators.min(1)]],
       weightUom: ['Quintal'],
       actualWeight: [initialQtl, [Validators.required, Validators.min(0.001)]],
       rate: [initialRate, [Validators.required, Validators.min(0.01)]],
       lineTotal: [{ value: initialLineTotal, disabled: true }],
     });
+
+    row
+      .get('productId')
+      ?.valueChanges.pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((prodId) => {
+        const numProdId = prodId != null ? Number(prodId) : null;
+        const saudaItem = numProdId
+          ? this.selectedLinkedSauda?.commodityItems?.find(
+              (c) => Number(c.productId) === numProdId,
+            )
+          : undefined;
+        const prod = numProdId
+          ? this.lookupProducts.find((p) => p.productId === numProdId)
+          : undefined;
+        const uomsList = saudaItem?.uoms?.length
+          ? saudaItem.uoms
+          : prod?.uoms || [];
+        const nextUomId = saudaItem?.uomId ?? uomsList[0]?.id ?? null;
+        const nextPackagingUom =
+          saudaItem?.packagingUom ||
+          uomsList
+            .map((u) => u.name)
+            .filter(Boolean)
+            .join(', ') ||
+          '';
+        row.patchValue(
+          { uomId: nextUomId, packagingUom: nextPackagingUom },
+          { emitEvent: false },
+        );
+      });
 
     const syncRowTotal = () => {
       const qty = Number(row.get('actualWeight')?.value) || 0;
@@ -1676,6 +1755,33 @@ export class TruckManagementComponent implements OnInit {
       .subscribe(syncRowTotal);
 
     return row;
+  }
+
+  getRowPackagingUomLabel(row: AbstractControl): string {
+    const explicit = String(row.get('packagingUom')?.value || '').trim();
+    if (explicit) return explicit;
+    const prodId = row.get('productId')?.value;
+    if (prodId != null) {
+      const numProdId = Number(prodId);
+      const saudaItem = this.selectedLinkedSauda?.commodityItems?.find(
+        (c) => Number(c.productId) === numProdId,
+      );
+      if (saudaItem?.packagingUom) return saudaItem.packagingUom;
+      if (saudaItem?.uoms?.length) {
+        return saudaItem.uoms.map((u) => u.name).filter(Boolean).join(', ');
+      }
+      const prod = this.lookupProducts.find((p) => p.productId === numProdId);
+      if (prod?.uoms?.length) {
+        return prod.uoms.map((u) => u.name).filter(Boolean).join(', ');
+      }
+    }
+    const uomId = row.get('uomId')?.value;
+    if (uomId != null) {
+      return (
+        this.dynamicPackagingUoms.find((u) => u.id === Number(uomId))?.name || ''
+      );
+    }
+    return '';
   }
 
   addCommodityRow(): void {
@@ -1729,8 +1835,13 @@ export class TruckManagementComponent implements OnInit {
     this.brokerageSaudaOptions = filterBrokerage(this.allSaudas);
     this.isBrokerageSaudasLoading = true;
 
-    this.saudaService
-      .getSaudas({ sauda_type: 'Brokerage', per_page: 200 })
+    this.truckService
+      .getEligibleSaudas({
+        entry_type: 'Brokerage',
+        exclude_truck_id:
+          this.isEditMode && this.selectedTruck ? this.selectedTruck.id : undefined,
+        include_sauda_id: targetIncludeId || undefined,
+      })
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
@@ -1747,35 +1858,15 @@ export class TruckManagementComponent implements OnInit {
           const mapped = rawItems.map((s) => this.mapSaudaOption(s));
           this.brokerageSaudaOptions = filterBrokerage(mapped);
 
-          if (
-            targetIncludeId &&
-            !this.brokerageSaudaOptions.some((s) => s.id === targetIncludeId)
-          ) {
-            this.saudaService
-              .getSaudaById(targetIncludeId)
-              .pipe(
-                takeUntilDestroyed(this.destroyRef),
-                catchError(() => of(null)),
-              )
-              .subscribe((detailRes) => {
-                if (!detailRes) return;
-                const rawDetail = (detailRes?.data ?? detailRes) as
-                  | Record<string, unknown>
-                  | undefined;
-                if (rawDetail && rawDetail['id']) {
-                  const detailOpt = this.mapSaudaOption(rawDetail);
-                  if (
-                    this.isBrokerageSaudaType(detailOpt.saudaType) &&
-                    !this.brokerageSaudaOptions.some((s) => s.id === detailOpt.id)
-                  ) {
-                    this.brokerageSaudaOptions = [
-                      detailOpt,
-                      ...this.brokerageSaudaOptions,
-                    ];
-                    this.cdr.detectChanges();
-                  }
-                }
-              });
+          if (targetIncludeId) {
+            const matched = this.brokerageSaudaOptions.find(
+              (s) => s.id === targetIncludeId,
+            );
+            if (matched && !this.isEditMode) {
+              this.applyBrokerageSaudaPrefill(matched);
+            } else if (matched && this.isEditMode) {
+              this.selectedLinkedSauda = matched;
+            }
           }
 
           this.isBrokerageSaudasLoading = false;
@@ -1862,16 +1953,52 @@ export class TruckManagementComponent implements OnInit {
     this.cdr.detectChanges();
   }
 
+  get brokerageFirmDisplay(): string {
+    if (this.selectedLinkedSauda?.clientFirm) {
+      return this.selectedLinkedSauda.clientFirm;
+    }
+    const firmId = this.truckForm?.get('firmId')?.value;
+    if (firmId == null) return '';
+    return (
+      this.activeFirms.find((f) => f.id === Number(firmId))?.name ||
+      (this.isEditMode ? this.selectedTruck?.clientFirm || '' : '')
+    );
+  }
+
+  get brokerageParty1Display(): string {
+    if (this.selectedLinkedSauda?.sellerName) {
+      return this.selectedLinkedSauda.sellerName;
+    }
+    const sellerId = this.truckForm?.get('sellerId')?.value;
+    if (sellerId == null) return '';
+    return (
+      this.allSellerBuyerParties.find((p) => p.id === Number(sellerId))?.name ||
+      (this.isEditMode ? this.selectedTruck?.sellerName || '' : '')
+    );
+  }
+
+  get brokerageParty2Display(): string {
+    if (this.selectedLinkedSauda?.buyerName) {
+      return this.selectedLinkedSauda.buyerName;
+    }
+    const buyerId = this.truckForm?.get('buyerId')?.value;
+    if (buyerId == null) return '';
+    return (
+      this.allSellerBuyerParties.find((p) => p.id === Number(buyerId))?.name ||
+      (this.isEditMode ? this.selectedTruck?.buyerName || '' : '')
+    );
+  }
+
   private onBrokerageSaudaChanged(saudaId: string): void {
     const cleanId = saudaId ? String(saudaId) : '';
     if (!cleanId) {
       this.selectedLinkedSauda = undefined;
       this.selectedSaudaCommodities = [];
+      this.truckForm.patchValue(
+        { firmId: null, sellerId: null, buyerId: null },
+        { emitEvent: false },
+      );
       if (!this.isEditMode) {
-        this.truckForm.patchValue(
-          { firmId: null, sellerId: null, buyerId: null },
-          { emitEvent: false },
-        );
         this.commodityRows.clear();
         this.commodityRows.push(this.createCommodityRow());
       }
@@ -1923,7 +2050,6 @@ export class TruckManagementComponent implements OnInit {
 
   private populateRowsFromSauda(sauda: TruckSaudaOption): void {
     this.commodityRows.clear();
-    const defaultUomId = this.dynamicPackagingUoms[0]?.id ?? null;
     for (const ci of sauda.commodityItems) {
       const ciQtl = this.getItemQuantityQtl(ci);
       const resolvedProductId =
@@ -1932,6 +2058,20 @@ export class TruckManagementComponent implements OnInit {
           (o) => o.name.toLowerCase() === (ci.commodity || '').toLowerCase(),
         )?.value ??
         null;
+      const prodUoms =
+        resolvedProductId != null
+          ? this.lookupProducts.find((p) => p.productId === resolvedProductId)
+              ?.uoms || []
+          : [];
+      const uoms = ci.uoms?.length ? ci.uoms : prodUoms;
+      const resolvedUomId = ci.uomId ?? uoms[0]?.id ?? null;
+      const resolvedPackagingUom =
+        ci.packagingUom ||
+        uoms
+          .map((u) => u.name)
+          .filter(Boolean)
+          .join(', ') ||
+        '';
       const fallbackOriginalQtl = Number(ci.originalWeightQtl ?? 0) || 0;
       const weightForRow =
         this.targetEntryType === 'Brokerage'
@@ -1945,9 +2085,10 @@ export class TruckManagementComponent implements OnInit {
       this.commodityRows.push(
         this.createCommodityRow({
           productId: resolvedProductId,
-          uomId: ci.uomId ?? defaultUomId,
+          uomId: resolvedUomId,
+          uoms,
           commodity: ci.commodity,
-          packagingUom: ci.packagingUom || 'Bag',
+          packagingUom: resolvedPackagingUom,
           packagingQty: ci.packagingQty || undefined,
           weightUom: 'Quintal',
           actualWeight: weightForRow,
@@ -2552,16 +2693,21 @@ export class TruckManagementComponent implements OnInit {
 
   private getInvalidFormFieldLabels(): string[] {
     const missing: string[] = [];
-    if (this.truckForm.get('saudaId')?.invalid) missing.push('Linked Sauda');
+    if (this.truckForm.get('saudaId')?.invalid) {
+      missing.push(this.targetEntryType === 'Brokerage' ? 'Sauda' : 'Linked Sauda');
+    }
     if (this.truckForm.get('firmId')?.invalid) missing.push('Firm');
-    if (this.truckForm.get('sellerId')?.invalid) missing.push('Seller Party');
-    if (this.truckForm.get('buyerId')?.invalid) missing.push('Buyer Party');
+    if (this.truckForm.get('sellerId')?.invalid) missing.push('Party 1');
+    if (this.truckForm.get('buyerId')?.invalid) missing.push('Party 2');
     if (this.truckForm.get('partyId')?.invalid) missing.push('Party');
     if (this.truckForm.get('dispatchDate')?.invalid) {
       missing.push('Truck Entry Date');
     }
     if (this.truckForm.get('vehicleNo')?.invalid) {
       missing.push('Truck Number (Vehicle No.)');
+    }
+    if (this.truckForm.get('invoiceNo')?.invalid) {
+      missing.push('Invoice Number (Bill Number)');
     }
     if (this.truckForm.get('warehouseId')?.invalid) missing.push('Warehouse');
     if (this.truckForm.get('revisionReason')?.invalid) {
@@ -2602,17 +2748,21 @@ export class TruckManagementComponent implements OnInit {
     const v = this.truckForm.getRawValue();
 
     if (this.targetEntryType === 'Brokerage') {
+      if (!v.saudaId) {
+        this.formError = 'Sauda is required for Brokerage Entry.';
+        return;
+      }
       if (!v.firmId) {
         this.formError = 'Firm is required for Brokerage Entry.';
         return;
       }
       if (!v.sellerId || !v.buyerId) {
         this.formError =
-          'Both Seller Party and Buyer Party are required for Brokerage Entry.';
+          'Both Party 1 and Party 2 are required for Brokerage Entry.';
         return;
       }
       if (Number(v.sellerId) === Number(v.buyerId)) {
-        this.formError = 'Seller Party and Buyer Party cannot be the same.';
+        this.formError = 'Party 1 and Party 2 cannot be the same.';
         return;
       }
     }

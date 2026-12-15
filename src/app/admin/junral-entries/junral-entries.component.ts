@@ -11,6 +11,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subscription } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { NgSelectModule } from '@ng-select/ng-select';
 import { NgxPaginationModule } from 'ngx-pagination';
@@ -114,6 +115,10 @@ export class JunralEntriesComponent implements OnInit {
   isEntryLoading = false;
   isSubmitting = false;
   isDeleting = false;
+
+  private listRequestSub: Subscription | null = null;
+  private listRequestSeq = 0;
+  private queryParamSeq = 0;
 
   // Lookup & API Data
   partiesList: JournalPartyOption[] = [];
@@ -293,6 +298,7 @@ export class JunralEntriesComponent implements OnInit {
     this.route.queryParamMap
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((params) => {
+        this.queryParamSeq++;
         const view = params.get('view');
         const editId = params.get('editId');
         const firmId = params.get('firm_id');
@@ -358,33 +364,50 @@ export class JunralEntriesComponent implements OnInit {
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          this.isPartiesLoading = false;
-          this.cdr.detectChanges();
+          this.ngZone.run(() => {
+            if (this.isPartiesLoading) {
+              this.isPartiesLoading = false;
+              this.cdr.markForCheck();
+              this.cdr.detectChanges();
+            }
+          });
         }),
       )
       .subscribe({
         next: (res) => {
-          const data = res?.data ?? res ?? {};
-          const rawParties = Array.isArray(data.parties)
-            ? data.parties
-            : this.extractArrayFromResponse<{ id: number | string; name?: string }>(res, ['parties']);
-          this.partiesList = rawParties
-            .map((p) => ({
-              id: Number(p.id),
-              name: String(p.name || '').trim(),
-            }))
-            .filter((p: JournalPartyOption) => p.id > 0 && p.name.length > 0)
-            .sort((a: JournalPartyOption, b: JournalPartyOption) =>
-              a.name.localeCompare(b.name),
-            );
-          this.cdr.detectChanges();
+          this.ngZone.run(() => {
+            try {
+              const data = res?.data ?? res ?? {};
+              const rawParties = Array.isArray(data.parties)
+                ? data.parties
+                : this.extractArrayFromResponse<{ id: number | string; name?: string }>(res, ['parties']);
+              this.partiesList = rawParties
+                .map((p) => ({
+                  id: Number(p.id),
+                  name: String(p.name || '').trim(),
+                }))
+                .filter((p: JournalPartyOption) => p.id > 0 && p.name.length > 0)
+                .sort((a: JournalPartyOption, b: JournalPartyOption) =>
+                  a.name.localeCompare(b.name),
+                );
+            } finally {
+              this.isPartiesLoading = false;
+              this.cdr.markForCheck();
+              this.cdr.detectChanges();
+            }
+          });
         },
         error: (err: unknown) => {
-          this.notificationService.show(
-            this.extractErrorMessage(err, 'Failed to load parties from lookup.'),
-            'error',
-            3500,
-          );
+          this.ngZone.run(() => {
+            this.isPartiesLoading = false;
+            this.cdr.markForCheck();
+            this.cdr.detectChanges();
+            this.notificationService.show(
+              this.extractErrorMessage(err, 'Failed to load parties from lookup.'),
+              'error',
+              3500,
+            );
+          });
         },
       });
   }
@@ -689,47 +712,64 @@ export class JunralEntriesComponent implements OnInit {
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          this.isInvoicesLoading = false;
-          this.cdr.detectChanges();
+          this.ngZone.run(() => {
+            if (this.isInvoicesLoading) {
+              this.isInvoicesLoading = false;
+              this.cdr.markForCheck();
+              this.cdr.detectChanges();
+            }
+          });
         }),
       )
       .subscribe({
         next: (res: ApiEnvelope) => {
-          const rawList = this.extractArrayFromResponse<JournalInvoiceOptionApiItem | string>(res, [
-            'invoices',
-            'options',
-            'invoice_options',
-            'items',
-          ]);
-          const mapped = rawList
-            .map((it) => this.mapInvoiceOption(it))
-            .filter((opt: JournalInvoiceOption) => opt.invoiceNo.length > 0);
+          this.ngZone.run(() => {
+            try {
+              const rawList = this.extractArrayFromResponse<JournalInvoiceOptionApiItem | string>(res, [
+                'invoices',
+                'options',
+                'invoice_options',
+                'items',
+              ]);
+              const mapped = rawList
+                .map((it) => this.mapInvoiceOption(it))
+                .filter((opt: JournalInvoiceOption) => opt.invoiceNo.length > 0);
 
-          this.invoiceOptions = mapped;
+              this.invoiceOptions = mapped;
 
-          if (this.pendingEditInvoiceSync) {
-            const sync = this.pendingEditInvoiceSync;
-            this.pendingEditInvoiceSync = null;
-            this.syncInvoiceStateForEdit(
-              sync.invoiceNo,
-              sync.partyId,
-              sync.partyName,
-              sync.saudaNo,
-              sync.saudaType,
-              sync.brokeragePartyValues,
-            );
-          }
-          this.cdr.detectChanges();
+              if (this.pendingEditInvoiceSync) {
+                const sync = this.pendingEditInvoiceSync;
+                this.pendingEditInvoiceSync = null;
+                this.syncInvoiceStateForEdit(
+                  sync.invoiceNo,
+                  sync.partyId,
+                  sync.partyName,
+                  sync.saudaNo,
+                  sync.saudaType,
+                  sync.brokeragePartyValues,
+                );
+              }
+            } finally {
+              this.isInvoicesLoading = false;
+              this.cdr.markForCheck();
+              this.cdr.detectChanges();
+            }
+          });
         },
         error: (err: unknown) => {
-          this.notificationService.show(
-            this.extractErrorMessage(
-              err,
-              'Failed to load invoice options.',
-            ),
-            'error',
-            3500,
-          );
+          this.ngZone.run(() => {
+            this.isInvoicesLoading = false;
+            this.cdr.markForCheck();
+            this.cdr.detectChanges();
+            this.notificationService.show(
+              this.extractErrorMessage(
+                err,
+                'Failed to load invoice options.',
+              ),
+              'error',
+              3500,
+            );
+          });
         },
       });
   }
@@ -1062,10 +1102,13 @@ export class JunralEntriesComponent implements OnInit {
 
   // ── Listing API ─────────────────────────────────────────────────────────
   loadJournalEntries(page = this.page): void {
+    const requestId = ++this.listRequestSeq;
+    this.listRequestSub?.unsubscribe();
     this.isListLoading = true;
     this.page = page;
+    this.cdr.markForCheck();
 
-    this.journalEntryService
+    this.listRequestSub = this.journalEntryService
       .getJournalEntries({
         firm_id: this.firmIdFilter || undefined,
         sauda_id: this.saudaIdFilter || undefined,
@@ -1080,39 +1123,58 @@ export class JunralEntriesComponent implements OnInit {
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          this.isListLoading = false;
-          this.cdr.detectChanges();
+          this.ngZone.run(() => {
+            if (requestId === this.listRequestSeq && this.isListLoading) {
+              this.isListLoading = false;
+              this.cdr.markForCheck();
+              this.cdr.detectChanges();
+            }
+          });
         }),
       )
       .subscribe({
         next: (res: ApiEnvelope) => {
-          const rawItems = this.extractArrayFromResponse<JournalEntryApiItem>(res, [
-            'journal_entries',
-            'entries',
-            'items',
-          ]);
-          this.journalEntries = rawItems.map((it) =>
-            mapJournalEntryApiToView(it),
-          );
-          const resData = (res?.data ?? {}) as Record<string, unknown>;
-          const meta = (
-            resData['meta'] ??
-            res['meta'] ??
-            resData['pagination'] ??
-            res['pagination'] ??
-            res?.data ??
-            res
-          ) as { total?: number | string } | undefined;
-          const total = Number(meta?.total ?? this.journalEntries.length);
-          this.totalItems = isNaN(total) ? this.journalEntries.length : total;
-          this.cdr.detectChanges();
+          this.ngZone.run(() => {
+            if (requestId !== this.listRequestSeq) return;
+            try {
+              const rawItems = this.extractArrayFromResponse<JournalEntryApiItem>(res, [
+                'journal_entries',
+                'entries',
+                'items',
+              ]);
+              this.journalEntries = rawItems.map((it) =>
+                mapJournalEntryApiToView(it),
+              );
+              const resData = (res?.data ?? {}) as Record<string, unknown>;
+              const meta = (
+                resData['meta'] ??
+                res['meta'] ??
+                resData['pagination'] ??
+                res['pagination'] ??
+                res?.data ??
+                res
+              ) as { total?: number | string } | undefined;
+              const total = Number(meta?.total ?? this.journalEntries.length);
+              this.totalItems = isNaN(total) ? this.journalEntries.length : total;
+            } finally {
+              this.isListLoading = false;
+              this.cdr.markForCheck();
+              this.cdr.detectChanges();
+            }
+          });
         },
         error: (err: unknown) => {
-          this.notificationService.show(
-            this.extractErrorMessage(err, 'Failed to load journal entries.'),
-            'error',
-            3500,
-          );
+          this.ngZone.run(() => {
+            if (requestId !== this.listRequestSeq) return;
+            this.isListLoading = false;
+            this.cdr.markForCheck();
+            this.cdr.detectChanges();
+            this.notificationService.show(
+              this.extractErrorMessage(err, 'Failed to load journal entries.'),
+              'error',
+              3500,
+            );
+          });
         },
       });
   }
@@ -1173,41 +1235,58 @@ export class JunralEntriesComponent implements OnInit {
       .pipe(
         takeUntilDestroyed(this.destroyRef),
         finalize(() => {
-          this.isEntryLoading = false;
-          this.cdr.detectChanges();
+          this.ngZone.run(() => {
+            if (this.isEntryLoading) {
+              this.isEntryLoading = false;
+              this.cdr.markForCheck();
+              this.cdr.detectChanges();
+            }
+          });
         }),
       )
       .subscribe({
         next: (res: ApiEnvelope) => {
-          const resData = res?.data as { journal_entry?: JournalEntryApiItem } | JournalEntryApiItem | undefined;
-          const raw =
-            (resData && !Array.isArray(resData) && 'journal_entry' in resData
-              ? resData.journal_entry
-              : undefined) ??
-            (resData as JournalEntryApiItem | undefined) ??
-            (res as unknown as JournalEntryApiItem);
-          if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+          this.ngZone.run(() => {
+            try {
+              const resData = res?.data as { journal_entry?: JournalEntryApiItem } | JournalEntryApiItem | undefined;
+              const raw =
+                (resData && !Array.isArray(resData) && 'journal_entry' in resData
+                  ? resData.journal_entry
+                  : undefined) ??
+                (resData as JournalEntryApiItem | undefined) ??
+                (res as unknown as JournalEntryApiItem);
+              if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+                this.notificationService.show(
+                  'Journal entry details could not be loaded for editing.',
+                  'error',
+                  3500,
+                );
+                return;
+              }
+
+              const entry = mapJournalEntryApiToView(raw);
+              this.applyEntryToForm(entry);
+            } finally {
+              this.isEntryLoading = false;
+              this.cdr.markForCheck();
+              this.cdr.detectChanges();
+            }
+          });
+        },
+        error: (err: unknown) => {
+          this.ngZone.run(() => {
+            this.isEntryLoading = false;
+            this.cdr.markForCheck();
+            this.cdr.detectChanges();
             this.notificationService.show(
-              'Journal entry details could not be loaded for editing.',
+              this.extractErrorMessage(
+                err,
+                'Failed to fetch journal entry details for edit.',
+              ),
               'error',
               3500,
             );
-            return;
-          }
-
-          const entry = mapJournalEntryApiToView(raw);
-          this.applyEntryToForm(entry);
-          this.cdr.detectChanges();
-        },
-        error: (err: unknown) => {
-          this.notificationService.show(
-            this.extractErrorMessage(
-              err,
-              'Failed to fetch journal entry details for edit.',
-            ),
-            'error',
-            3500,
-          );
+          });
         },
       });
   }
@@ -1432,6 +1511,7 @@ export class JunralEntriesComponent implements OnInit {
         next: (res: ApiEnvelope) => {
           this.ngZone.run(() => {
             const wasEditMode = this.isEditMode;
+            const targetPage = wasEditMode ? this.page : 1;
             const msg =
               res?.message ||
               (wasEditMode
@@ -1440,15 +1520,27 @@ export class JunralEntriesComponent implements OnInit {
             this.isSubmitting = false;
             this.resetForm();
             this.viewMode = 'list';
+            this.page = targetPage;
+            this.isListLoading = true;
             this.notificationService.show(msg, 'success', 4000);
             this.cdr.markForCheck();
             this.cdr.detectChanges();
-            this.router.navigate([], {
-              relativeTo: this.route,
-              queryParams: { view: 'list' },
-              replaceUrl: true,
-            });
-            this.loadJournalEntries(wasEditMode ? this.page : 1);
+
+            const seqBefore = this.queryParamSeq;
+            this.router
+              .navigate([], {
+                relativeTo: this.route,
+                queryParams: { view: 'list' },
+                replaceUrl: true,
+              })
+              .then(() => {
+                if (this.queryParamSeq === seqBefore) {
+                  this.loadJournalEntries(targetPage);
+                }
+              })
+              .catch(() => {
+                this.loadJournalEntries(targetPage);
+              });
             this.loadInvoiceOptions();
           });
         },

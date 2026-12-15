@@ -18,6 +18,11 @@ import {
   SaudaAmendmentApiItem,
   SaudaApiItem,
   SaudaRawRevision,
+  SaudaRelatedData,
+  SaudaRelatedJournalVoucher,
+  SaudaRelatedLinkedSale,
+  SaudaRelatedPaymentEntry,
+  SaudaRelatedTruckItem,
   SaudaService,
   SaudaStatus,
   SaudaType,
@@ -31,6 +36,79 @@ import type {
   SaudaCommodityViewItem,
   SaudaViewRecord,
 } from '../sauda-management.component';
+
+export interface RelatedTruckView {
+  id: number;
+  entryNo: string;
+  entryType: string;
+  dispatchDate: string;
+  vehicleNo: string;
+  invoiceNo: string;
+  locationLabel: string;
+  commodities: string;
+  packagingSummary: string;
+  loadedQtyQtl: number;
+  totalAmount: number;
+  status: string;
+  isFinalSubmit: boolean;
+  stockImpact: string;
+}
+
+export interface JournalHeadChip {
+  label: string;
+  amount: number;
+}
+
+export interface RelatedJournalVoucherView {
+  id: number;
+  voucherNo: string;
+  entryDate: string;
+  truckEntryNo: string;
+  invoiceNo: string;
+  partyName: string;
+  isBrokerage: boolean;
+  headChips: JournalHeadChip[];
+  totalAdjustments: number;
+  narration: string;
+  voucherAmount: number;
+  settledAmount: number;
+  pendingAmount: number;
+}
+
+export interface RelatedPaymentEntryView {
+  id: number;
+  entryNo: string;
+  entryDate: string;
+  partyName: string;
+  journalId: number | null;
+  voucherRef: string;
+  receivedAmount: number;
+  paymentAmount: number;
+  narration: string;
+}
+
+export interface RelatedLinkedSaleView {
+  id: number;
+  saudaNo: string;
+  saudaDate: string;
+  partyName: string;
+  commodities: string;
+  quantityQtl: number;
+  totalAmount: number;
+  status: string;
+}
+
+const JOURNAL_HEAD_LABELS: ReadonlyArray<{ key: string; label: string }> = [
+  { key: 'dharam_kanta', label: 'Dharam Kanta' },
+  { key: 'mudat', label: 'Mudat' },
+  { key: 'labour', label: 'Labour' },
+  { key: 'claim', label: 'Claim' },
+  { key: 'brokerage', label: 'Brokerage' },
+  { key: 'interest', label: 'Interest' },
+  { key: 'warehouse_rent', label: 'Warehouse Rent' },
+  { key: 'tds', label: 'TDS' },
+  { key: 'other', label: 'Other' },
+];
 
 @Component({
   standalone: true,
@@ -63,6 +141,11 @@ export class SaudaDetailsComponent implements OnInit {
   revisionsList: RevisionEntry[] = [];
   amendmentHistoryList: SaudaAmendmentHistoryItem[] = [];
 
+  relatedTrucks: RelatedTruckView[] = [];
+  relatedJournalVouchers: RelatedJournalVoucherView[] = [];
+  relatedPaymentEntries: RelatedPaymentEntryView[] = [];
+  relatedLinkedSales: RelatedLinkedSaleView[] = [];
+
   ngOnInit(): void {
     const role =
       this.jwtService.getadmiRole() || this.jwtService.getUser()?.role || '';
@@ -86,6 +169,7 @@ export class SaudaDetailsComponent implements OnInit {
         this.historyLoaded = false;
         this.revisionsList = [];
         this.amendmentHistoryList = [];
+        this.activeTab = 'details';
         this.fetchSaudaDetails(id);
       });
   }
@@ -411,9 +495,139 @@ export class SaudaDetailsComponent implements OnInit {
     };
   }
 
+  private resetRelatedData(): void {
+    this.relatedTrucks = [];
+    this.relatedJournalVouchers = [];
+    this.relatedPaymentEntries = [];
+    this.relatedLinkedSales = [];
+  }
+
+  private mapRelatedData(related?: SaudaRelatedData | null): void {
+    const rawTrucks = Array.isArray(related?.trucks) ? related.trucks : [];
+    this.relatedTrucks = rawTrucks.map((t: SaudaRelatedTruckItem) => {
+      const locParts = [
+        t.warehouse?.name,
+        t.godown?.name,
+        t.chamber?.name,
+        t.stack?.stack_no ? `Stack ${t.stack.stack_no}` : '',
+      ].filter(Boolean);
+
+      const items = Array.isArray(t.items) ? t.items : [];
+      const packagingParts = items
+        .map((it) => {
+          const qty = Number(it.packaging_qty ?? 0);
+          const uomName = it.uom?.name || '';
+          return qty > 0 && uomName ? `${qty} ${uomName}` : '';
+        })
+        .filter(Boolean);
+
+      return {
+        id: Number(t.id ?? 0),
+        entryNo: t.entry_no || `TRK-${t.id}`,
+        entryType: t.entry_type || '—',
+        dispatchDate: t.dispatch_date ? String(t.dispatch_date).slice(0, 10) : '—',
+        vehicleNo: t.vehicle_no || '—',
+        invoiceNo: t.invoice_no || '—',
+        locationLabel: locParts.length > 0 ? locParts.join(' • ') : '—',
+        commodities: t.commodities || '—',
+        packagingSummary: packagingParts.join(', '),
+        loadedQtyQtl: Number(t.loaded_qty_qtl ?? 0) || 0,
+        totalAmount: Number(t.total_amount ?? 0) || 0,
+        status: t.status || '—',
+        isFinalSubmit: Boolean(t.is_final_submit),
+        stockImpact: t.stock_impact || '',
+      };
+    });
+
+    const rawJournals = Array.isArray(related?.journal_vouchers)
+      ? related.journal_vouchers
+      : [];
+    this.relatedJournalVouchers = rawJournals.map(
+      (jv: SaudaRelatedJournalVoucher) => {
+        const heads = jv.heads ?? {};
+        const headChips: JournalHeadChip[] = JOURNAL_HEAD_LABELS.map(
+          ({ key, label }) => ({
+            label,
+            amount: Number(heads[key] ?? 0) || 0,
+          }),
+        ).filter((h) => h.amount !== 0);
+
+        const totalAdjustments = Number(jv.total_adjustments ?? 0) || 0;
+        const voucherAmount =
+          Number(jv.settlement?.voucher_amount ?? totalAdjustments) || 0;
+        const settledAmount = Number(jv.settlement?.settled_amount ?? 0) || 0;
+        const pendingAmount =
+          jv.settlement?.pending_amount !== undefined &&
+          jv.settlement?.pending_amount !== null
+            ? Number(jv.settlement.pending_amount) || 0
+            : Math.max(0, voucherAmount - settledAmount);
+
+        const partyName =
+          jv.party?.name ||
+          jv.buyer?.name ||
+          jv.seller?.name ||
+          jv.party_scope ||
+          '—';
+
+        return {
+          id: Number(jv.id ?? 0),
+          voucherNo: jv.voucher_no || `JRN-${jv.id}`,
+          entryDate: jv.entry_date ? String(jv.entry_date).slice(0, 10) : '—',
+          truckEntryNo: jv.truck?.entry_no || '—',
+          invoiceNo: jv.invoice_no || '—',
+          partyName,
+          isBrokerage: Boolean(jv.is_brokerage),
+          headChips,
+          totalAdjustments,
+          narration: jv.narration || '',
+          voucherAmount,
+          settledAmount,
+          pendingAmount,
+        };
+      },
+    );
+
+    const rawPayments = Array.isArray(related?.payment_entries)
+      ? related.payment_entries
+      : [];
+    this.relatedPaymentEntries = rawPayments.map(
+      (p: SaudaRelatedPaymentEntry) => ({
+        id: Number(p.id ?? 0),
+        entryNo: p.entry_no || `PAY-${p.id}`,
+        entryDate: p.entry_date ? String(p.entry_date).slice(0, 10) : '—',
+        partyName: p.party?.name || '—',
+        journalId: p.journal_entry?.id ? Number(p.journal_entry.id) : null,
+        voucherRef:
+          p.journal_entry?.voucher_no || p.voucher_details || '—',
+        receivedAmount: Number(p.received_amount ?? 0) || 0,
+        paymentAmount: Number(p.payment_amount ?? 0) || 0,
+        narration: p.narration || '—',
+      }),
+    );
+
+    const rawLinkedSales = Array.isArray(related?.linked_sales)
+      ? related.linked_sales
+      : [];
+    this.relatedLinkedSales = rawLinkedSales.map(
+      (s: SaudaRelatedLinkedSale) => ({
+        id: Number(s.id ?? 0),
+        saudaNo: s.sauda_no || `SAUDA-${s.id}`,
+        saudaDate: s.sauda_date ? String(s.sauda_date).slice(0, 10) : '—',
+        partyName:
+          s.buyer?.name || s.party_label || s.buyer_name || '—',
+        commodities: s.commodities || '—',
+        quantityQtl: Number(s.quantity_qtl ?? 0) || 0,
+        totalAmount: Number(s.total_amount ?? 0) || 0,
+        status: s.status || 'Open',
+      }),
+    );
+  }
+
   private fetchSaudaDetails(id: string): void {
     this.loadError = '';
     if (!this.selectedSauda || String(this.selectedSauda.id) !== String(id)) {
+      this.selectedSauda = null;
+      this.resetRelatedData();
       this.isLoading = true;
     }
 
@@ -431,6 +645,7 @@ export class SaudaDetailsComponent implements OnInit {
           const raw = (res?.data ?? res) as SaudaApiItem | undefined;
           if (raw && raw.id) {
             this.selectedSauda = this.mapSauda(raw);
+            this.mapRelatedData(raw.related);
           } else if (!this.selectedSauda) {
             this.loadError = 'Sauda details not found.';
           }
@@ -521,6 +736,9 @@ export class SaudaDetailsComponent implements OnInit {
           const raw = res?.data as SaudaApiItem | undefined;
           if (raw && raw.id) {
             this.selectedSauda = this.mapSauda(raw);
+            if (raw.related) {
+              this.mapRelatedData(raw.related);
+            }
           } else {
             this.fetchSaudaDetails(saudaId);
           }
@@ -547,6 +765,55 @@ export class SaudaDetailsComponent implements OnInit {
     return Number((this.getItemQuantityQtl(item) / 10).toFixed(3));
   }
 
+  get relatedTruckTotalQtl(): number {
+    return this.relatedTrucks.reduce(
+      (sum, t) => sum + (Number(t.loadedQtyQtl) || 0),
+      0,
+    );
+  }
+
+  get relatedTruckTotalAmount(): number {
+    return this.relatedTrucks.reduce(
+      (sum, t) => sum + (Number(t.totalAmount) || 0),
+      0,
+    );
+  }
+
+  get relatedJournalTotalAdjustments(): number {
+    return this.relatedJournalVouchers.reduce(
+      (sum, jv) => sum + (Number(jv.totalAdjustments) || 0),
+      0,
+    );
+  }
+
+  get relatedPaymentTotalReceived(): number {
+    return this.relatedPaymentEntries.reduce(
+      (sum, p) => sum + (Number(p.receivedAmount) || 0),
+      0,
+    );
+  }
+
+  get relatedPaymentTotalPaid(): number {
+    return this.relatedPaymentEntries.reduce(
+      (sum, p) => sum + (Number(p.paymentAmount) || 0),
+      0,
+    );
+  }
+
+  getTruckBadgeClass(status: string): string {
+    switch (status) {
+      case 'Delivered':
+        return 'badge-green';
+      case 'Loaded':
+      case 'In Transit':
+        return 'badge-amber';
+      case 'Removed':
+        return 'badge-red';
+      default:
+        return 'badge-blue';
+    }
+  }
+
   getRecordBadgeClass(status: string): string {
     switch (status) {
       case 'Completed':
@@ -568,6 +835,30 @@ export class SaudaDetailsComponent implements OnInit {
 
   editSauda(): void {
     if (!this.selectedSauda) return;
+    if (this.selectedSauda.status === 'Completed') {
+      this.notificationService.show(
+        'Completed Sauda contracts cannot be edited.',
+        'error',
+        3000,
+      );
+      return;
+    }
+    if (this.selectedSauda.status === 'Voided') {
+      this.notificationService.show(
+        'Voided Sauda contracts cannot be edited.',
+        'error',
+        3000,
+      );
+      return;
+    }
+    if (this.selectedSauda.amendmentStatus === 'Pending Approval') {
+      this.notificationService.show(
+        'An amendment is currently pending Checker approval. Further edits are locked (AF-07).',
+        'error',
+        3500,
+      );
+      return;
+    }
     this.router.navigate(['/admin/sauda-management'], {
       queryParams: { editId: this.selectedSauda.id },
     });

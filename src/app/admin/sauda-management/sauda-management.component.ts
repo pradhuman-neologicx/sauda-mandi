@@ -238,7 +238,6 @@ export class SaudaManagementComponent implements OnInit {
   isChecker: boolean = true;
   isMaker: boolean = false;
 
-  activeSaudasList: SaudaViewRecord[] = [];
   totalActiveCount: number = 0;
   purchaseCount: number = 0;
   salesCount: number = 0;
@@ -505,7 +504,13 @@ export class SaudaManagementComponent implements OnInit {
           const resData = res?.data as {
             items?: SaudaApiItem[];
             pagination?: { total?: number; current_page?: number; per_page?: number };
-            counters?: { total?: number; all?: number; brokerage?: number; purchase?: number; sales?: number; forward?: number };
+            kpis?: {
+              total_saudas?: number;
+              brokerage_deals?: number;
+              purchase?: number;
+              sales?: number;
+              forward?: number;
+            };
           } | SaudaApiItem[] | undefined;
           if (res?.status === 200 && resData) {
             const rawItems: SaudaApiItem[] =
@@ -519,33 +524,12 @@ export class SaudaManagementComponent implements OnInit {
             this.page = pagination?.current_page ?? this.page;
             this.itemsPerPageCount = pagination?.per_page ?? perPage;
 
-            const counters = !Array.isArray(resData) ? resData.counters : undefined;
-            if (counters) {
-              this.totalActiveCount =
-                counters.total ?? counters.all ?? this.totalSaudas;
-              this.brokerageCount = counters.brokerage ?? 0;
-              this.purchaseCount = counters.purchase ?? 0;
-              this.salesCount = counters.sales ?? 0;
-              this.forwardCount = counters.forward ?? 0;
-            } else {
-              this.activeSaudasList = mapped.filter(
-                (s) => s.status !== 'Voided',
-              );
-              this.totalActiveCount = this.totalSaudas;
-              this.purchaseCount = this.activeSaudasList.filter(
-                (s) => s.saudaType === 'Purchase',
-              ).length;
-              this.salesCount = this.activeSaudasList.filter(
-                (s) => s.saudaType === 'Sales',
-              ).length;
-              this.brokerageCount = this.activeSaudasList.filter(
-                (s) =>
-                  s.saudaType === 'Direct Sale' || s.saudaType === 'Brokerage',
-              ).length;
-              this.forwardCount = this.activeSaudasList.filter(
-                (s) => s.saudaType === 'Forward',
-              ).length;
-            }
+            const kpis = !Array.isArray(resData) ? resData.kpis : undefined;
+            this.totalActiveCount = kpis?.total_saudas ?? 0;
+            this.brokerageCount = kpis?.brokerage_deals ?? 0;
+            this.purchaseCount = kpis?.purchase ?? 0;
+            this.salesCount = kpis?.sales ?? 0;
+            this.forwardCount = kpis?.forward ?? 0;
 
             this.updateSummaryAndPagination();
           }
@@ -554,6 +538,11 @@ export class SaudaManagementComponent implements OnInit {
           this.allSaudas = [];
           this.filteredSaudas = [];
           this.totalSaudas = 0;
+          this.totalActiveCount = 0;
+          this.brokerageCount = 0;
+          this.purchaseCount = 0;
+          this.salesCount = 0;
+          this.forwardCount = 0;
           this.updateSummaryAndPagination();
         },
       });
@@ -1409,11 +1398,6 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   // ── Listing Search, Filter & Pagination ──
-  filterByType(type: 'All' | SaudaType): void {
-    this.typeFilter = type;
-    this.onSearch();
-  }
-
   onPartyFilterChange(value: 'All' | number | null | undefined): void {
     this.partyFilter = value ?? 'All';
     this.onSearch();
@@ -1562,6 +1546,15 @@ export class SaudaManagementComponent implements OnInit {
       return;
     }
 
+    if (sauda.status === 'Completed') {
+      this.notificationService.show(
+        'Completed Sauda contracts cannot be edited.',
+        'error',
+        3000,
+      );
+      return;
+    }
+
     // AF-07: Second amendment blocked while one is pending
     if (sauda.amendmentStatus === 'Pending Approval') {
       this.notificationService.show(
@@ -1591,6 +1584,16 @@ export class SaudaManagementComponent implements OnInit {
           const raw = (res?.data ?? res) as SaudaApiItem | undefined;
           if (res?.status === 200 && raw && raw.id) {
             const latest = this.mapSauda(raw);
+            if (latest.status === 'Completed' || latest.status === 'Voided') {
+              this.viewMode = 'listing';
+              this.isEditMode = false;
+              this.notificationService.show(
+                `${latest.status} Sauda contracts cannot be edited.`,
+                'error',
+                3000,
+              );
+              return;
+            }
             this.selectedSauda = latest;
             this.prefillSaudaForm(latest);
           }

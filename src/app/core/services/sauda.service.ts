@@ -374,6 +374,103 @@ export interface SaudaApiLineItem {
   amount?: number | string;
 }
 
+export interface SaudaRelatedTruckLineItem {
+  id?: number;
+  product?: { id: number; name: string } | null;
+  uom?: { id: number; name: string } | null;
+  packaging_qty?: number | string | null;
+  weight_qtl?: number | string | null;
+  rate_per_kg?: number | string | null;
+  line_total?: number | string | null;
+}
+
+export interface SaudaRelatedTruckItem {
+  id: number;
+  entry_no?: string;
+  entry_type?: string;
+  firm?: { id: number; name: string } | null;
+  party?: { id: number; name: string } | null;
+  seller?: { id: number; name: string } | null;
+  buyer?: { id: number; name: string } | null;
+  party_label?: string | null;
+  invoice_no?: string | null;
+  due_date?: string | null;
+  warehouse?: { id: number; name: string } | null;
+  godown?: { id: number; name: string } | null;
+  chamber?: { id: number; name: string } | null;
+  stack?: { id: number; stack_no: string } | null;
+  vehicle_no?: string | null;
+  loaded_qty_qtl?: number | string | null;
+  total_amount?: number | string | null;
+  dispatch_date?: string | null;
+  status?: string;
+  is_final_submit?: boolean;
+  stock_impact?: string | null;
+  remarks?: string | null;
+  commodities?: string | null;
+  items?: SaudaRelatedTruckLineItem[];
+}
+
+export interface SaudaRelatedJournalVoucher {
+  id: number;
+  voucher_no?: string;
+  entry_date?: string | null;
+  firm?: { id: number; name: string } | null;
+  sauda?: { id: number; sauda_no: string } | null;
+  truck?: { id: number; entry_no: string } | null;
+  buyer?: { id: number; name: string } | null;
+  seller?: { id: number; name: string } | null;
+  invoice_no?: string | null;
+  is_brokerage?: boolean;
+  party_scope?: string | null;
+  party?: { id: number; name: string } | null;
+  heads?: Record<string, number | string | null> | null;
+  total_adjustments?: number | string | null;
+  narration?: string | null;
+  settlement?: {
+    voucher_amount?: number | string | null;
+    settled_amount?: number | string | null;
+    pending_amount?: number | string | null;
+  } | null;
+  payment_entry_ids?: number[];
+}
+
+export interface SaudaRelatedPaymentEntry {
+  id: number;
+  entry_no?: string;
+  entry_date?: string | null;
+  party?: { id: number; name: string } | null;
+  journal_entry?: { id: number; voucher_no: string } | null;
+  voucher_details?: string | null;
+  received_amount?: number | string | null;
+  payment_amount?: number | string | null;
+  balance_after?: number | string | null;
+  narration?: string | null;
+  source?: string | null;
+}
+
+export interface SaudaRelatedLinkedSale {
+  id: number;
+  sauda_no?: string;
+  sauda_date?: string | null;
+  sauda_type?: string | null;
+  buyer?: { id: number; name: string } | null;
+  buyer_name?: string | null;
+  party_label?: string | null;
+  commodities?: string | null;
+  quantity_qtl?: number | string | null;
+  total_amount?: number | string | null;
+  status?: string | null;
+  due_date?: string | null;
+}
+
+export interface SaudaRelatedData {
+  trucks?: SaudaRelatedTruckItem[];
+  journal_vouchers?: SaudaRelatedJournalVoucher[];
+  payment_entries?: SaudaRelatedPaymentEntry[];
+  linked_sales?: SaudaRelatedLinkedSale[];
+}
+
 export interface SaudaApiItem {
   id: number;
   sauda_no?: string;
@@ -421,6 +518,7 @@ export interface SaudaApiItem {
     voided_at?: string;
     voided_by?: string | { id: number; name: string };
   } | null;
+  related?: SaudaRelatedData | null;
   created_by?: number | string | { id: number; name: string } | null;
   created_at?: string;
   updated_at?: string;

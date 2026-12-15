@@ -386,7 +386,7 @@
           </tr>
           <tr>
             <td>Entry Date</td>
-            <td>{{ selectedTruck.dispatchDate }}</td>
+            <td class="fw-semibold text-dark">{{ selectedTruck.dispatchDate }}</td>
           </tr>
           <tr>
             <td>Invoice Number (Bill Number)</td>
@@ -806,7 +806,7 @@
 
       <div class="form-grid-2 mb-3">
         <div class="field-group">
-          <label>Sauda</label>
+          <label>Sauda <span class="req">*</span></label>
           <ng-select class="erp-ng-select-single" formControlName="saudaId" [items]="brokerageSaudaOptions"
             bindLabel="saudaNo" bindValue="id" [searchFn]="searchSaudaOption" [multiple]="false" [searchable]="true"
             [clearable]="true" [loading]="isBrokerageSaudasLoading"
@@ -846,50 +846,32 @@
               </div>
             </ng-template>
           </ng-select>
+          @if (
+          truckForm.get("saudaId")?.touched &&
+          truckForm.get("saudaId")?.invalid
+          ) {
+          <span class="field-err">Sauda is required for brokerage entry.</span>
+          }
         </div>
 
         <div class="field-group">
-          <label>Firm <span class="req">*</span></label>
-          <ng-select class="erp-ng-select-single" formControlName="firmId" [items]="activeFirms" bindLabel="name"
-            bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true" placeholder="Select Firm"
-            notFoundText="No firm found" appendTo="body">
-          </ng-select>
-          @if (
-          truckForm.get("firmId")?.touched &&
-          truckForm.get("firmId")?.invalid
-          ) {
-          <span class="field-err">Firm is required for brokerage entry.</span>
-          }
+          <label>Firm</label>
+          <input type="text" class="erp-input fw-semibold text-dark" [value]="brokerageFirmDisplay"
+            placeholder="Auto-filled from Sauda" readonly tabindex="-1" style="background: #eef2f7;" />
         </div>
       </div>
 
       <div class="form-grid-2">
         <div class="field-group">
-          <label>Party 1<span class="req">*</span></label>
-          <ng-select class="erp-ng-select-single" formControlName="sellerId" [items]="allSellerBuyerParties"
-            bindLabel="name" bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true"
-            placeholder="Select Party 1" notFoundText="No party found" appendTo="body">
-          </ng-select>
-          @if (
-          truckForm.get("sellerId")?.touched &&
-          truckForm.get("sellerId")?.invalid
-          ) {
-          <span class="field-err">Party 1 is required.</span>
-          }
+          <label>Party 1</label>
+          <input type="text" class="erp-input fw-semibold text-dark" [value]="brokerageParty1Display"
+            placeholder="Auto-filled from Sauda" readonly tabindex="-1" style="background: #eef2f7;" />
         </div>
 
         <div class="field-group">
-          <label>Party 2 <span class="req">*</span></label>
-          <ng-select class="erp-ng-select-single" formControlName="buyerId" [items]="allSellerBuyerParties"
-            bindLabel="name" bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true"
-            placeholder="Select Party 2" notFoundText="No party found" appendTo="body">
-          </ng-select>
-          @if (
-          truckForm.get("buyerId")?.touched &&
-          truckForm.get("buyerId")?.invalid
-          ) {
-          <span class="field-err">Party 2 is required.</span>
-          }
+          <label>Party 2</label>
+          <input type="text" class="erp-input fw-semibold text-dark" [value]="brokerageParty2Display"
+            placeholder="Auto-filled from Sauda" readonly tabindex="-1" style="background: #eef2f7;" />
           @if (
           truckForm.get("sellerId")?.value &&
           truckForm.get("buyerId")?.value &&
@@ -985,8 +967,14 @@
         </div>
 
         <div class="field-group">
-          <label>Invoice Number (Bill Number)</label>
+          <label>Invoice Number (Bill Number) <span class="req">*</span></label>
           <input type="text" formControlName="invoiceNo" class="erp-input" placeholder="e.g. BILL-2026-001" />
+          @if (
+          truckForm.get("invoiceNo")?.touched &&
+          truckForm.get("invoiceNo")?.invalid
+          ) {
+          <span class="field-err">Invoice Number (Bill Number) is required.</span>
+          }
         </div>
 
         <div class="field-group">
@@ -1045,10 +1033,9 @@
 
           <div class="field-group">
             <label>Packaging UOM</label>
-            <ng-select class="erp-ng-select-single" formControlName="uomId" [items]="dynamicPackagingUoms"
-              bindLabel="name" bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true"
-              placeholder="Select UOM" notFoundText="No UOM found" appendTo="body">
-            </ng-select>
+            <input type="text" class="erp-input fw-semibold text-dark"
+              [value]="getRowPackagingUomLabel(row)" placeholder="—" readonly tabindex="-1"
+              style="background: #eef2f7;" />
           </div>
           <div class="field-group">
             <label>No. of Bags</label>

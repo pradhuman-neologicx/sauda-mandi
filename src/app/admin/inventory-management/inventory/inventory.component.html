@@ -631,7 +631,7 @@
             <th>Commodity</th>
             <th>Packaging UOM</th>
             <th class="text-end">Quantity (QTL)</th>
-            <th>Truck Ref</th>
+            <th>Reference</th>
             <th class="text-end">Balance After</th>
             <th class="text-center">Action</th>
           </tr>
@@ -795,13 +795,13 @@
           <!-- Commodity -->
           <div class="field-group">
             <label class="erp-label">Commodity *</label>
-            <select class="erp-input" [class.is-invalid]="!!createAdjErrors.productId"
-              [(ngModel)]="createAdjForm.productId" (ngModelChange)="onCreateAdjFieldChange()">
-              <option value="" disabled>Select Commodity</option>
-              @for (c of lookupProducts; track c.id) {
-              <option [ngValue]="c.id">{{ c.name }}</option>
-              }
-            </select>
+            <ng-select class="erp-ng-select erp-ng-select-single" [class.is-invalid]="!!createAdjErrors.productId"
+              name="createAdjProductId" [(ngModel)]="createAdjForm.productId"
+              (ngModelChange)="createAdjForm.productId = $event ?? null; onCreateAdjFieldChange()"
+              [items]="lookupProducts" bindLabel="name" bindValue="id" [multiple]="false" [searchable]="true"
+              [clearable]="!!createAdjForm.productId" placeholder="Select Commodity" notFoundText="No commodity found"
+              appendTo="body">
+            </ng-select>
             @if (createAdjErrors.productId) {
             <span class="field-error">{{ createAdjErrors.productId }}</span>
             }
@@ -810,13 +810,13 @@
           <!-- Firm -->
           <div class="field-group span-2">
             <label class="erp-label">Firm <span class="text-muted text-xs">(Optional)</span></label>
-            <select class="erp-input" [class.is-invalid]="!!createAdjErrors.firmId" [(ngModel)]="createAdjForm.firmId"
-              (ngModelChange)="onCreateAdjFieldChange()">
-              <option value="">Select Firm (Optional)</option>
-              @for (f of lookupFirms; track f.id) {
-              <option [ngValue]="f.id">{{ f.name }}</option>
-              }
-            </select>
+            <ng-select class="erp-ng-select erp-ng-select-single" [class.is-invalid]="!!createAdjErrors.firmId"
+              name="createAdjFirmId" [(ngModel)]="createAdjForm.firmId"
+              (ngModelChange)="createAdjForm.firmId = $event ?? null; onCreateAdjFieldChange()" [items]="lookupFirms"
+              bindLabel="name" bindValue="id" [multiple]="false" [searchable]="true"
+              [clearable]="!!createAdjForm.firmId" placeholder="Select Firm (Optional)" notFoundText="No firm found"
+              appendTo="body">
+            </ng-select>
             @if (createAdjErrors.firmId) {
             <span class="field-error">{{ createAdjErrors.firmId }}</span>
             }
@@ -1216,7 +1216,7 @@
             <span class="label">Maker:</span>
             <span class="val">
               <strong>{{ selectedAdj.makerName }}</strong>
-              <span class="text-xs text-muted ms-1">({{ selectedAdj.makerRole }})</span>
+
             </span>
           </div>
           <div class="review-item">

@@ -50,6 +50,7 @@ export interface TruckCommodityLineItem {
   uomId?: number | null;
   commodity: string;
   packagingUom?: PackagingUom;
+  uoms?: Array<{ id: number; name: string }>;
   packagingQty?: number;
   weightUom?: WeightUom;
   actualWeight: number;
@@ -129,7 +130,7 @@ interface TruckListParams {
 }
 
 interface EligibleSaudaParams {
-  entry_type: 'Purchase' | 'Sales';
+  entry_type: 'Purchase' | 'Sales' | 'Brokerage';
   firm_id?: number | string;
   party_id?: number | string;
   exclude_truck_id?: number | string;

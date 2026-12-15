@@ -394,7 +394,7 @@ export class InventoryComponent implements OnInit {
   availableStacks: StackOption[] = [];
 
   createAdjForm = {
-    firmId: '' as number | string,
+    firmId: null as number | string | null,
     partyId: null as number | string | null,
     clientFirm: '',
     partyName: '',
@@ -404,7 +404,7 @@ export class InventoryComponent implements OnInit {
     stackId: null as number | null,
     stackNumber: '',
     commodity: '',
-    productId: '' as number | string,
+    productId: null as number | string | null,
     uomId: '' as number | string,
     adjustmentType: 'Increase' as 'Increase' | 'Decrease',
     packagingUom: 'Bag' as PackagingUom,
@@ -1937,7 +1937,7 @@ export class InventoryComponent implements OnInit {
 
     if (!preset) {
       this.createAdjForm = {
-        firmId: '',
+        firmId: null,
         partyId: null,
         clientFirm: '',
         partyName: '',
@@ -1947,7 +1947,7 @@ export class InventoryComponent implements OnInit {
         stackId: null,
         stackNumber: '',
         commodity: '',
-        productId: '',
+        productId: null,
         uomId: '',
         adjustmentType: 'Increase',
         packagingUom: 'Bag',
@@ -1981,7 +1981,7 @@ export class InventoryComponent implements OnInit {
           (f) => f.name.toLowerCase() === preset.clientFirm.trim().toLowerCase(),
         )
       : undefined;
-    const defaultFirmId = matchedFirm?.id ?? '';
+    const defaultFirmId = matchedFirm?.id ?? null;
 
     const defaultWhId = preset.warehouseId ? String(preset.warehouseId) : '';
 
@@ -1992,7 +1992,7 @@ export class InventoryComponent implements OnInit {
             (p) => p.name.toLowerCase() === preset.commodity.trim().toLowerCase(),
           )
         : undefined;
-    const defaultProductId = matchedProduct?.id ?? '';
+    const defaultProductId = matchedProduct?.id ?? null;
     const defaultComm = matchedProduct?.name ?? preset.commodity ?? '';
 
     const matchedUom = preset.packagingUom
