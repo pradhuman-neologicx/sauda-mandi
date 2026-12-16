@@ -76,36 +76,26 @@
         <thead>
           <tr>
             <th style="width: 50px">S.No.</th>
-            <th class="sortable-th" (click)="setSort('warehouse')">
+            <th class="sortable-th">
               Warehouse
-              @if (sortField === "warehouse") {
-              <i class="fa-solid" [class.fa-arrow-up]="sortAsc" [class.fa-arrow-down]="!sortAsc"></i>
-              }
+
             </th>
-            <th class="sortable-th" (click)="setSort('name')">
+            <th class="sortable-th">
               Godown Name
-              @if (sortField === "name") {
-              <i class="fa-solid" [class.fa-arrow-up]="sortAsc" [class.fa-arrow-down]="!sortAsc"></i>
-              }
+
             </th>
-            <th class="sortable-th" (click)="setSort('chambers')">
+            <th class="sortable-th">
               Chambers
-              @if (sortField === "chambers") {
-              <i class="fa-solid" [class.fa-arrow-up]="sortAsc" [class.fa-arrow-down]="!sortAsc"></i>
-              }
+
             </th>
-            <th class="sortable-th text-center" (click)="setSort('stacks')">
+            <th class="sortable-th text-center">
               Total Stacks
-              @if (sortField === "stacks") {
-              <i class="fa-solid" [class.fa-arrow-up]="sortAsc" [class.fa-arrow-down]="!sortAsc"></i>
-              }
+
             </th>
             <th class="text-end">Capacity (QTL)</th>
-            <th class="sortable-th text-center" (click)="setSort('status')">
+            <th class="sortable-th text-center">
               Status
-              @if (sortField === "status") {
-              <i class="fa-solid" [class.fa-arrow-up]="sortAsc" [class.fa-arrow-down]="!sortAsc"></i>
-              }
+
             </th>
             <th class="text-center" style="width: 120px">Actions</th>
           </tr>

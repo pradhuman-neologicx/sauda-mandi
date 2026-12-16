@@ -116,7 +116,7 @@ export class PartyMangementComponent implements OnInit {
           Validators.pattern(/^[^<>]*\S[^<>]*$/),
         ],
       ],
-      phone: ['', [Validators.required, Validators.pattern(/^\d{10}$/)]],
+      phone: ['', [Validators.required, Validators.pattern(/^[6-9]\d{9}$/)]],
       email: ['', [Validators.email, Validators.maxLength(191)]],
       defaultCreditDays: [
         15,

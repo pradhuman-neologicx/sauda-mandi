@@ -94,8 +94,9 @@
           ) {
           <tr [class.inactive-row]="!firm.isActive">
             <td class="num">{{ (page - 1) * itemsPerPageCount + i + 1 }}</td>
-            <td class="fw-semibold text-dark">
-              <button type="button" class="sauda-no-link" (click)="openViewModal(firm)" title="Click to view details">
+            <td class="fw-semibold text-dark ">
+              <button type="button" class="sauda-no-link text-dark" (click)="openViewModal(firm)"
+                title="Click to view details">
                 {{ firm.name }}
               </button>
             </td>
@@ -201,7 +202,8 @@
           } @else if (firmForm.get('name')?.errors?.['maxlength']) {
           Firm name cannot exceed 150 characters.
           } @else if (firmForm.get('name')?.errors?.['pattern']) {
-          Firm name cannot be blank or contain &lt; or &gt; characters.
+          Firm name can only contain letters, numbers, spaces, hyphens (-), apostrophes ('), periods (.), and ampersands
+          (&amp;). Special characters are not allowed.
           }
         </span>
         }
@@ -209,10 +211,15 @@
 
       <div class="field-group mb-3">
         <label>Email Address</label>
-        <input type="email" formControlName="email" class="erp-input" placeholder="e.g. contact@firm.com" />
-        @if (firmForm.get('email')?.touched && firmForm.get('email')?.invalid) {
+        <input type="email" formControlName="email" class="erp-input" maxlength="191"
+          placeholder="e.g. contact@firm.com" />
+        @if (firmForm.get('email')?.touched && firmForm.get('email')?.errors) {
         <span class="field-err">
-          Please enter a valid email address.
+          @if (firmForm.get('email')?.errors?.['maxlength']) {
+          Email address cannot exceed 191 characters.
+          } @else {
+          Please enter a valid email address (e.g. contact@firm.com).
+          }
         </span>
         }
       </div>

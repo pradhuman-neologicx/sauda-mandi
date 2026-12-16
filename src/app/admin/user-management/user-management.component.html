@@ -173,14 +173,14 @@
               <div class="table-actions">
                 <!-- View Profile -->
                 <button type="button" class="icon-btn btn-view" (click)="openViewDetails(u)" title="View User Details">
-                  <i class="fa-regular fa-eye"></i>
+                  <i class="fa-solid fa-eye"></i>
                 </button>
 
                 <!-- Edit User -->
                 <button type="button" class="icon-btn btn-edit" (click)="openEditUserModal(u)"
                   [disabled]="u.id === currentLoggedInUserId"
                   [title]="u.id === currentLoggedInUserId ? 'Cannot edit own account' : 'Edit User'">
-                  <i class="fa-solid fa-pencil"></i>
+                  <i class="fa-solid fa-pen-to-square"></i>
                 </button>
 
                 <!-- Resend Invite (if pending) -->
@@ -193,10 +193,10 @@
 
                 <!-- Quick Activate/Deactivate -->
                 <button type="button" class="icon-btn"
-                  [ngClass]="u.accountStatus === 'Active' ? 'btn-deactivate' : 'btn-activate'"
+                  [ngClass]="u.accountStatus === 'Active' ? 'btn-void' : 'btn-activate'"
                   (click)="promptStatusToggle(u)" [disabled]="u.id === currentLoggedInUserId"
                   [title]="u.id === currentLoggedInUserId ? 'Cannot modify own account' : (u.accountStatus === 'Active' ? 'Deactivate User' : 'Activate User')">
-                  <i class="fa-solid" [ngClass]="u.accountStatus === 'Active' ? 'fa-ban' : 'fa-check'"></i>
+                  <i class="fa-solid" [ngClass]="u.accountStatus === 'Active' ? 'fa-toggle-on' : 'fa-toggle-off'"></i>
                 </button>
               </div>
             </td>
@@ -263,7 +263,8 @@
             } @else if (userForm.get('name')?.errors?.['maxlength']) {
             Full name cannot exceed 100 characters.
             } @else if (userForm.get('name')?.errors?.['pattern']) {
-            Full name can only contain letters (A-Z, a-z), spaces, hyphens (-), apostrophes ('), and periods (.). Numbers and special symbols are not allowed.
+            Full name can only contain letters (A-Z, a-z), spaces, hyphens (-), apostrophes ('), and periods (.).
+            Numbers and special symbols are not allowed.
             }
           </span>
           }

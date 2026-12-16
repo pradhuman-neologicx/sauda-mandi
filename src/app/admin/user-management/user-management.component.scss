@@ -378,15 +378,15 @@
   justify-content: center;
   border: 1px solid #e2e8f0;
   background: #ffffff;
-  color: #475569;
+  color: #2563eb;
   font-size: 12px;
   cursor: pointer;
   transition: all 0.15s ease;
 
   &:hover:not(:disabled) {
     background: #f8fafc;
-    color: #0f172a;
-    border-color: #cbd5e1;
+    background: #eff6ff;
+    border-color: #93c5fd;
   }
 
   &:disabled {
@@ -400,11 +400,7 @@
     border-color: #bfdbfe;
   }
 
-  &.btn-edit:hover:not(:disabled) {
-    background: #fefce8;
-    color: #ca8a04;
-    border-color: #fef08a;
-  }
+  
 
   &.btn-resend:hover:not(:disabled) {
     background: #f0fdf4;
@@ -412,16 +408,23 @@
     border-color: #bbf7d0;
   }
 
-  &.btn-deactivate:hover:not(:disabled) {
-    background: #fef2f2;
+  &.btn-void,
+  &.btn-deactivate {
     color: #dc2626;
-    border-color: #fecaca;
+    &:hover:not(:disabled) {
+      background: #fef2f2;
+      color: #dc2626;
+      border-color: #f87171;
+    }
   }
 
-  &.btn-activate:hover:not(:disabled) {
-    background: #ecfdf5;
+  &.btn-activate {
     color: #059669;
-    border-color: #a7f3d0;
+    &:hover:not(:disabled) {
+      background: #ecfdf5;
+      color: #059669;
+      border-color: #34d399;
+    }
   }
 }
 

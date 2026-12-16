@@ -102,7 +102,7 @@ export class GodownComponent implements OnInit {
   showReset = false;
 
   // Sorting
-  sortField: GodownSortField = 'warehouse';
+  sortField: GodownSortField | null = null;
   sortAsc = true;
 
   // Pagination
@@ -314,6 +314,10 @@ export class GodownComponent implements OnInit {
   }
 
   private applySorting(): void {
+    if (!this.sortField) {
+      this.filteredGodowns = [...this.godowns];
+      return;
+    }
     const res = [...this.godowns];
     res.sort((a, b) => {
       let valA: string | number = '';

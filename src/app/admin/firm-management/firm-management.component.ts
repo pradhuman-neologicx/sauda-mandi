@@ -76,10 +76,19 @@ export class FirmManagementComponent implements OnInit {
           Validators.required,
           Validators.minLength(2),
           Validators.maxLength(150),
-          Validators.pattern(/^[^<>]*\S[^<>]*$/),
+          Validators.pattern(/^(?=.*[A-Za-z])[A-Za-z0-9\s.'&-]+$/),
         ],
       ],
-      email: ['', [Validators.email, Validators.maxLength(191)]],
+      email: [
+        '',
+        [
+          Validators.email,
+          Validators.pattern(
+            /^$|^(?!.*\.\.)[a-zA-Z0-9](?:[a-zA-Z0-9._%+-]*[a-zA-Z0-9])?@[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)*\.[a-zA-Z]{2,}$/,
+          ),
+          Validators.maxLength(191),
+        ],
+      ],
       whatsappNumber: ['', [Validators.pattern(/^([6-9]\d{9})?$/)]],
     });
 

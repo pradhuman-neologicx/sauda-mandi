@@ -36,21 +36,10 @@
 
         <!-- Party Filter Dropdown -->
         <div class="filter-group">
-          <ng-select
-            class="erp-ng-select-single warehouse-filter-party-select"
-            [(ngModel)]="partyFilter"
-            name="partyFilter"
-            [items]="partyFilterOptions"
-            bindLabel="label"
-            bindValue="value"
-            [multiple]="false"
-            [searchable]="true"
-            [clearable]="partyFilter !== 'all'"
-            placeholder="All Parties"
-            notFoundText="No party found"
-            appendTo="body"
-            (ngModelChange)="onPartyFilterChange($event)"
-          >
+          <ng-select class="erp-ng-select-single warehouse-filter-party-select" [(ngModel)]="partyFilter"
+            name="partyFilter" [items]="partyFilterOptions" bindLabel="label" bindValue="value" [multiple]="false"
+            [searchable]="true" [clearable]="partyFilter !== 'all'" placeholder="All Parties"
+            notFoundText="No party found" appendTo="body" (ngModelChange)="onPartyFilterChange($event)">
           </ng-select>
         </div>
       </div>
@@ -83,26 +72,20 @@
         <thead>
           <tr>
             <th style="width: 60px">S.No.</th>
-            <th class="sortable-th" (click)="setSort('name')">
+            <th class="sortable-th">
               <span>Name</span>
-              @if (sortField === 'name') {
-              <i class="fa-solid ms-1" [ngClass]="sortAsc ? 'fa-arrow-up-short-wide' : 'fa-arrow-down-wide-short'"></i>
-              }
+
             </th>
             <th>Party</th>
-            <th class="sortable-th" (click)="setSort('city')">
+            <th class="sortable-th">
               <span>City </span>
-              @if (sortField === 'city') {
-              <i class="fa-solid ms-1" [ngClass]="sortAsc ? 'fa-arrow-up-short-wide' : 'fa-arrow-down-wide-short'"></i>
-              }
+
             </th>
 
 
-            <th class="text-center sortable-th" style="width: 140px" (click)="setSort('status')">
+            <th class="text-center sortable-th" style="width: 140px">
               <span>Status</span>
-              @if (sortField === 'status') {
-              <i class="fa-solid ms-1" [ngClass]="sortAsc ? 'fa-arrow-up-short-wide' : 'fa-arrow-down-wide-short'"></i>
-              }
+
             </th>
             <th class="text-center" style="width: 150px">Actions</th>
           </tr>
@@ -166,7 +149,7 @@
                 <!-- View Warehouse Details (UC-WH-02) -->
                 <button type="button" class="icon-btn btn-view" (click)="openViewDetails(w)"
                   title="View Warehouse Profile">
-                  <i class="fa-regular fa-eye"></i>
+                  <i class="fa-solid fa-eye"></i>
                 </button>
 
                 <!-- Edit Warehouse (UC-WH-03) -->
@@ -235,19 +218,9 @@
         <!-- Party -->
         <div class="field-group mb-3">
           <label>Party <span class="req">*</span></label>
-          <ng-select
-            class="erp-ng-select-single warehouse-party-select"
-            formControlName="party_id"
-            [items]="parties"
-            bindLabel="name"
-            bindValue="id"
-            [multiple]="false"
-            [searchable]="true"
-            [clearable]="true"
-            placeholder="Select Party..."
-            notFoundText="No party found"
-            appendTo="body"
-          >
+          <ng-select class="erp-ng-select-single warehouse-party-select" formControlName="party_id" [items]="parties"
+            bindLabel="name" bindValue="id" [multiple]="false" [searchable]="true" [clearable]="true"
+            placeholder="Select Party..." notFoundText="No party found" appendTo="body">
           </ng-select>
           @if (warehouseForm.get('party_id')?.touched && warehouseForm.get('party_id')?.invalid) {
           <span class="field-error">Party selection is mandatory.</span>

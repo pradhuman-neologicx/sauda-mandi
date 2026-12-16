@@ -84,7 +84,7 @@ export class WarehouseComponent implements OnInit {
   showReset = false;
 
   // Sorting
-  sortField: WarehouseSortField = 'name';
+  sortField: WarehouseSortField | null = null;
   sortAsc = true;
 
   // Pagination
@@ -331,6 +331,7 @@ export class WarehouseComponent implements OnInit {
   }
 
   private applySorting(): void {
+    if (!this.sortField) return;
     this.warehouses = [...this.warehouses].sort((a, b) => {
       let valA = '';
       let valB = '';
