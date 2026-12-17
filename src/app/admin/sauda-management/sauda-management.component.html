@@ -510,8 +510,11 @@
             additional conditions.
           </span>
         </div>
-        <button type="button" class="btn-erp-outline btn-sm-erp" (click)="addConditionRow()">
-          <i class="fa-solid fa-plus me-1"></i> Add Condition
+        <button type="button" class="btn-erp-outline btn-sm-erp"
+          [disabled]="conditionControls.length >= maxSaudaConditions"
+          [title]="conditionControls.length >= maxSaudaConditions ? 'Maximum ' + maxSaudaConditions + ' conditions allowed' : 'Add Condition'"
+          (click)="addConditionRow()">
+          <i class="fa-solid fa-plus me-1"></i> Add Condition ({{ conditionControls.length }}/{{ maxSaudaConditions }})
         </button>
       </div>
 

@@ -467,10 +467,10 @@
             </label>
             <ng-select class="erp-ng-select-single fw-semibold" [(ngModel)]="entryForm.voucherDetails"
               (ngModelChange)="onVoucherChange($event)" [items]="voucherSelectItems" bindLabel="displayLabel"
-              bindValue="value" [addTag]="addManualVoucherTag" [loading]="isVoucherOptionsLoading"
+              bindValue="value" [loading]="isVoucherOptionsLoading"
               [disabled]="!entryForm.partyId" [multiple]="false" [searchable]="true" [clearable]="true"
-              [placeholder]="entryForm.partyId ? 'Select Journal Voucher or type CHQ/UTR...' : 'Select Party first...'"
-              notFoundText="Type to add manual voucher" appendTo="body">
+              [placeholder]="entryForm.partyId ? '-- Select Journal Voucher --' : 'Select Party first...'"
+              notFoundText="No voucher found" appendTo="body">
             </ng-select>
           </div>
         </div>

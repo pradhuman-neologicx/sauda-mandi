@@ -2263,7 +2263,7 @@ export class InventoryComponent implements OnInit {
             3500,
           );
           this.closeCreateAdjModal();
-          this.activeTab = 'adjustments';
+          this.activeTab = 'current-stock';
           this.adjSubView = 'pending';
           this.adjPage = 1;
           this.loadStockAdjustments();

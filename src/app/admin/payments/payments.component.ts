@@ -619,15 +619,6 @@ export class PaymentsComponent implements OnInit {
       });
   }
 
-  addManualVoucherTag = (term: string): VoucherSelectItem => {
-    const clean = term.trim().toUpperCase();
-    return {
-      value: clean,
-      displayLabel: clean,
-      isManual: true,
-    };
-  };
-
   onVoucherChange(selectedValue: string | null | undefined): void {
     const cleanVal = (selectedValue ?? '').trim();
     if (!cleanVal) {
@@ -676,7 +667,7 @@ export class PaymentsComponent implements OnInit {
     const voucher = (this.entryForm.voucherDetails || '').trim();
     if (!voucher && !this.entryForm.journalEntryId) {
       this.notificationService.show(
-        'Please select or enter Voucher Details.',
+        'Please select a Voucher.',
         'error',
         3500,
       );

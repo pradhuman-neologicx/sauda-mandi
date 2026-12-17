@@ -2770,14 +2770,6 @@ export class TruckManagementComponent implements OnInit {
     const sauda = this.isSaudaLinkedMode ? this.selectedLinkedSauda : undefined;
     const currentTotalQtl = this.currentTruckWeightQtl;
 
-    if (this.isSaudaLinkedMode && !isFinal && sauda) {
-      const remainingQtl = this.remainingBalanceQtl;
-      if (currentTotalQtl > remainingQtl) {
-        this.formError = `Current truck weight (${currentTotalQtl} QTL) exceeds remaining Sauda balance (${remainingQtl} QTL). If this completes the deal, click "Final Submit & Complete Sauda".`;
-        return;
-      }
-    }
-
     if (this.isSaudaLinkedMode && isFinal && sauda) {
       const confirmed = window.confirm(
         `Are you sure you want to Final Submit?\n\nThis will mark Sauda ${sauda.saudaNo} as Completed with this truck load (${currentTotalQtl} QTL).`,

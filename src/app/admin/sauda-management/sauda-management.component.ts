@@ -215,6 +215,7 @@ export class SaudaManagementComponent implements OnInit {
     'In Transit',
     'Delivered',
   ];
+  readonly maxSaudaConditions = 10;
   readonly defaultSaudaConditions: string[] = [
     'Goods must match agreed quality, moisture, and cleanliness standards at delivery.',
     'Dharam kanta weighment slip at delivery point will be final and binding.',
@@ -1286,6 +1287,14 @@ export class SaudaManagementComponent implements OnInit {
   }
 
   addConditionRow(preset = ''): void {
+    if (this.conditionsArray.length >= this.maxSaudaConditions) {
+      this.notificationService.show(
+        `Maximum ${this.maxSaudaConditions} conditions can be added.`,
+        'error',
+        3000,
+      );
+      return;
+    }
     this.conditionsArray.push(this.createConditionControl(preset));
   }
 
@@ -1757,6 +1766,12 @@ export class SaudaManagementComponent implements OnInit {
     const conditions: string[] = (v.conditions || [])
       .map((c: string) => (c || '').trim())
       .filter(Boolean);
+    if (conditions.length > this.maxSaudaConditions) {
+      this.formError = `Maximum ${this.maxSaudaConditions} Sauda conditions are allowed.`;
+      this.notificationService.show(this.formError, 'error', 3500);
+      this.scrollToTopOfForm();
+      return;
+    }
     const remarksTrimmed = (v.remarks || '').trim();
 
     const basePayload: SaudaCreatePayload = {
